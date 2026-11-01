@@ -20,4 +20,7 @@ object Prefs {
     fun setBootEnabled(ctx: Context, on: Boolean) = p(ctx).edit().putBoolean("boot", on).apply()
     fun wasRunning(ctx: Context) = p(ctx).getBoolean("running", false)
     fun setRunning(ctx: Context, on: Boolean) = p(ctx).edit().putBoolean("running", on).apply()
+    /** Dernier résumé des apps (JSON de /api/summary), pour le widget. */
+    fun summary(ctx: Context): String? = p(ctx).getString("summary", null)
+    fun setSummary(ctx: Context, json: String) = p(ctx).edit().putString("summary", json).apply()
 }

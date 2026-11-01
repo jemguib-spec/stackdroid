@@ -6,4 +6,6 @@
     </style>
     <color name="bg">#0C0C0D</color>
     <color name="fg">#EDEDEC</color>
+    <color name="widget_fg">#EDEDEC</color>
+    <color name="widget_mut">#A1A09C</color>
 </resources>

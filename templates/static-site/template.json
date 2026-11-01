@@ -1,0 +1,1 @@
+{ "title": "Site statique", "description": "Publiez des pages HTML, CSS et images (dossier public/). Sans dépendance.", "order": 3, "healthPath": "/", "icon": "globe" }

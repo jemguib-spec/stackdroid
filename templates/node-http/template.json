@@ -1,0 +1,1 @@
+{ "title": "Serveur Node.js", "description": "Un serveur HTTP sans dépendance, prêt à modifier. Démarre en une seconde.", "order": 1, "healthPath": "/health", "icon": "box" }

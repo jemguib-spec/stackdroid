@@ -23,6 +23,6 @@ node -e '
     const lc = fs.readFileSync("out/logcat.txt", "utf8").split("\n").filter((l) => /droidnode|linker|postgres|AndroidRuntime|FATAL/i.test(l));
     console.log("\n--- logcat (extrait) ---\n" + lc.slice(-80).join("\n"));
     process.exit(1); }
-  for (const r of s.results) console.log(`${r.ok ? "✔" : "✖"} ${r.name} (${r.ms} ms) ${r.detail}`);
+  for (const r of s.results) console.log(`${r.soft ? "⚠" : r.ok ? "✔" : "✖"} ${r.name} (${r.ms} ms) ${r.detail}`);
   console.log("\n--- journal du démon ---\n" + (s.log || []).join("\n"));
   process.exit(s.done && s.ok ? 0 : 1);'

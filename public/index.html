@@ -11,11 +11,11 @@
   --bg:#fafaf9;--surface:#fff;--fg:#1c1917;--mut:#78716c;--faint:#a8a29e;--line:#e7e5e4;--hover:#f5f5f4;
   --accent:#1c1917;--on-accent:#fafaf9;--ok:#16a34a;--warn:#d97706;--err:#dc2626;
   --mono:ui-monospace,SFMono-Regular,"JetBrains Mono",Menlo,monospace;
-  --r:14px;
+  --r:14px;--viz:#2a78d6;
 }
 @media (prefers-color-scheme:dark){:root{
   --bg:#0c0c0d;--surface:#161618;--fg:#ededec;--mut:#a1a09c;--faint:#6b6a67;--line:#26262a;--hover:#1e1e21;
-  --accent:#ededec;--on-accent:#0c0c0d;--ok:#4ade80;--warn:#fbbf24;--err:#f87171;
+  --accent:#ededec;--on-accent:#0c0c0d;--ok:#4ade80;--warn:#fbbf24;--err:#f87171;--viz:#3987e5;
 }}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--fg)}
@@ -149,6 +149,41 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
 .toast.show{opacity:1;transform:translate(-50%,0)}
 .toast.err{background:var(--err);color:#fff}
 .spin{animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+
+/* activité : tuiles valeur + courbe */
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.stat{border:1px solid var(--line);border-radius:12px;padding:10px 12px 8px;position:relative;min-width:0}
+.stat .lbl{font-size:12px;color:var(--mut)}
+.stat .val{font-weight:600;font-size:21px;line-height:1.25;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.stat .val small{font-size:12px;color:var(--mut);font-weight:400;margin-left:2px}
+.spark{display:block;width:100%;height:42px;margin-top:6px;overflow:visible;touch-action:none;cursor:crosshair}
+.spark .l{fill:none;stroke:var(--viz);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.spark .a{fill:color-mix(in srgb,var(--viz) 12%,transparent);stroke:none}
+.spark .cur{fill:var(--viz);stroke:var(--surface);stroke-width:2}
+.spark .hl{stroke:var(--faint);stroke-width:1;stroke-dasharray:2 3}
+.stat .tip{position:absolute;left:8px;right:8px;bottom:5px;text-align:center;font:11.5px var(--mono);color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:7px;padding:2px 6px;pointer-events:none;white-space:nowrap}
+.stat .tip[hidden]{display:none}
+.stat .foot{font-size:11.5px;color:var(--faint);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;border-radius:99px;padding:2px 10px;border:1px solid var(--line);color:var(--mut)}
+.pill.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 40%,transparent)}
+.pill.err{color:var(--err);border-color:color-mix(in srgb,var(--err) 40%,transparent)}
+.pill.warn{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 40%,transparent)}
+.card.warnbox{border-color:var(--warn)}
+.card.errbox{border-color:var(--err)}
+.ev{display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.ev:last-child{border-bottom:0}
+.ev time{font:11.5px var(--mono);color:var(--faint);flex:none;padding-top:2px;min-width:44px}
+.ev.error{color:var(--err)}.ev.warn{color:var(--warn)}
+.tpls{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media (max-width:380px){.tpls{grid-template-columns:1fr}}
+.tpl{border:1px solid var(--line);border-radius:12px;padding:12px;cursor:pointer;background:var(--surface);text-align:left;font:inherit;color:inherit}
+.tpl:hover{background:var(--hover)}
+.tpl.sel{border-color:var(--fg);box-shadow:0 0 0 1px var(--fg) inset}
+.tpl b{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600}
+.tpl span{display:block;font-size:12.5px;color:var(--mut);margin-top:4px;line-height:1.4}
+.secret{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font:12.5px var(--mono)}
+.secret:last-child{border-bottom:0}
+.news li{margin:6px 0;font-size:14px}
 </style>
 </head>
 <body>
@@ -173,6 +208,15 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
   <symbol id="i-box" viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8"/></symbol>
   <symbol id="i-cog" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M5.6 18.4l1.8-1.8M16.6 7.4l1.8-1.8"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-archive" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="5" rx="1.5"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></symbol>
+  <symbol id="i-activity" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/></symbol>
+  <symbol id="i-zap" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></symbol>
 </svg>
 
 <nav id="nav" aria-label="Menu">
@@ -180,7 +224,9 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
   <button class="ni on" data-go="apps"><svg><use href="#i-box"/></svg>Apps<span class="cnt" id="navApps"></span></button>
   <button class="ni" data-go="db"><svg><use href="#i-db"/></svg>Bases de données</button>
   <button class="ni" data-go="net"><svg><use href="#i-wifi"/></svg>Réseau et partages</button>
+  <button class="ni" data-go="internet"><svg><use href="#i-globe"/></svg>Accès Internet</button>
   <button class="ni" data-go="git"><svg><use href="#i-key"/></svg>Comptes Git</button>
+  <button class="ni" data-go="backups"><svg><use href="#i-archive"/></svg>Sauvegardes</button>
   <button class="ni" data-go="journal"><svg><use href="#i-journal"/></svg>Journal du démon</button>
   <button class="ni" data-go="system"><svg><use href="#i-cog"/></svg>Système et téléphone</button>
   <div class="sep"></div>
@@ -227,6 +273,8 @@ const h = new URLSearchParams(location.hash.slice(1)).get('token');
 if (h) { token = h; try { localStorage.setItem('dn_token', h); } catch (_) {} history.replaceState(null, '', location.pathname); }
 if (appToken()) token = appToken();
 
+/** URL d'un flux en direct (EventSource ne permet pas d'en-tête : token dans l'adresse). */
+const streamUrl = (p) => `${p}${p.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`;
 async function api(method, path, body) {
   const call = () => fetch(path, { method, headers: { Authorization: 'Bearer ' + token, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
   let r = await call();
@@ -275,6 +323,8 @@ async function copy(text, msg) {
   catch (_) { prompt('Copiez :', text); }
 } let netState = { addresses: [], shares: [] };
 const shareOf = (n) => netState.shares.find((x) => x.app === n);
+let tunState = { available: false, tunnels: [] };
+const tunnelOf = (n) => tunState.tunnels.find((x) => x.key === n);
 const github = () => gitState.accounts.find((a) => a.host === 'github.com');
 
 async function loadGit() {
@@ -285,22 +335,25 @@ async function loadGit() {
   else chip.innerHTML = `${ic('key')}Connecter Git`;
 }
 
+let lastRefresh = 0;
 async function refresh() {
-  try { [apps, netState] = await Promise.all([api('GET', '/api/apps'), api('GET', '/api/network')]); $('#login').hidden = true; } catch (_) { return; }
+  lastRefresh = Date.now();
+  try { [apps, netState, tunState] = await Promise.all([api('GET', '/api/apps'), api('GET', '/api/network'), api('GET', '/api/tunnels').catch(() => tunState)]); $('#login').hidden = true; } catch (_) { return; }
   const el = $('#apps');
   if (!apps.length) {
-    el.innerHTML = `<div class="empty"><h2>Aucun serveur</h2><p>Ajoutez une app depuis un dépôt Git<br>pour la faire tourner en arrière-plan.</p><br><button class="btn primary" onclick="openAdd()">${ic('plus')}Ajouter une app</button></div>`;
+    el.innerHTML = `<div class="empty"><h2>Aucun serveur</h2><p>Ajoutez une app depuis un dépôt Git, ou partez d’un modèle<br>(site, API, bot…) pour la faire tourner en arrière-plan.</p><br><button class="btn primary" onclick="openAdd()">${ic('plus')}Ajouter une app</button></div>`;
     return;
   }
   const running = apps.filter((a) => a.status === 'running').length;
   $('#navApps').textContent = `${running}/${apps.length}`;
   el.innerHTML = `<div class="section">${apps.length} app${apps.length > 1 ? 's' : ''} · ${running} en ligne</div><div class="list">${apps.map((a) => {
-    const meta = [a.busy ? a.busy + '…' : a.installError ? 'installation échouée' : STATUS[a.status] || a.status, portsText(a), a.branch ? a.branch : '',
-      a.status === 'running' ? dur(a.uptime) : ''].filter(Boolean).map(esc).join(' · ');
+    const sick = a.health && a.health.ok === false;
+    const meta = [a.busy ? a.busy + '…' : a.installError ? 'installation échouée' : sick ? 'ne répond pas' : STATUS[a.status] || a.status, portsText(a),
+      a.stats ? `${a.stats.cpu} % · ${Math.round(a.stats.rssMb)} Mo` : '', a.status === 'running' ? dur(a.uptime) : ''].filter(Boolean).map(esc).join(' · ');
     const on = a.status === 'running' || a.status === 'restarting';
     return `<div class="item" data-n="${esc(a.name)}">
-      <span class="dot ${a.busy ? 'busy' : a.installError ? 'crashed' : esc(a.status)}"></span>
-      <div class="grow"><div class="title">${esc(a.name)}</div><div class="sub">${meta}${shareOf(a.name)?.enabled ? ' · wi-fi' : ''}${a.updateAvailable ? ' · <span class="up">maj dispo</span>' : ''}</div></div>
+      <span class="dot ${a.busy ? 'busy' : a.installError || (a.health && a.health.ok === false) ? 'crashed' : esc(a.status)}"></span>
+      <div class="grow"><div class="title">${esc(a.name)}</div><div class="sub">${meta}${shareOf(a.name)?.enabled ? ' · wi-fi' : ''}${tunnelOf(a.name)?.url ? ' · internet' : ''}${a.updateAvailable ? ' · <span class="up">maj dispo</span>' : ''}${(a.requiredSecrets || []).some((k) => !(a.secrets || {})[k]) ? ' · <span class="up">secret à fournir</span>' : ''}</div></div>
       <button class="toggle" data-a="${on ? 'stop' : 'start'}" aria-label="${on ? 'Arrêter' : 'Démarrer'}">${ic(on ? 'stop' : 'play')}</button>
     </div>`;
   }).join('')}</div>`;
@@ -313,11 +366,12 @@ $('#apps').addEventListener('click', (e) => {
 });
 
 // ---------- feuille ----------
-const dlg = $('#dlg'); let dlgTimer;
-function sheet(title, html) { clearInterval(dlgTimer); $('#dlgT').textContent = title; $('#dlgB').innerHTML = html; if (!dlg.open) dlg.showModal(); return $('#dlgB'); }
+const dlg = $('#dlg'); let dlgTimer; let dlgStream = null;
+const closeStream = () => { if (dlgStream) { dlgStream.close(); dlgStream = null; } };
+function sheet(title, html) { clearInterval(dlgTimer); closeStream(); $('#dlgT').textContent = title; $('#dlgB').innerHTML = html; if (!dlg.open) dlg.showModal(); return $('#dlgB'); }
 $('#dlgX').onclick = () => dlg.close();
 dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
-dlg.addEventListener('close', () => { clearInterval(dlgTimer); refresh(); });
+dlg.addEventListener('close', () => { clearInterval(dlgTimer); closeStream(); refresh(); });
 
 // ---------- détail d'une app ----------
 function openApp(n, tab = 'logs') {
@@ -327,6 +381,10 @@ function openApp(n, tab = 'logs') {
     ${a.installError ? `<div class="card" style="margin:0 0 12px;border-color:var(--err)"><b>L’installation a échoué</b>
       <p class="hint" style="margin:6px 0 10px">${esc(a.installError)}<br>Détails dans les logs ci-dessous. Corrigez si besoin les Réglages, puis réessayez.</p>
       <button class="btn primary" id="aRetry">${ic('restart')}Réessayer l’installation</button></div>` : ''}
+    ${(a.requiredSecrets || []).filter((k) => !(a.secrets || {})[k]).length ? `<div class="card warnbox" style="margin:0 0 12px"><b>À fournir pour démarrer</b>
+      <p class="hint" style="margin:6px 0 0">Ajoutez ${(a.requiredSecrets || []).filter((k) => !(a.secrets || {})[k]).map((k) => `<code>${esc(k)}</code>`).join(', ')} dans <b>Réglages → Secrets</b>, puis redémarrez.</p></div>` : ''}
+    ${a.lastUpdate && a.lastUpdate.rolledBack && a.lastUpdate.error ? `<div class="card errbox" style="margin:0 0 12px"><b>${ic('undo')} Mise à jour annulée automatiquement</b>
+      <p class="hint" style="margin:6px 0 0">${esc(a.lastUpdate.to.slice(0, 7))} : ${esc(a.lastUpdate.error)}. L’app est revenue à ${esc(a.lastUpdate.from.slice(0, 7))} et fonctionne.</p></div>` : ''}
     <div class="actions">
       <button class="btn" id="aRun">${ic(on ? 'stop' : 'play')}${on ? 'Arrêter' : 'Démarrer'}</button>
       <button class="btn" id="aRestart">${ic('restart')}Redémarrer</button>
@@ -334,7 +392,7 @@ function openApp(n, tab = 'logs') {
     </div>
     ${a.ports && a.ports.length ? `<div class="row" style="margin:0 0 12px;align-items:flex-start"><p class="hint grow" style="margin:0">Ouvert sur :<br>${portLinks(a)}</p>
       <button class="btn sm" id="aDiag">Vitesse</button></div>` : ''}
-    <div class="tabs"><button data-t="logs">Logs</button>${a.git || a.repo ? '<button data-t="git">Git</button>' : ''}<button data-t="term">Terminal</button><button data-t="settings">Réglages</button></div>
+    <div class="tabs"><button data-t="logs">Logs</button><button data-t="act">Activité</button>${a.git || a.repo ? '<button data-t="git">Git</button>' : ''}<button data-t="term">Terminal</button><button data-t="settings">Réglages</button></div>
     <div id="pane"></div>`);
   $('#aRun', b).onclick = (e) => act(e.currentTarget, () => api('POST', `${u}/${on ? 'stop' : 'start'}`)).then(() => setTimeout(() => openApp(n, cur), 150));
   $('#aRetry', b) && ($('#aRetry', b).onclick = (e) => act(e.currentTarget, () => api('POST', u + '/reinstall'), 'Installation réussie').then(async () => { apps = await api('GET', '/api/apps').catch(() => apps); openApp(n, 'logs'); }));
@@ -343,9 +401,9 @@ function openApp(n, tab = 'logs') {
   if ($('#aPull', b)) $('#aPull', b).onclick = (e) => act(e.currentTarget, () => api('POST', u + '/update'), (r) => r.updated ? `Mise à jour ${r.from.slice(0, 7)} → ${r.to.slice(0, 7)}` : 'Déjà à jour');
   let cur = tab;
   const show = (t) => {
-    cur = t; clearInterval(dlgTimer);
+    cur = t; clearInterval(dlgTimer); closeStream();
     b.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x.dataset.t === t));
-    ({ logs: paneLogs, git: paneGit, term: paneTerm, settings: paneSettings })[t](n, $('#pane', b));
+    ({ logs: paneLogs, act: paneActivity, git: paneGit, term: paneTerm, settings: paneSettings })[t](n, $('#pane', b));
   };
   b.querySelector('.tabs').onclick = (e) => e.target.dataset.t && show(e.target.dataset.t);
   show(tab);
@@ -357,17 +415,28 @@ function paneLogs(n, el) {
   const fullLogs = async () => (await api('GET', `/api/apps/${enc(n)}/logs?lines=5000`)).logs;
   $('#lgCp', el).onclick = async () => copy(await fullLogs().catch((e) => e.message), 'Logs copiés');
   $('#lgSh', el).onclick = async () => shareText(`Logs ${n}`, await fullLogs().catch((e) => e.message));
-  const pre = $('#lg', el); let first = true;
-  const load = async () => {
-    try {
-      const { logs } = await api('GET', `/api/apps/${enc(n)}/logs?lines=300`);
-      const atBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 40;
-      pre.textContent = logs.trim() || 'Aucun log pour le moment.';
-      if (atBottom || first) pre.scrollTop = pre.scrollHeight; first = false;
-    } catch (e) { pre.textContent = e.message; }
+  const pre = $('#lg', el); let text = ''; let first = true;
+  const render = () => {
+    const atBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 40;
+    pre.textContent = text.trim() ? text : 'Aucun log pour le moment.';
+    if (atBottom || first) pre.scrollTop = pre.scrollHeight; first = false;
   };
-  load(); dlgTimer = setInterval(load, 1500);
-  $('#lgClr', el).onclick = () => api('DELETE', `/api/apps/${enc(n)}/logs`).then(load);
+  const load = async () => {
+    try { text = (await api('GET', `/api/apps/${enc(n)}/logs?lines=300`)).logs; render(); } catch (e) { pre.textContent = e.message; }
+  };
+  // logs en direct (Server-Sent Events) ; si le flux n'est pas disponible, lecture régulière
+  if (window.EventSource) {
+    let raf = 0;
+    const es = dlgStream = new EventSource(streamUrl(`/api/apps/${enc(n)}/logs/stream?lines=300`));
+    es.addEventListener('init', (e) => { text = JSON.parse(e.data); render(); });
+    es.addEventListener('log', (e) => {
+      text += JSON.parse(e.data);
+      if (text.length > 400000) text = text.slice(text.indexOf('\n', text.length - 300000) + 1);
+      if (!raf) raf = requestAnimationFrame(() => { raf = 0; render(); });
+    });
+    es.onerror = () => { if (es.readyState === 2) { closeStream(); load(); dlgTimer = setInterval(load, 1500); } };
+  } else { load(); dlgTimer = setInterval(load, 1500); }
+  $('#lgClr', el).onclick = () => api('DELETE', `/api/apps/${enc(n)}/logs`).then(() => { text = ''; render(); });
 }
 
 // ---------- terminal : commandes npm / npx / node dans le dossier de l'app ----------
@@ -443,8 +512,51 @@ async function paneTerm(n, el) {
   if (termState[n] && !termState[n].done) follow();
 }
 
+/** Dernière mise à jour + bouton de retour arrière. */
+function lastUpdateCard(a) {
+  const l = a.lastUpdate;
+  if (!l && !a.canRollback) return '';
+  const when = l ? new Date(l.at).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+  return `<div class="card" style="margin-top:12px"><h3>${ic('undo')}Version</h3>
+    ${l ? `<p>${l.ok ? `Mise à jour le ${esc(when)} : <b style="color:var(--fg)">${esc(l.subject || l.to.slice(0, 7))}</b> (${esc(l.from.slice(0, 7))} → ${esc(l.to.slice(0, 7))})`
+      : l.rolledBack && l.error ? `Le ${esc(when)}, la mise à jour vers ${esc(l.to.slice(0, 7))} a échoué (${esc(l.error)}) : retour automatique à ${esc(l.from.slice(0, 7))}.`
+      : `Revenue à ${esc(l.from.slice(0, 7))} le ${esc(when)}.`}</p>` : ''}
+    ${a.canRollback ? `<button class="btn sm" id="gBack" data-n="${esc(a.name)}">${ic('undo')}${l && l.rolledBack ? 'Réessayer la version récente' : 'Revenir à la version précédente'}</button>` : ''}</div>`;
+}
+function bindRollback(el, n, after) {
+  const btn = $('#gBack', el); if (!btn) return;
+  btn.onclick = (e) => { if (confirm('Revenir à la version précédente ? L’app sera redémarrée (fichiers, dépendances et build).')) act(e.currentTarget, () => api('POST', `/api/apps/${enc(n)}/rollback`), (r) => `Revenue à ${r.to.slice(0, 7)}${r.subject ? ' · ' + r.subject : ''}`).then(after); };
+}
+/** Carte « Mise à jour instantanée » (webhook + tunnel des webhooks). */
+async function drawHook(n, box) {
+  const u = `/api/apps/${enc(n)}/webhook`;
+  let w; try { w = await api('GET', u); } catch (e) { box.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return; }
+  if (!w.available) { box.innerHTML = '<p class="hint" style="margin:0">Nécessite <code>cloudflared</code> (inclus dans l’app Android) : le dépôt doit pouvoir joindre le téléphone depuis Internet.</p>'; return; }
+  if (!w.enabled) {
+    box.innerHTML = `<p>À chaque <code>git push</code>, l’app se met à jour en quelques secondes, sans attendre la vérification périodique.${gitState.accounts.some((x) => x.host === 'github.com') ? ' Le webhook GitHub est créé pour vous.' : ''}</p>
+      <button class="btn sm" id="hOn">${ic('zap')}Activer</button>`;
+    $('#hOn', box).onclick = (e) => act(e.currentTarget, () => api('POST', u), (r) => r.url ? (r.github ? (r.error ? 'Tunnel prêt, webhook GitHub en erreur' : 'Webhook GitHub créé') : 'Activé : collez l’adresse dans votre dépôt') : 'Activé, adresse en préparation…').then(() => drawHook(n, box));
+    return;
+  }
+  const tun = w.tunnel || {};
+  box.innerHTML = `
+    <p>${w.url ? `<span class="pill ok">${ic('check')}active</span>` : '<span class="pill warn">ouverture du tunnel…</span>'}
+      ${w.lastDelivery ? ` <span class="hint">dernier push reçu ${esc(new Date(w.lastDelivery.at).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }))}${w.lastDelivery.ignored ? ' (' + esc(w.lastDelivery.ignored) + ', ignoré)' : ''}</span>` : ''}</p>
+    ${w.github ? `<p class="hint">${w.error ? `<span style="color:var(--err)">${esc(w.error)}</span>` : w.hookId ? `Webhook GitHub n° ${esc(w.hookId)} sur ${esc(w.repo)}, mis à jour tout seul si l’adresse change.` : 'Webhook GitHub en cours de création…'}</p>`
+      : w.url ? `<p class="hint" style="margin-bottom:6px">Dans les réglages du dépôt (Webhooks, évènement « push »), collez :</p>
+        <div class="row"><code class="grow key" style="margin:0">${esc(w.url)}</code><button class="btn sm ghost" data-cp="${esc(w.url)}">${ic('copy')}</button></div>
+        <div class="row" style="margin-top:6px"><code class="grow key" style="margin:0">secret : ${esc(w.secret)}</code><button class="btn sm ghost" data-cp="${esc(w.secret)}">${ic('copy')}</button></div>
+        <p class="hint">GitLab : « Secret token ». Gitea / GitHub : « Secret ». L’adresse change si le téléphone redémarre.</p>` : ''}
+    ${tun.error ? `<p class="hint err">${esc(tun.error)}</p>` : ''}
+    <button class="btn sm danger" id="hOff" style="margin-top:6px">Désactiver</button>`;
+  box.querySelectorAll('[data-cp]').forEach((x) => { x.onclick = () => copy(x.dataset.cp); });
+  $('#hOff', box).onclick = (e) => act(e.currentTarget, () => api('DELETE', u), 'Mise à jour instantanée désactivée').then(() => drawHook(n, box));
+  if (!w.url) setTimeout(() => { if (box.isConnected) drawHook(n, box); }, 2500);
+}
+
 async function paneGit(n, el) {
   const u = '/api/apps/' + enc(n);
+  const a = apps.find((x) => x.name === n) || {};
   el.innerHTML = `<p class="hint">Chargement…</p>`;
   let g; try { g = await api('GET', u + '/git'); } catch (e) { el.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return; }
   if (!g.repo) { el.innerHTML = '<p class="hint">Ce dossier n’est pas un dépôt Git.</p>'; return; }
@@ -455,9 +567,13 @@ async function paneGit(n, el) {
     <div class="row"><select id="gBr" class="grow">${g.branches.map((b) => `<option ${b === g.branch ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select>
       <button class="btn" id="gCo">${ic('branch')}Basculer</button></div>
     <div class="row" style="margin-top:8px"><button class="btn block" id="gChk">Vérifier les nouveautés</button></div>
+    ${lastUpdateCard(a)}
+    <div class="card" style="margin-top:12px"><h3>${ic('zap')}Mise à jour instantanée</h3><div id="gHook"><p class="hint" style="margin:0">…</p></div></div>
     <div class="commits">${g.log.map((c) => `<div class="commit"><code>${esc(c.hash)}</code><div class="grow">${esc(c.subject)}<small>${esc(c.author)} · ${esc(c.date)}</small></div></div>`).join('')}</div>`;
   $('#gChk', el).onclick = (e) => act(e.currentTarget, () => api('POST', u + '/check'), (r) => r.behind ? `${r.behind} nouveau(x) commit(s)` : 'Déjà à jour').then(() => paneGit(n, el));
   $('#gCo', el).onclick = (e) => act(e.currentTarget, () => api('POST', u + '/checkout', { branch: $('#gBr', el).value }), 'Branche changée').then(() => paneGit(n, el));
+  bindRollback(el, n, async () => { apps = await api('GET', '/api/apps').catch(() => apps); paneGit(n, el); });
+  drawHook(n, $('#gHook', el));
 }
 
 function paneSettings(n, el) {
@@ -469,14 +585,62 @@ function paneSettings(n, el) {
     <label class="f">Build après mise à jour</label><input name="build" placeholder="auto (npm run build s’il existe)" value="${esc(a.build || '')}">
     <p class="hint" style="margin-top:4px">Port vide : l’app choisit le sien, comme sur un ordinateur ; DroidNode détecte les ports ouverts (80 → 8080, 443 → 8443 sur Android).</p>
     <label class="f">Variables d’environnement</label><textarea name="env" rows="3" placeholder="NODE_ENV=production">${esc(Object.entries(a.env || {}).map(([k, v]) => k + '=' + v).join('\n'))}</textarea>
+    ${(a.dotenv || []).length ? `<p class="hint">Fichier <code>.env</code> du projet lu aussi : ${a.dotenv.map((k) => `<code>${esc(k)}</code>`).join(' ')} (les variables ci-dessus et les secrets passent devant).</p>` : ''}
+    <div class="row"><div class="grow"><label class="f">Contrôle de santé</label><input name="healthPath" placeholder="/health (vide : désactivé)" value="${esc(a.healthPath || '')}" autocapitalize="off"></div>
+      <div style="width:110px"><label class="f">Toutes les (s)</label><input name="healthInterval" type="number" min="5" inputmode="numeric" value="${esc(a.healthInterval || 30)}"></div></div>
+    <p class="hint" style="margin-top:4px">L’app est redémarrée si cette page ne répond plus 3 fois de suite (erreur 5xx ou plus de 5 s). Une mise à jour qui la casse est annulée.</p>
     <label class="check"><input type="checkbox" name="autostart" ${a.autostart ? 'checked' : ''}>Démarrer avec DroidNode</label>
     <label class="check"><input type="checkbox" name="autorestart" ${a.autorestart ? 'checked' : ''}>Relancer en cas de plantage</label>
     <button class="btn primary block">Enregistrer</button>
     <p class="hint">Dossier : <span style="font-family:var(--mono)">${esc(a.dir)}</span></p>
   </form>
+  <div class="card" style="margin-top:16px"><h3>${ic('lock')}Secrets</h3><div id="appSec"></div></div>
   <div class="card" style="margin-top:16px"><h3>${ic('db')}Base PostgreSQL</h3><div id="appDb"></div></div>
   <div class="card" style="margin-top:16px"><h3>${ic('wifi')}Réseau local</h3><div id="appNet"></div></div>
+  <div class="card" style="margin-top:16px"><h3>${ic('globe')}Accès depuis Internet</h3><div id="appTun"></div></div>
   <div class="actions" style="margin-top:16px"><button class="btn sm" id="sInst">npm install</button><button class="btn sm danger" id="sDel">Supprimer l’app</button></div>`;
+  const reload = async (tab = 'settings') => { apps = await api('GET', '/api/apps').catch(() => apps); openApp(n, tab); };
+  const drawSec = () => {
+    const box = $('#appSec', el); const keys = Object.keys(a.secrets || {});
+    const need = (a.requiredSecrets || []).filter((k) => !keys.includes(k));
+    box.innerHTML = `<p>Mots de passe, tokens, clés d’API : donnés à l’app comme variables, jamais réaffichés ni écrits dans les logs.</p>
+      ${keys.map((k) => `<div class="secret"><span class="grow">${esc(k)}</span><span style="color:var(--faint)">••••••</span><button class="btn sm ghost" data-del="${esc(k)}" aria-label="Supprimer">${ic('trash')}</button></div>`).join('')}
+      <form id="secF" class="row" style="margin-top:10px;flex-wrap:wrap"><input id="secK" style="flex:1 1 120px;font-family:var(--mono)" placeholder="NOM" value="${esc(need[0] || '')}" autocapitalize="characters" autocomplete="off" spellcheck="false">
+        <input id="secV" style="flex:2 1 160px" type="password" placeholder="valeur" autocomplete="new-password"><button class="btn sm">Ajouter</button></form>
+      <p class="hint">Redémarrez l’app pour appliquer.</p>`;
+    box.querySelectorAll('[data-del]').forEach((x) => { x.onclick = (e) => { if (confirm(`Supprimer le secret ${x.dataset.del} ?`)) act(e.currentTarget, () => api('PATCH', u, { secrets: { [x.dataset.del]: null } }), 'Secret supprimé').then(() => reload()); }; });
+    $('#secF', box).onsubmit = (e) => {
+      e.preventDefault(); const k = $('#secK', box).value.trim(); const v = $('#secV', box).value;
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(k)) return toast('Nom invalide (lettres, chiffres, _)', true);
+      if (!v) return toast('Valeur vide', true);
+      return act(e.submitter, () => api('PATCH', u, { secrets: { [k]: v } }), `Secret ${k} enregistré · redémarrez l’app`).then(() => reload());
+    };
+  };
+  drawSec();
+  const drawTun = () => {
+    const box = $('#appTun', el); const t = tunnelOf(n);
+    if (!tunState.available) { box.innerHTML = '<p class="hint" style="margin:0">Nécessite <code>cloudflared</code> (inclus dans l’app Android).</p>'; return; }
+    if (!t) {
+      box.innerHTML = `<p>Une adresse <b>https://…trycloudflare.com</b> pour ouvrir l’app depuis n’importe où (4G, autre ville), sans toucher à la box. Gratuit, sans compte.</p>
+        <label class="f" style="margin-top:0">Mot de passe (conseillé)</label><input id="tPw" type="password" placeholder="vide : accès libre à qui a l’adresse" autocomplete="new-password">
+        <button class="btn sm" id="tOn" style="margin-top:10px">${ic('globe')}Ouvrir l’accès Internet</button>`;
+      $('#tOn', box).onclick = (e) => {
+        const pw = $('#tPw', box).value;
+        if (!pw && !confirm('Sans mot de passe, toute personne qui a l’adresse peut ouvrir l’app. Continuer ?')) return;
+        act(e.currentTarget, () => api('PUT', '/api/tunnels/' + enc(n), { password: pw }), 'Tunnel en cours d’ouverture…').then(() => setTimeout(() => refresh().then(drawTun), 1500));
+      };
+      return;
+    }
+    box.innerHTML = `<p>${t.url ? `<a class="url" href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.url.replace('https://', ''))}</a>` : t.error ? `<span style="color:var(--err)">${esc(t.error)}</span>` : 'Ouverture en cours…'}
+      <br>${t.protected ? `<span class="pill ok">${ic('shield')}mot de passe</span>` : '<span class="pill warn">sans mot de passe</span>'} <span class="hint">${t.active} connexion(s) · ${t.total} au total</span></p>
+      <div class="actions">${t.url ? `<button class="btn sm" data-cp="${esc(t.url)}">${ic('copy')}Copier</button><button class="btn sm" id="tSh">Partager</button>` : ''}<button class="btn sm danger" id="tOff">Fermer</button></div>
+      <p class="hint">L’adresse change à chaque redémarrage du téléphone ou de DroidNode.</p>`;
+    box.querySelectorAll('[data-cp]').forEach((x) => { x.onclick = () => copy(x.dataset.cp, 'Adresse copiée'); });
+    $('#tSh', box) && ($('#tSh', box).onclick = () => shareText(n, t.url));
+    $('#tOff', box).onclick = (e) => act(e.currentTarget, () => api('DELETE', '/api/tunnels/' + enc(n)), 'Accès Internet fermé').then(() => refresh().then(drawTun));
+    if (!t.url && !t.error) setTimeout(() => { if (box.isConnected) refresh().then(drawTun); }, 2000);
+  };
+  drawTun();
   const drawDb = () => {
     const d = a.database || {}; const box = $('#appDb', el);
     if (!d.enabled && d.available === false) { box.innerHTML = '<p class="hint" style="margin:0">PostgreSQL n’est pas disponible sur cet appareil.</p>'; return; }
@@ -495,12 +659,16 @@ function paneSettings(n, el) {
     const x = shareOf(n); const box = $('#appNet', el); const ip = netState.addresses[0]?.ip;
     if (!a.port && !(a.ports || []).length) { box.innerHTML = '<p>Démarrez l’app : son port est détecté automatiquement, vous pourrez ensuite la partager sur le Wi-Fi.</p>'; return; }
     if (!x) {
-      box.innerHTML = `<p>Rendez l’app accessible depuis les autres appareils du Wi-Fi (PC, tablette…).</p><button class="btn sm" id="nOn">Partager sur le réseau</button>`;
-      $('#nOn', box).onclick = (e) => act(e.currentTarget, () => api('POST', '/api/network/shares', { app: n }), 'Partagée sur le réseau').then(() => setTimeout(drawNet, 300));
+      box.innerHTML = `<p>Rendez l’app accessible depuis les autres appareils du Wi-Fi (PC, tablette…).</p>
+        <input id="nPw" type="password" placeholder="Mot de passe (facultatif)" autocomplete="new-password" style="margin-bottom:10px">
+        <button class="btn sm" id="nOn">Partager sur le réseau</button>`;
+      $('#nOn', box).onclick = (e) => act(e.currentTarget, () => api('POST', '/api/network/shares', { app: n, password: $('#nPw', box).value || undefined }), 'Partagée sur le réseau').then(() => setTimeout(drawNet, 300));
       return;
     }
-    box.innerHTML = `<p>${x.listening && ip ? `Accessible sur <a class="url" href="http://${esc(ip)}:${x.port}" target="_blank">${esc(ip)}:${x.port}</a> · ${x.active} connexion(s)` : esc(x.error || 'Partage désactivé')}</p>
-      <div class="actions"><button class="btn sm" id="nCfg">Gérer</button><button class="btn sm danger" id="nOff">Arrêter le partage</button></div>`;
+    box.innerHTML = `<p>${x.listening && ip ? `Accessible sur <a class="url" href="http://${esc(ip)}:${x.port}" target="_blank">${esc(ip)}:${x.port}</a> · ${x.active} connexion(s)` : esc(x.error || 'Partage désactivé')}
+      <br>${x.protected ? `<span class="pill ok">${ic('shield')}mot de passe</span>` : '<span class="pill">sans mot de passe</span>'}</p>
+      <div class="actions"><button class="btn sm" id="nPw">${x.protected ? 'Changer le mot de passe' : 'Mot de passe…'}</button><button class="btn sm" id="nCfg">Gérer</button><button class="btn sm danger" id="nOff">Arrêter le partage</button></div>`;
+    $('#nPw', box).onclick = (e) => setSharePassword(e.currentTarget, x).then(() => refresh().then(drawNet));
     $('#nCfg', box).onclick = openNetwork;
     $('#nOff', box).onclick = (e) => act(e.currentTarget, () => api('DELETE', '/api/network/shares/' + x.id), 'Partage fermé').then(() => setTimeout(drawNet, 300));
   };
@@ -509,7 +677,8 @@ function paneSettings(n, el) {
     e.preventDefault(); const f = new FormData(e.target); const env = {};
     for (const l of f.get('env').split('\n')) { const i = l.indexOf('='); if (i > 0) env[l.slice(0, i).trim()] = l.slice(i + 1).trim(); }
     await act(e.submitter, () => api('PATCH', u, { script: f.get('script'), build: f.get('build') || null, port: f.get('port'), env,
-      autoUpdate: f.get('autoUpdate'), autostart: !!f.get('autostart'), autorestart: !!f.get('autorestart') }), 'Enregistré · redémarrez pour appliquer');
+      autoUpdate: f.get('autoUpdate'), autostart: !!f.get('autostart'), autorestart: !!f.get('autorestart'),
+      healthPath: f.get('healthPath').trim(), healthInterval: f.get('healthInterval') }), 'Enregistré · redémarrez pour appliquer');
   };
   $('#sInst', el).onclick = (e) => act(e.currentTarget, () => api('POST', u + '/install'), 'Dépendances installées');
   $('#sDel', el).onclick = async (e) => {
@@ -524,11 +693,13 @@ async function openAdd() {
   await loadGit();
   const gh = github();
   const b = sheet('Nouvelle app', `
-    <div class="tabs"><button data-s="repos" ${gh ? '' : 'hidden'}>Mes dépôts</button><button data-s="url">URL Git</button><button data-s="dir" ${info.android ? 'hidden' : ''}>Dossier</button></div>
+    <div class="tabs"><button data-s="repos" ${gh ? '' : 'hidden'}>Mes dépôts</button><button data-s="url">URL Git</button><button data-s="tpl">Modèle</button><button data-s="dir" ${info.android ? 'hidden' : ''}>Dossier</button></div>
     <form id="fAdd" autocomplete="off">
       <div id="srcRepos" hidden><input id="q" placeholder="Rechercher un dépôt…"><div class="repos" id="repoList"><p class="hint" style="padding:10px">Chargement…</p></div></div>
       <div id="srcUrl" hidden><input name="url" placeholder="utilisateur/projet ou https://…" inputmode="url"><p class="hint" id="probe">${gh || gitState.accounts.length ? 'Collez l’adresse du dépôt, public ou privé.' : 'Dépôt privé ? <a href="#" id="lnkGit">Connectez Git</a> d’abord.'}</p></div>
       <div id="srcDir" hidden><input name="dir" placeholder="/chemin/vers/mon-projet"></div>
+      <div id="srcTpl" hidden><div class="tpls" id="tplList"><p class="hint">Chargement…</p></div>
+        <p class="hint">Une app prête à modifier, sans dépôt Git. Ses fichiers sont inclus dans les sauvegardes.</p></div>
       <div id="branchRow" hidden><label class="f">Branche</label><select name="branch"></select></div>
       <div class="row"><div class="grow"><label class="f">Nom</label><input name="name" required pattern="[a-zA-Z0-9][a-zA-Z0-9._\\-]*" placeholder="mon-api"></div>
         <div style="width:110px"><label class="f">Port</label><input name="port" type="number" inputmode="numeric" placeholder="auto"></div></div>
@@ -542,12 +713,23 @@ async function openAdd() {
       <button class="btn primary block" id="addBtn">Installer</button>
       <p class="hint">Le clonage et l’installation peuvent prendre une minute.</p>
     </form>`);
-  const f = $('#fAdd', b); let src = gh ? 'repos' : 'url'; let probeT; let probeId = 0;
+  const f = $('#fAdd', b); let src = gh ? 'repos' : 'url'; let probeT; let probeId = 0; let tpl = null;
+  const TPL_ICON = { box: 'box', code: 'code', globe: 'globe', db: 'db', chat: 'chat' };
+  api('GET', '/api/templates').then((list) => {
+    const box = $('#tplList', b);
+    box.innerHTML = list.map((t) => `<button type="button" class="tpl" data-id="${esc(t.id)}"><b>${ic(TPL_ICON[t.icon] || 'box')}${esc(t.title)}</b><span>${esc(t.description)}</span></button>`).join('');
+    box.onclick = (e) => {
+      const it = e.target.closest('.tpl'); if (!it) return;
+      tpl = list.find((t) => t.id === it.dataset.id);
+      box.querySelectorAll('.tpl').forEach((x) => x.classList.toggle('sel', x === it));
+      if (!f.name.value || f.name.dataset.auto) { f.name.value = tpl.id; f.name.dataset.auto = 1; }
+    };
+  }).catch((e) => { $('#tplList', b).innerHTML = `<p class="hint err">${esc(e.message)}</p>`; });
   const setSrc = (s) => {
     src = s;
     b.querySelectorAll('[data-s]').forEach((x) => x.classList.toggle('on', x.dataset.s === s));
-    $('#srcRepos', b).hidden = s !== 'repos'; $('#srcUrl', b).hidden = s !== 'url'; $('#srcDir', b).hidden = s !== 'dir';
-    $('#branchRow', b).hidden = s === 'dir' || !f.branch.options.length;
+    $('#srcRepos', b).hidden = s !== 'repos'; $('#srcUrl', b).hidden = s !== 'url'; $('#srcDir', b).hidden = s !== 'dir'; $('#srcTpl', b).hidden = s !== 'tpl';
+    $('#branchRow', b).hidden = s === 'dir' || s === 'tpl' || !f.branch.options.length;
   };
   b.querySelector('.tabs').onclick = (e) => e.target.dataset.s && setSrc(e.target.dataset.s);
   $('#lnkGit', b)?.addEventListener('click', (e) => { e.preventDefault(); openGitSettings(); });
@@ -601,7 +783,8 @@ async function openAdd() {
     e.preventDefault(); const d = new FormData(f);
     const body = { name: d.get('name').trim(), port: d.get('port') || undefined, script: d.get('script').trim() || undefined,
       build: d.get('build').trim() || undefined, install: !!d.get('install'), start: !!d.get('start'), autostart: !!d.get('autostart') };
-    if (src === 'dir') { body.dir = d.get('dir').trim(); if (!body.dir) return toast('Indiquez un dossier', true); }
+    if (src === 'tpl') { if (!tpl) return toast('Choisissez un modèle', true); body.template = tpl.id; }
+    else if (src === 'dir') { body.dir = d.get('dir').trim(); if (!body.dir) return toast('Indiquez un dossier', true); }
     else { body.repo = f.url.value.trim(); body.branch = d.get('branch') || undefined; if (!body.repo) return toast(src === 'repos' ? 'Choisissez un dépôt' : 'Indiquez une URL', true); }
     const poll = setInterval(refresh, 1000);
     const r = await act($('#addBtn', b), () => api('POST', '/api/apps', body), `« ${body.name} » installée`);
@@ -684,7 +867,7 @@ async function openNetwork() {
     const { addresses, shares } = netState; const ip = addresses[0]?.ip;
     const free = apps.filter((a) => (a.port || (a.ports || []).length) && !shares.some((x) => x.app === a.name));
     const focus = document.activeElement?.id; // ne pas perturber la saisie pendant l’actualisation
-    if (focus && ['nApp', 'nHost', 'nPort', 'nTPort'].includes(focus)) return;
+    if (focus && ['nApp', 'nHost', 'nPort', 'nTPort', 'nSPw'].includes(focus)) return;
     b.innerHTML = `
       <p class="hint" style="margin-top:0">Les appareils connectés au même Wi-Fi joignent le téléphone par son adresse IP. Un partage relaie un port du téléphone vers une app ou vers un autre appareil.</p>
       <label class="f">Adresse du téléphone</label>
@@ -694,18 +877,21 @@ async function openNetwork() {
         <div class="share" data-id="${esc(x.id)}">
           <span class="dot ${x.enabled ? (x.listening ? 'running' : 'crashed') : ''}" style="margin-top:7px"></span>
           <div class="grow">
-            <div class="title">${esc(x.name)} ${x.lanOnly ? '' : '<span class="badge" style="color:var(--warn)">public</span>'}</div>
+            <div class="title">${esc(x.name)} ${x.lanOnly ? '' : '<span class="badge" style="color:var(--warn)">public</span>'} ${x.protected ? `<span class="badge" style="color:var(--ok)">mot de passe</span>` : ''}</div>
             <div class="sub">:${x.port} → ${esc(x.target || '?')}</div>
             ${x.enabled && x.listening && ip ? `<div style="margin-top:4px"><a class="url" href="http://${esc(ip)}:${x.port}/${x.name === 'DroidNode' ? '#token=' + esc(token) : ''}" target="_blank">http://${esc(ip)}:${x.port}</a>${x.name === 'DroidNode' ? ' <button class="btn sm ghost" data-cp="http://' + esc(ip) + ':' + x.port + '/#token=' + esc(token) + '">' + ic('copy') + 'Lien avec token</button>' : ''}</div>` : ''}
             ${x.error ? `<div class="hint err">${esc(x.error)}</div>` : ''}
             ${x.enabled ? `<div class="hint">${x.active} connexion(s) en cours${x.peers.length ? ' : ' + [...new Set(x.peers.map((p) => p.ip))].map(esc).join(', ') : ''} · ${x.total} au total · ↓${fmtBytes(x.bytesIn)} ↑${fmtBytes(x.bytesOut)}</div>` : ''}
+            ${!x.lanOnly && !x.protected && x.name !== 'DroidNode' ? '<div class="hint" style="color:var(--warn)">Ouvert hors réseau local, sans mot de passe.</div>' : ''}
+            ${x.name !== 'DroidNode' ? `<button class="btn sm ghost" data-pw="${esc(x.id)}" style="margin-top:4px;padding:0 8px">${ic('lock')}${x.protected ? 'Changer / retirer le mot de passe' : 'Ajouter un mot de passe'}</button>` : ''}
           </div>
           <input type="checkbox" class="switch" data-t="${esc(x.id)}" ${x.enabled ? 'checked' : ''} aria-label="Activer">
           <button class="icon" data-d="${esc(x.id)}" aria-label="Supprimer"><svg><use href="#i-trash"/></svg></button>
         </div>`).join('') : '<p class="hint" style="padding:8px 0">Aucun partage.</p>'}</div>
 
       <label class="f">Partager une app</label>
-      ${free.length ? `<div class="row"><select id="nApp" class="grow">${free.map((a) => `<option>${esc(a.name)}</option>`).join('')}</select><button class="btn" id="nAddApp">Partager</button></div>`
+      ${free.length ? `<div class="row"><select id="nApp" class="grow">${free.map((a) => `<option>${esc(a.name)}</option>`).join('')}</select><button class="btn" id="nAddApp">Partager</button></div>
+        <input id="nSPw" type="password" placeholder="Mot de passe (facultatif, conseillé hors de chez vous)" autocomplete="new-password" style="margin-top:8px">`
         : '<p class="hint">Toutes les apps avec un port sont déjà partagées (ou aucune n’a de port).</p>'}
 
       <details><summary>Relais vers un autre appareil ou service</summary>
@@ -725,7 +911,8 @@ async function openNetwork() {
     b.querySelectorAll('[data-t]').forEach((x) => x.onchange = () => act(null, () => api('PATCH', '/api/network/shares/' + x.dataset.t, { enabled: x.checked })).then(draw));
     b.querySelectorAll('[data-d]').forEach((x) => x.onclick = (e) => { if (confirm('Supprimer ce partage ?')) act(e.currentTarget, () => api('DELETE', '/api/network/shares/' + x.dataset.d), 'Partage supprimé').then(draw); });
     const lanOnly = () => !$('#nPublic', b).checked;
-    $('#nAddApp', b) && ($('#nAddApp', b).onclick = (e) => act(e.currentTarget, () => api('POST', '/api/network/shares', { app: $('#nApp', b).value, lanOnly: lanOnly() }), (r) => `Partagée sur :${r.port}`).then(draw));
+    $('#nAddApp', b) && ($('#nAddApp', b).onclick = (e) => act(e.currentTarget, () => api('POST', '/api/network/shares', { app: $('#nApp', b).value, lanOnly: lanOnly(), password: $('#nSPw', b).value || undefined }), (r) => `Partagée sur :${r.port}${r.protected ? ' (mot de passe)' : ''}`).then(draw));
+    b.querySelectorAll('[data-pw]').forEach((x) => { x.onclick = (e) => setSharePassword(e.currentTarget, netState.shares.find((y) => y.id === x.dataset.pw)).then(draw); });
     $('#nAddTo', b).onclick = (e) => act(e.currentTarget, () => api('POST', '/api/network/shares', { host: $('#nHost', b).value.trim(), targetPort: $('#nTPort', b).value, port: $('#nPort', b).value, lanOnly: lanOnly() }), 'Relais créé').then(draw);
     $('#nUi', b).onclick = async (e) => {
       const info = await api('GET', '/api/info').catch(() => ({}));
@@ -741,8 +928,12 @@ $('#btnNet').onclick = openNetwork;
 async function openSystem() {
   let i = info; try { i = info = await api('GET', '/api/info'); } catch (_) {}
   const b = sheet('DroidNode', `
-    <dl class="kv"><dt>Version</dt><dd>${esc(i.version)}</dd><dt>Node</dt><dd>${esc(i.node)}</dd><dt>Démon</dt><dd>pid ${esc(i.pid)} · ${dur((i.uptime || 0) * 1000)}</dd></dl>
+    <dl class="kv"><dt>Version</dt><dd>${esc(i.version)}</dd><dt>Node</dt><dd>${esc(i.node)}</dd><dt>Démon</dt><dd>pid ${esc(i.pid)} · ${dur((i.uptime || 0) * 1000)}</dd>
+      ${i.system && i.system.memTotalMb ? `<dt>Mémoire</dt><dd>${esc((i.system.memAvailableMb / 1024).toFixed(1))} Go libres sur ${esc((i.system.memTotalMb / 1024).toFixed(1))} Go · ${esc(i.system.cpus)} cœurs</dd>` : ''}
+      <dt>Inclus</dt><dd>${['PostgreSQL', 'cloudflared'].filter((x, k) => [i.postgres, i.cloudflared][k]).join(', ') || '—'}</dd></dl>
     <div class="actions" style="flex-direction:column">
+      <button class="btn" id="mNews">${ic('star')}Quoi de neuf</button>
+      <button class="btn" id="mBk">${ic('archive')}Sauvegardes</button>
       <button class="btn" id="mJournal">${ic('journal')}Journal du démon</button>
       <button class="btn" id="mNet">${ic('wifi')}Réseau et partages</button>
       <button class="btn" id="mAll">${ic('pull')}Mettre à jour toutes les apps</button>
@@ -764,6 +955,8 @@ async function openSystem() {
     $('#mStop', b).onclick = () => { if (confirm('Arrêter DroidNode ? Toutes les apps seront arrêtées.')) APP.stopServer(); };
   }
   $('#mJournal', b).onclick = openJournal;
+  $('#mNews', b).onclick = openWhatsNew;
+  $('#mBk', b).onclick = openBackups;
   $('#mNet', b).onclick = openNetwork;
   $('#mAll', b).onclick = (e) => act(e.currentTarget, () => api('POST', '/api/update-all'), (r) => Object.entries(r).map(([k, v]) => `${k} : ${v.error ? 'erreur' : v.updated ? 'mise à jour' : 'à jour'}`).join(' · ') || 'Aucune app Git');
   $('#mOut', b) && ($('#mOut', b).onclick = () => { try { localStorage.removeItem('dn_token'); } catch (_) {} location.reload(); });
@@ -824,12 +1017,212 @@ async function openDatabases() {
   draw();
 }
 
+// ---------- activité : consommation, santé, version, événements ----------
+const hhmm = (iso) => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+/** Tuile « valeur + courbe » (une seule série : le titre la nomme, pas de légende). */
+function tile(el, { label, value, unit, values, times, foot, fmt }) {
+  if (el.dataset.hover) return; // on ne redessine pas sous le doigt
+  const w = Math.max(80, el.clientWidth - 24); const hgt = 42;
+  const max = Math.max(...values, unit === '%' ? 5 : 1) * 1.15;
+  const pts = values.map((v, i) => [values.length > 1 ? (i / (values.length - 1)) * w : w, hgt - 2 - (v / max) * (hgt - 6)]);
+  const line = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join('');
+  const last = pts[pts.length - 1];
+  el.innerHTML = `<div class="lbl">${esc(label)}</div><div class="val">${value == null ? '—' : esc(fmt(value))}</div>
+    ${pts.length > 1 ? `<svg class="spark" viewBox="0 0 ${w} ${hgt}" width="${w}" height="${hgt}" role="img" aria-label="${esc(label)}, 5 dernières minutes">
+      <path class="a" d="${line}L${w},${hgt}L0,${hgt}Z"/><path class="l" d="${line}"/><line class="hl" y1="0" y2="${hgt}" hidden/>
+      <circle class="cur" r="4" cx="${last[0]}" cy="${last[1]}"/></svg>` : '<p class="hint" style="margin:14px 0">Mesure en cours…</p>'}
+    <div class="foot">${esc(foot)}</div><div class="tip" hidden></div>`;
+  const svg = $('svg', el); if (!svg) return;
+  const tip = $('.tip', el); const dot = $('.cur', svg); const hl = $('.hl', svg);
+  const at = (e) => {
+    const r = svg.getBoundingClientRect();
+    const i = Math.max(0, Math.min(values.length - 1, Math.round(((e.clientX - r.left) / r.width) * (values.length - 1))));
+    const ago = Math.round((times[times.length - 1] - times[i]) / 1000);
+    tip.textContent = `${fmt(values[i])} · ${ago ? `il y a ${dur(ago * 1000)}` : 'maintenant'}`; tip.hidden = false;
+    dot.setAttribute('cx', pts[i][0]); dot.setAttribute('cy', pts[i][1]);
+    hl.setAttribute('x1', pts[i][0]); hl.setAttribute('x2', pts[i][0]); hl.hidden = false;
+    el.dataset.hover = 1;
+  };
+  const leave = () => { delete el.dataset.hover; tip.hidden = true; hl.hidden = true; dot.setAttribute('cx', last[0]); dot.setAttribute('cy', last[1]); };
+  svg.addEventListener('pointermove', at); svg.addEventListener('pointerdown', at);
+  svg.addEventListener('pointerleave', leave); svg.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') setTimeout(leave, 1500); });
+}
+
+async function paneActivity(n, el) {
+  const u = '/api/apps/' + enc(n);
+  el.innerHTML = `<div class="stats"><div class="stat" id="sCpu"></div><div class="stat" id="sMem"></div></div>
+    <div id="actHealth"></div><div id="actVer"></div>
+    <div class="section">Événements récents</div><div class="card" style="padding:4px 16px" id="actEv"><p class="hint">…</p></div>`;
+  let sys = null; api('GET', '/api/info').then((i) => { sys = i.system; }).catch(() => {});
+  const draw = async () => {
+    let a; try { a = await api('GET', u); } catch (_) { return; }
+    if (!el.isConnected) return;
+    const st = a.stats; const h = st ? st.history : [];
+    const times = h.map((x) => x[2]);
+    tile($('#sCpu', el), { label: 'Processeur', value: st ? st.cpu : null, unit: '%', values: h.map((x) => x[0]), times, fmt: (v) => `${v} %`,
+      foot: st ? `${st.procs} processus · ${st.cpus} cœurs` : a.status === 'running' ? 'mesure en cours' : 'app arrêtée' });
+    tile($('#sMem', el), { label: 'Mémoire', value: st ? Math.round(st.rssMb) : null, unit: 'Mo', values: h.map((x) => x[1]), times, fmt: (v) => `${Math.round(v)} Mo`,
+      foot: st ? `pic ${Math.round(st.peakMb)} Mo${sys && sys.memAvailableMb ? ` · ${Math.round(sys.memAvailableMb / 1024 * 10) / 10} Go libres` : ''}` : a.status === 'running' ? 'mesure en cours' : 'app arrêtée' });
+    const hb = $('#actHealth', el);
+    if (!hb.dataset.busy) {
+      const x = a.health;
+      hb.innerHTML = `<div class="card"><h3>${ic('activity')}Santé
+        ${a.healthPath ? (x && x.ok === true ? `<span class="pill ok">répond</span>` : x && x.ok === false ? `<span class="pill err">ne répond pas</span>` : '<span class="pill">en attente</span>') : ''}</h3>
+        ${a.healthPath ? `<p><code>${esc(a.healthPath)}</code> toutes les ${esc(a.healthInterval || 30)} s${x && x.at ? ` · ${x.ok ? `${esc(x.status)} en ${esc(x.ms)} ms` : esc(x.error || 'HTTP ' + x.status)} à ${esc(hhmm(x.at))}` : ''}.
+          Redémarrée après 3 échecs de suite.</p><button class="btn sm" id="hTest">Tester maintenant</button>`
+          : '<p style="margin:0">Pas de contrôle de santé : seul un arrêt de l’app est détecté. Indiquez une page à surveiller (ex. <code>/health</code> ou <code>/</code>) dans <b>Réglages</b>, pour qu’une app figée soit redémarrée.</p>'}</div>`;
+      $('#hTest', hb) && ($('#hTest', hb).onclick = (e) => act(e.currentTarget, () => api('POST', u + '/health'), (r) => r.ok ? `Répond : HTTP ${r.status} en ${r.ms} ms` : `Ne répond pas : ${r.error || 'HTTP ' + r.status}`));
+    }
+    const vb = $('#actVer', el); const vk = JSON.stringify([a.lastUpdate, a.canRollback]);
+    if (vb.dataset.k !== vk) { vb.dataset.k = vk; vb.innerHTML = lastUpdateCard(a); bindRollback(vb, n, () => { vb.dataset.k = ''; draw(); }); }
+  };
+  const drawEv = async () => {
+    let r; try { r = await api('GET', '/api/events?limit=200'); } catch (_) { return; }
+    const evs = r.events.filter((e) => e.app === n).slice(-15).reverse();
+    $('#actEv', el).innerHTML = evs.length ? evs.map((e) => `<div class="ev ${esc(e.level)}"><time>${esc(hhmm(e.at))}</time><span>${esc(e.message)}</span></div>`).join('')
+      : '<p class="hint">Rien depuis le démarrage de DroidNode : démarrages, plantages, mises à jour et alertes de santé s’afficheront ici.</p>';
+  };
+  await draw(); drawEv();
+  dlgTimer = setInterval(() => { draw(); drawEv(); }, 2500);
+}
+
+async function setSharePassword(btn, x) {
+  if (!x) return;
+  const pw = prompt(x.protected ? 'Nouveau mot de passe (vide : retirer le mot de passe) :' : 'Mot de passe du partage (le nom d’utilisateur demandé par le navigateur est libre) :', '');
+  if (pw === null || (!pw && !x.protected)) return;
+  await act(btn, () => api('PATCH', '/api/network/shares/' + x.id, { password: pw }), pw ? 'Mot de passe défini' : 'Mot de passe retiré');
+}
+
+// ---------- accès depuis Internet ----------
+async function openInternet() {
+  const b = sheet('Accès Internet', '<p class="hint">Chargement…</p>');
+  const draw = async () => {
+    try { tunState = await api('GET', '/api/tunnels'); } catch (e) { b.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return; }
+    if (!dlg.open || $('#dlgT').textContent !== 'Accès Internet') return;
+    if (document.activeElement && ['iApp', 'iPw'].includes(document.activeElement.id)) return;
+    const list = tunState.tunnels.filter((t) => t.kind !== 'hooks'); const hooks = tunState.tunnels.find((t) => t.kind === 'hooks');
+    const free = apps.filter((a) => !tunnelOf(a.name));
+    b.innerHTML = `
+      <p class="hint" style="margin-top:0">Ouvrez une app depuis n’importe où (4G, autre ville) par une adresse <b>https</b>, sans configurer la box ni avoir de nom de domaine : DroidNode passe par un tunnel Cloudflare gratuit, sans compte.</p>
+      ${!tunState.available ? '<div class="card warnbox"><b>cloudflared indisponible</b><p class="hint" style="margin:6px 0 0">Il est inclus dans l’app Android. Sur ordinateur, installez <code>cloudflared</code>.</p></div>' : ''}
+      <div class="card" style="padding:4px 16px">${list.length ? list.map((t) => `<div class="share">
+          <span class="dot ${t.url ? 'running' : t.error ? 'crashed' : 'busy'}" style="margin-top:7px"></span>
+          <div class="grow"><div class="title">${esc(t.key)} ${t.protected ? '<span class="badge" style="color:var(--ok)">mot de passe</span>' : '<span class="badge" style="color:var(--warn)">ouvert</span>'}</div>
+            <div class="sub">${t.url ? `<a class="url" href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.url.replace('https://', ''))}</a>` : esc(t.error || 'ouverture…')}</div>
+            <div class="hint">${t.active} connexion(s) · ${t.total} au total</div></div>
+          ${t.url ? `<button class="icon" data-cp="${esc(t.url)}" aria-label="Copier">${ic('copy')}</button>` : ''}
+          <button class="icon" data-d="${esc(t.key)}" aria-label="Fermer">${ic('trash')}</button></div>`).join('') : '<p class="hint" style="padding:8px 0">Aucune app ouverte sur Internet.</p>'}</div>
+      ${tunState.available && free.length ? `<label class="f">Ouvrir une app</label>
+        <div class="row"><select id="iApp" class="grow">${free.map((a) => `<option>${esc(a.name)}</option>`).join('')}</select></div>
+        <input id="iPw" type="password" placeholder="Mot de passe (conseillé)" autocomplete="new-password" style="margin-top:8px">
+        <button class="btn primary block" id="iOn" style="margin-top:10px">${ic('globe')}Ouvrir l’accès</button>` : ''}
+      ${hooks ? `<p class="hint">Webhooks (mise à jour instantanée) : ${hooks.url ? esc(hooks.url.replace('https://', '')) : esc(hooks.error || 'ouverture…')}</p>` : ''}
+      <p class="hint">L’adresse change quand DroidNode redémarre. Ne partagez une app sans mot de passe que si elle a sa propre connexion.</p>`;
+    b.querySelectorAll('[data-cp]').forEach((x) => { x.onclick = () => copy(x.dataset.cp, 'Adresse copiée'); });
+    b.querySelectorAll('[data-d]').forEach((x) => { x.onclick = (e) => act(e.currentTarget, () => api('DELETE', '/api/tunnels/' + enc(x.dataset.d)), 'Accès fermé').then(draw); });
+    $('#iOn', b) && ($('#iOn', b).onclick = (e) => {
+      const pw = $('#iPw', b).value;
+      if (!pw && !confirm('Sans mot de passe, toute personne qui a l’adresse peut ouvrir l’app. Continuer ?')) return;
+      act(e.currentTarget, () => api('PUT', '/api/tunnels/' + enc($('#iApp', b).value), { password: pw }), 'Ouverture du tunnel…').then(draw);
+    });
+  };
+  await draw(); dlgTimer = setInterval(draw, 2500);
+}
+
+// ---------- sauvegardes ----------
+async function downloadBackup(bk) {
+  if (APP && APP.exportFile) return APP.exportFile(bk.path, bk.file);
+  const r = await fetch(`/api/backups/${enc(bk.file)}/download`, { headers: { Authorization: 'Bearer ' + token } });
+  if (!r.ok) return toast('Téléchargement impossible', true);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = bk.file;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  return undefined;
+}
+// réponse de l'app Android après le choix d'un fichier (APP.importFile)
+window.dnImported = (json) => {
+  let r; try { r = JSON.parse(json); } catch (_) { r = { error: 'Réponse illisible' }; }
+  if (r.error) toast(r.error, true); else openRestore(r.file);
+};
+async function openBackups() {
+  const b = sheet('Sauvegardes', '<p class="hint">Chargement…</p>');
+  const draw = async () => {
+    let r; try { r = await api('GET', '/api/backups'); } catch (e) { b.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return; }
+    b.innerHTML = `
+      <p class="hint" style="margin-top:0">Un seul fichier pour tout retrouver : apps et réglages, fichiers des apps sans Git, bases PostgreSQL, partages et comptes Git. Idéal avant de changer de téléphone. DroidNode en fait aussi une chaque jour sur le téléphone (7 gardées).</p>
+      <div class="card"><h3>${ic('archive')}Nouvelle sauvegarde</h3>
+        <label class="check" style="margin:4px 0 0"><input type="checkbox" id="bSec" checked><span class="grow">Inclure secrets, mots de passe et tokens<span class="hint" style="display:block;margin:0">Indispensable pour tout retrouver ; gardez alors le fichier en lieu sûr.</span></span></label>
+        <button class="btn primary block" id="bNew" style="margin-top:10px">Sauvegarder maintenant</button></div>
+      <div class="card"><h3>${ic('restart')}Restaurer depuis un fichier</h3><p>Ajoute ce qui manque (re-clone les dépôts, recrée les bases) sans rien écraser.</p>
+        <button class="btn sm" id="bImp">Choisir un fichier .dnbackup</button><input type="file" id="bFile" accept=".dnbackup" hidden></div>
+      <div class="section">Sur ce téléphone</div>
+      ${r.backups.length ? `<div class="list">${r.backups.map((x) => `<div class="item" data-f="${esc(x.file)}" style="cursor:default;flex-wrap:wrap;row-gap:6px">
+        <div class="grow" style="flex-basis:100%"><div class="title">${esc(new Date(x.at).toLocaleString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }))} ${x.auto ? '<span class="badge">auto</span>' : x.imported ? '<span class="badge">importée</span>' : ''}</div>
+          <div class="sub">${fmtSize(x.size)} · ${esc(x.file)}</div></div>
+        <button class="btn sm" data-a="save">${APP ? 'Enregistrer' : 'Télécharger'}</button><button class="btn sm" data-a="restore">Restaurer</button><span class="grow"></span>
+        <button class="icon" data-a="del" aria-label="Supprimer">${ic('trash')}</button></div>`).join('')}</div>` : '<p class="hint">Aucune sauvegarde pour l’instant.</p>'}`;
+    $('#bNew', b).onclick = (e) => act(e.currentTarget, () => api('POST', '/api/backups', { secrets: $('#bSec', b).checked }), (x) => `Sauvegarde créée (${fmtSize(x.size)})${x.warnings && x.warnings.length ? ' · ' + x.warnings.join(' ; ') : ''}`)
+      .then((x) => { if (x && x.file) { draw(); if (confirm('Enregistrer aussi le fichier hors du téléphone (Drive, ordinateur…) ?')) downloadBackup(x); } });
+    $('#bImp', b).onclick = () => { if (APP && APP.importFile) APP.importFile(); else $('#bFile', b).click(); };
+    $('#bFile', b).onchange = async (e) => {
+      const file = e.target.files[0]; if (!file) return;
+      const res = await fetch('/api/backups/upload', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/octet-stream' }, body: file });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) return toast(j.error || 'Fichier refusé', true);
+      return openRestore(j.file);
+    };
+    b.querySelectorAll('[data-a]').forEach((x) => {
+      const bk = r.backups.find((y) => y.file === x.closest('[data-f]').dataset.f);
+      x.onclick = (e) => {
+        if (x.dataset.a === 'save') downloadBackup(bk);
+        else if (x.dataset.a === 'restore') openRestore(bk.file);
+        else if (confirm('Supprimer cette sauvegarde ?')) act(e.currentTarget, () => api('DELETE', '/api/backups/' + enc(bk.file)), 'Supprimée').then(draw);
+      };
+    });
+  };
+  draw();
+}
+async function openRestore(file) {
+  const b = sheet('Restaurer', '<p class="hint">Lecture de la sauvegarde…</p>');
+  let p; try { p = await api('GET', '/api/backups/' + enc(file)); } catch (e) { b.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return; }
+  const todo = p.apps.filter((a) => !a.exists);
+  b.innerHTML = `<p class="hint" style="margin-top:0">Sauvegarde du ${esc(new Date(p.createdAt).toLocaleString('fr-FR'))} (DroidNode ${esc(p.version)})${p.secrets ? '' : ' · <b>sans les secrets</b>'}.</p>
+    <div class="list">${p.apps.map((a) => `<div class="item" style="cursor:default"><span class="dot ${a.exists ? '' : 'running'}"></span>
+      <div class="grow"><div class="title">${esc(a.name)}</div><div class="sub">${a.exists ? 'déjà présente : gardée telle quelle' : a.repo ? 'sera clonée depuis Git' : a.files ? 'fichiers restaurés' : 'dossier local'}${a.database ? ' · base PostgreSQL' : ''}</div></div></div>`).join('') || '<div class="item">Aucune app</div>'}</div>
+    <p class="hint">${p.shares} partage(s) Wi-Fi${p.credentials.length ? ` · comptes Git : ${p.credentials.map(esc).join(', ')}` : ''} (ajoutés s’ils manquent).</p>
+    ${p.apps.some((a) => a.exists && a.database) ? '<label class="check"><input type="checkbox" id="rOver"><span class="grow">Remplacer aussi les bases des apps déjà présentes<span class="hint" style="display:block;margin:0">Leurs données actuelles seront perdues.</span></span></label>' : ''}
+    <button class="btn primary block" id="rGo" ${todo.length || p.apps.some((a) => a.exists && a.database) || p.shares ? '' : 'disabled'}>Restaurer ${todo.length ? `${todo.length} app(s)` : ''}</button>
+    <p class="hint">Les clones et installations continuent en arrière-plan : suivez-les dans la liste.</p>`;
+  $('#rGo', b).onclick = (e) => act(e.currentTarget, () => api('POST', `/api/backups/${enc(file)}/restore`, { overwriteDatabases: !!($('#rOver', b) && $('#rOver', b).checked) }),
+    (r) => `${r.apps.length} app(s) en cours de restauration${r.errors.length ? ' · ' + r.errors.join(' ; ') : ''}`).then((r) => { if (r) dlg.close(); });
+}
+
+// ---------- quoi de neuf ----------
+async function openWhatsNew() {
+  let list = []; try { list = await api('GET', '/api/changelog'); } catch (_) { /* rien */ }
+  if (!list.length) return;
+  sheet('Quoi de neuf', list.slice(0, 3).map((v, i) => `<div class="${i ? 'section' : ''}" ${i ? '' : 'style="margin:0 0 6px;font-weight:600"'}>Version ${esc(v.version)}${v.date ? ` · ${esc(v.date)}` : ''}</div>
+    <ul class="news" style="padding-left:18px;margin:0 0 8px">${v.items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`).join(''));
+}
+
+// ---------- état en direct (Server-Sent Events) ----------
+let liveOk = false;
+function live() {
+  if (!window.EventSource || !token) return;
+  const es = new EventSource(streamUrl('/api/stream'));
+  es.onopen = () => { liveOk = true; };
+  es.onerror = () => { liveOk = false; };
+  let t = null;
+  es.addEventListener('change', () => { clearTimeout(t); t = setTimeout(() => { if (!document.hidden) refresh(); }, 120); });
+  // dans l'app Android, ces événements deviennent aussi des notifications ; ici, un message
+  es.addEventListener('event', (e) => { const ev = JSON.parse(e.data); if (ev.notify && !document.hidden) toast(ev.message, ev.level === 'error'); });
+}
+
 // ---------- menu latéral ----------
 const nav = $('#nav'); const shade = $('#navShade');
 const navOpen = (on) => { nav.classList.toggle('open', on); shade.classList.toggle('open', on); };
 $('#btnNav').onclick = () => navOpen(true);
 shade.onclick = () => navOpen(false);
-const NAV = { apps: () => {}, db: openDatabases, net: openNetwork, git: openGitSettings, journal: openJournal, system: openSystem, add: openAdd,
+const NAV = { apps: () => {}, db: openDatabases, net: openNetwork, internet: openInternet, git: openGitSettings, backups: openBackups, journal: openJournal, system: openSystem, add: openAdd,
   updateAll: () => act(null, () => api('POST', '/api/update-all'), (r) => Object.entries(r).map(([k, v]) => `${k} : ${v.error ? 'erreur' : v.updated ? 'mise à jour' : 'à jour'}`).join(' · ') || 'Aucune app Git') };
 nav.addEventListener('click', (e) => {
   const b = e.target.closest('[data-go]'); if (!b) return;
@@ -838,12 +1231,18 @@ nav.addEventListener('click', (e) => {
   NAV[b.dataset.go]();
 });
 
-$('#tokBtn').onclick = () => { token = $('#tokIn').value.trim(); try { localStorage.setItem('dn_token', token); } catch (_) {} refresh(); loadGit(); };
-api('GET', '/api/info').then((i) => { info = i; $('#ver').textContent = i.version; $('#navFoot').textContent = `v${i.version} · Node ${i.node}`; }).catch(() => {});
+$('#tokBtn').onclick = () => { token = $('#tokIn').value.trim(); try { localStorage.setItem('dn_token', token); } catch (_) {} refresh(); loadGit(); live(); };
+api('GET', '/api/info').then((i) => {
+  info = i; $('#ver').textContent = i.version; $('#navFoot').textContent = `v${i.version} · Node ${i.node}`;
+  // nouvelle version installée : on montre ses nouveautés une fois
+  let seen = null; try { seen = localStorage.getItem('dn_seen_version'); localStorage.setItem('dn_seen_version', i.version); } catch (_) {}
+  if (seen && seen !== i.version && !dlg.open) openWhatsNew();
+}).catch(() => {});
 // bouton retour Android : ferme d'abord la feuille ouverte
 window.dnBack = () => { if (dlg.open) { dlg.close(); return true; } if (nav.classList.contains('open')) { navOpen(false); return true; } return false; };
-refresh(); loadGit();
-setInterval(() => { if (!dlg.open && !document.hidden) refresh(); }, 3000);
+refresh(); loadGit(); live();
+// filet de sécurité : le flux en direct déclenche les rafraîchissements ; sans lui, toutes les 3 s
+setInterval(() => { if (!dlg.open && !document.hidden && (!liveOk || Date.now() - lastRefresh > 15000)) refresh(); }, 3000);
 </script>
 </body>
 </html>

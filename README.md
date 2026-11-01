@@ -7,10 +7,24 @@ vos serveurs Node.js — directement sur le téléphone, **sans Termux ni rien d
   les fichiers sont réutilisés : Termux n'est pas nécessaire), npm et Git (en JavaScript,
   [isomorphic-git](https://isomorphic-git.org)) sont embarqués dedans
 - Service permanent avec notification : les serveurs continuent quand l'app est fermée
-- Redémarrage automatique en cas de plantage, démarrage avec le téléphone
+- Redémarrage automatique en cas de plantage **ou si l'app ne répond plus** (contrôle de santé),
+  démarrage avec le téléphone
 - Git : clone, mise à jour (pull + npm install + build + redémarrage), branches, mise à jour automatique
-- Partage sur le Wi-Fi pour ouvrir vos apps depuis un PC ou une tablette
-- Journal du démon, logs par app, interface claire/sombre
+  ou **instantanée à chaque push** — et **retour automatique à la version d'avant** si une mise à jour casse l'app
+- **Accès depuis Internet** en un geste (adresse https, sans compte ni réglage de la box), Wi-Fi local,
+  avec **mot de passe** au choix
+- **Activité** : processeur et mémoire de chaque app en direct ; **notifications** (plantages, mises à jour),
+  **widget** et **tuile** des réglages rapides
+- PostgreSQL intégré, **secrets** masqués, fichier `.env` lu, **sauvegarde complète** en un fichier
+- **Modèles** prêts à l'emploi : serveur Node.js, API Express, site statique, API + PostgreSQL, bots Telegram et Discord
+- Logs en direct, terminal par app, journal du démon, interface claire/sombre
+
+<p align="center">
+  <img src="docs/screenshots/apps.png" width="190" alt="Liste des apps : état, port, processeur et mémoire">
+  <img src="docs/screenshots/activite.png" width="190" alt="Activité d'une app : courbes processeur et mémoire, santé">
+  <img src="docs/screenshots/modeles.png" width="190" alt="Nouvelle app depuis un modèle">
+  <img src="docs/screenshots/internet.png" width="190" alt="Accès depuis Internet par tunnel, avec mot de passe">
+</p>
 
 ## Installation
 
@@ -38,7 +52,10 @@ Touchez **＋** :
 - **Mes dépôts** — après avoir connecté GitHub (bouton **Connecter Git** en haut), choisissez
   un dépôt dans la liste, privés compris ;
 - **URL Git** — collez `moi/projet`, `github.com/moi/projet` ou une adresse `https://…`.
-  DroidNode vérifie l'accès et propose les branches avant de cloner.
+  DroidNode vérifie l'accès et propose les branches avant de cloner ;
+- **Modèle** — une app prête à modifier, sans dépôt : serveur Node.js, API Express, site statique,
+  API + PostgreSQL, bot Telegram (sans dépendance), bot Discord. Un bot demande son token dans
+  **Réglages → Secrets** avant de démarrer.
 
 Rien d'autre à régler : **Installer** clone, lance `npm install`, puis `npm run build` si le projet en a
 un, et démarre l'app, comme sur un ordinateur. Les ports ouverts par l'app sont détectés et affichés
@@ -46,6 +63,21 @@ un, et démarre l'app, comme sur un ordinateur. Les ports ouverts par l'app sont
 443 → 8443. Un dossier créé sans son parent dans le dossier de l'app (ex. `data/pglite` sur un clone
 neuf, `data/` n'étant pas dans Git) est créé avec lui. Le champ **Port** reste disponible pour imposer
 `PORT`. Touchez une app pour ses **Logs**, son onglet **Git** et ses **Réglages**.
+
+## Activité, santé et notifications
+
+Onglet **Activité** d'une app : processeur (100 % = un cœur) et mémoire de l'app et de ses
+sous-processus, avec les 5 dernières minutes en courbe (touchez la courbe pour lire une valeur),
+état du contrôle de santé, dernière mise à jour et événements récents.
+
+**Contrôle de santé** (Réglages → Contrôle de santé, ex. `/health`) : DroidNode interroge cette page
+toutes les 30 s ; après 3 échecs de suite (erreur 5xx ou plus de 5 s sans réponse), l'app est
+redémarrée. Une app figée, qui tourne sans répondre, est ainsi détectée. Les modèles l'activent d'office.
+
+**Notifications Android** : plantages répétés, app qui ne répond plus, mise à jour réussie ou annulée,
+installation ratée, avec un bouton **Redémarrer**. La notification permanente indique le nombre d'apps
+en ligne. Ajoutez le **widget DroidNode** à l'écran d'accueil (état de chaque app et mémoire), et la
+**tuile DroidNode** aux réglages rapides pour l'activer ou le couper d'un geste.
 
 ## Base de données PostgreSQL
 
@@ -57,9 +89,15 @@ copier ; **Réglages** d'une app : activer/désactiver sa base. PostgreSQL écou
 (superutilisateur à mot de passe aléatoire), démarre avec la première app qui en a besoin et est relancé
 s'il s'arrête. Supprimer une app « avec ses fichiers » supprime aussi sa base.
 
+## Secrets et fichier .env
+
+**Réglages → Secrets** : mots de passe, tokens, clés d'API. Donnés à l'app comme variables
+d'environnement, ils ne sont plus jamais réaffichés (l'API ne renvoie que leurs noms). Le fichier
+`.env` du projet est lu aussi ; ordre de priorité : `.env` < variables des Réglages < secrets.
+
 ## Terminal et logs
 
-Onglet **Terminal** d'une app : lance une commande dans son dossier, comme dans un terminal sur
+Les logs défilent **en direct** (flux Server-Sent Events). Onglet **Terminal** d'une app : lance une commande dans son dossier, comme dans un terminal sur
 ordinateur (`npm run admin -- ajouter vous@exemple.fr`, `npm install paquet`, `npx …`, `node …`). Les
 scripts du projet et les dernières commandes sont proposés en raccourcis ; si la commande pose une
 question, répondez dans le champ du bas (**Fin** = Ctrl-D). Logs, terminal et journal du démon ont des
@@ -69,6 +107,17 @@ boutons **Copier** et **Partager** (messagerie, e-mail, Drive…).
 
 - **Mettre à jour** : récupère les nouveaux commits (fast-forward), relance `npm install` si
   `package.json` ou le lockfile ont changé, exécute la commande de build, redémarre l'app.
+- **Retour arrière automatique** : si l'installation ou le build échoue, si l'app s'arrête dans les
+  15 s qui suivent son redémarrage ou si elle ne passe pas son contrôle de santé, DroidNode remet
+  la version d'avant (fichiers, dépendances, build), la relance et vous prévient. Le commit fautif
+  n'est pas réessayé automatiquement tant qu'un nouveau commit n'est pas publié.
+  **Onglet Git → Revenir à la version précédente** fait la même chose à la main (et un second appui
+  revient à la version récente).
+- **Mise à jour instantanée** (onglet Git) : à chaque `git push`, le dépôt prévient DroidNode, qui
+  met l'app à jour en quelques secondes. Pour un dépôt GitHub (compte connecté), le webhook est créé
+  et tenu à jour tout seul ; pour GitLab, Gitea… l'adresse et le secret sont affichés, à coller dans
+  les réglages du dépôt. Utilise le tunnel Internet ci-dessous (seule la réception des webhooks,
+  signés, y est exposée).
 - **Onglet Git** : branche, derniers commits, changement de branche, vérification des nouveautés.
 - **Réglages → Vérif. Git (min)** : vérifie toutes les N minutes et met à jour tout seul.
 - **Connecter Git** : token GitHub (lien de création fourni) ou token d'un autre serveur
@@ -86,6 +135,26 @@ les connexions en cours et le volume échangé. Seuls les appareils du réseau l
 sauf si vous cochez l'option « hors réseau local ». Le trafic n'est pas chiffré : réservez cela
 aux réseaux de confiance. **Piloter DroidNode depuis un autre appareil** expose aussi l'interface
 (lien avec token à copier).
+
+Un partage peut avoir un **mot de passe** : le navigateur le demande (nom d'utilisateur libre).
+Conseillé dès que le réseau n'est pas le vôtre.
+
+## Accès depuis Internet
+
+Menu **Accès Internet**, ou **Réglages → Accès depuis Internet** d'une app : DroidNode ouvre un tunnel
+Cloudflare « rapide » (gratuit, sans compte) et affiche une adresse `https://…trycloudflare.com`
+qui mène à l'app depuis n'importe où, en 4G comme à l'autre bout du monde, sans ouvrir de port sur la
+box. Un **mot de passe** est conseillé (demandé par le navigateur). L'adresse change quand DroidNode
+redémarre. `cloudflared` (paquet Termux) est inclus dans l'APK.
+
+## Sauvegardes
+
+Menu **Sauvegardes** : un fichier `.dnbackup` contient les apps et leurs réglages, les fichiers des
+apps sans Git (créées depuis un modèle), les bases PostgreSQL (`pg_dump`), les partages et, si vous
+le cochez, les secrets et comptes Git. **Enregistrer** le copie où vous voulez (Téléchargements,
+Drive…). **Restaurer** (sur ce téléphone ou un nouveau) ajoute ce qui manque : re-clone les dépôts,
+recrée les bases, sans rien écraser. DroidNode fait aussi une sauvegarde automatique chaque jour
+sur le téléphone (7 gardées).
 
 ## Journal du démon
 
@@ -108,9 +177,13 @@ APK
 ├── libnodeexe.so       Node.js 24 LTS pour Android (paquet Termux nodejs-lts)
 ├── lib*.so             ses bibliothèques (OpenSSL, ICU, libuv…), renommées par scripts/termux-node.py
 ├── libnodebin.so       petit lanceur « node » (android/app/src/main/cpp/nodebin.c)
+├── libpgbundle.so      PostgreSQL (paquet Termux), extrait au 1er lancement
+├── libcloudflared.so   cloudflared (paquet Termux) : tunnels pour l'accès depuis Internet
 └── assets/nodejs-project.zip
-    ├── src/            démon DroidNode : API, supervision, Git (isomorphic-git), relais réseau
+    ├── src/            démon DroidNode : API, supervision, Git (isomorphic-git), relais réseau,
+    │                   santé, mesures /proc, tunnels, webhooks, sauvegardes
     ├── public/         interface web (affichée dans l'app)
+    ├── templates/      modèles d'app
     └── node_modules/   isomorphic-git, npm
 ```
 
@@ -139,6 +212,8 @@ npm pack npm@10.9.9 && mkdir -p node_modules/npm && tar -xzf npm-10.9.9.tgz -C n
 python3 scripts/termux-node.py aarch64 android/app/termux/arm64-v8a
 python3 scripts/termux-node.py arm     android/app/termux/armeabi-v7a
 python3 scripts/termux-node.py x86_64  android/app/termux/x86_64
+python3 scripts/termux-postgres.py aarch64 android/app/termux/arm64-v8a/libpgbundle.so      # idem arm, x86_64
+python3 scripts/termux-cloudflared.py aarch64 android/app/termux/arm64-v8a/libcloudflared.so # idem arm, x86_64
 cd android && ./gradlew assembleRelease
 ```
 
@@ -162,8 +237,9 @@ Le démon fonctionne aussi sur Linux/macOS avec Node ≥ 18 :
 ```sh
 npm install
 node src/cli.js ui        # démarre le démon et affiche l'URL de l'interface
-node src/cli.js help      # toutes les commandes (add, logs, update, share, daemon logs…)
-npm test                  # bout en bout : apps, Git (serveur HTTP local avec token), réseau, journal
+node src/cli.js help      # toutes les commandes (add, new, logs, update, rollback, tunnel, backup…)
+npm test                  # bout en bout : apps, Git, réseau, santé, retour arrière, webhooks,
+                          # tunnel (faux cloudflared), sauvegarde/restauration, PostgreSQL si installé
 ```
 
 ## API HTTP
@@ -184,4 +260,15 @@ npm test                  # bout en bout : apps, Git (serveur HTTP local avec to
 | POST | `/api/git/probe` | `{url}` → branches, branche par défaut |
 | GET/DELETE | `/api/daemon/logs?lines=&level=&q=` | journal du démon |
 | GET | `/api/network` | IP du téléphone + partages |
-| POST/PATCH/DELETE | `/api/network/shares[/:id]` | partages `{app}` ou `{host, targetPort}`, `port`, `lanOnly`, `enabled` |
+| POST/PATCH/DELETE | `/api/network/shares[/:id]` | partages `{app}` ou `{host, targetPort}`, `port`, `lanOnly`, `enabled`, `password` (`''` : retirer) |
+| POST | `/api/apps/:nom/rollback`, `/api/apps/:nom/health` | retour à la version précédente, test de santé immédiat |
+| GET/POST/DELETE | `/api/apps/:nom/webhook` | mise à jour instantanée (webhook) |
+| GET, PUT/DELETE | `/api/tunnels`, `/api/tunnels/:app` | accès Internet `{password}` |
+| GET/POST | `/api/backups` | liste / créer `{secrets, databases}` |
+| GET/DELETE | `/api/backups/:fichier`, `…/download` | aperçu, suppression, téléchargement |
+| POST | `/api/backups/upload`, `/api/backups/:fichier/restore` | envoi d'un fichier (corps brut), restauration `{overwriteDatabases}` |
+| GET | `/api/templates`, `/api/summary`, `/api/events?after=`, `/api/changelog` | modèles, résumé, événements, notes de version |
+| GET | `/api/stream`, `/api/apps/:nom/logs/stream` | flux en direct (Server-Sent Events ; `?token=` accepté) |
+
+`PATCH /api/apps/:nom` accepte aussi `secrets` (`{CLE: valeur}`, `null` pour supprimer ; les valeurs ne
+sont jamais renvoyées), `healthPath` et `healthInterval`. `POST /api/apps` accepte `template`.

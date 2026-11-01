@@ -16,9 +16,12 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.view.View
 import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
+import org.json.JSONObject
 import java.io.File
 import kotlin.concurrent.thread
 
@@ -28,6 +31,13 @@ class MainActivity : Activity() {
     @Volatile private var waiting = false
     /** Port de l'interface trouvé au démarrage (8090, ou un suivant si 8090 était occupé). */
     @Volatile private var uiPort = NodeRuntime.PORT
+    /** Sauvegarde à enregistrer après le choix de l'emplacement (sélecteur de fichiers d'Android). */
+    private var pendingExport: File? = null
+
+    companion object {
+        private const val REQ_EXPORT = 41
+        private const val REQ_IMPORT = 42
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -45,6 +55,8 @@ class MainActivity : Activity() {
             settings.domStorageEnabled = true
             settings.setSupportMultipleWindows(false)
             addJavascriptInterface(Bridge(), "DroidNodeApp")
+            // sans WebChromeClient, confirm() / prompt() / alert() ne s'affichent pas dans une WebView
+            webChromeClient = WebChromeClient()
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val u = request.url
@@ -121,6 +133,34 @@ class MainActivity : Activity() {
     }
 
     @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) { pendingExport = null; return }
+        when (requestCode) {
+            REQ_EXPORT -> {
+                val src = pendingExport ?: return
+                pendingExport = null
+                thread(name = "droidnode-export") {
+                    val ok = runCatching {
+                        contentResolver.openOutputStream(uri)!!.use { out -> src.inputStream().use { it.copyTo(out) } }
+                    }.isSuccess
+                    runOnUiThread { Toast.makeText(this, if (ok) "Sauvegarde enregistrée" else "Enregistrement impossible", Toast.LENGTH_SHORT).show() }
+                }
+            }
+            REQ_IMPORT -> thread(name = "droidnode-import") {
+                // le fichier choisi est envoyé au démon, qui le vérifie et le range avec les sauvegardes
+                val resp = try {
+                    val bytes = contentResolver.openInputStream(uri)!!.use { it.readBytes() }
+                    val r = NodeRuntime.api(this, "POST", "/api/backups/upload", bytes, "application/octet-stream", 120_000)
+                    r?.second ?: JSONObject().put("error", "DroidNode ne répond pas").toString()
+                } catch (e: Exception) { JSONObject().put("error", "Lecture du fichier impossible : ${e.message}").toString() }
+                runOnUiThread { web.evaluateJavascript("window.dnImported && window.dnImported(${JSONObject.quote(resp)})", null) }
+            }
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         web.evaluateJavascript("window.dnBack ? window.dnBack() : false") { r ->
             if (r != "true") moveTaskToBack(true) // l'app reste active en arrière-plan
@@ -158,6 +198,23 @@ class MainActivity : Activity() {
         /** Démon injoignable ou token refusé : on recherche le démon et on recharge l'interface. */
         @JavascriptInterface fun reconnect() = runOnUiThread {
             if (!waiting) { splash("Reconnexion au moteur Node.js…"); waitForServer() }
+        }
+        /** Enregistre une sauvegarde (fichier de DroidNode) où l'utilisateur veut : Téléchargements, Drive… */
+        @JavascriptInterface fun exportFile(path: String, name: String) = runOnUiThread {
+            val f = File(path).canonicalFile
+            val dir = File(NodeRuntime.homeDir(this@MainActivity), "backups").canonicalPath + File.separator
+            if (!f.path.startsWith(dir) || !f.isFile) return@runOnUiThread // seulement les sauvegardes
+            pendingExport = f
+            val i = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, name)
+            @Suppress("DEPRECATION")
+            runCatching { startActivityForResult(i, REQ_EXPORT) }
+        }
+        /** Choisit un fichier de sauvegarde ; la réponse arrive dans window.dnImported(json). */
+        @JavascriptInterface fun importFile() = runOnUiThread {
+            val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+            @Suppress("DEPRECATION")
+            runCatching { startActivityForResult(i, REQ_IMPORT) }
         }
         @JavascriptInterface fun appVersion(): String = packageManager.getPackageInfo(packageName, 0).versionName ?: ""
         @JavascriptInterface fun stdoutLog(): String =

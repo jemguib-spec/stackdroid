@@ -192,7 +192,28 @@ const checkout = wrap(async (dir, branch) => {
   await igit.checkout({ fs, dir, ref: branch });
 });
 
+/**
+ * Ramène la branche courante (et les fichiers) au commit `oid` : sert au retour arrière après une
+ * mise à jour ratée. Les fichiers suivis par Git sont remis tels qu'ils étaient ; node_modules et les
+ * fichiers ignorés ne sont pas touchés.
+ */
+const resetTo = wrap(async (dir, oid) => {
+  if (!/^[0-9a-f]{40}$/.test(String(oid))) throw Object.assign(new Error('Commit invalide'), { status: 400 });
+  const branch = await currentBranch(dir);
+  if (branch !== 'HEAD') {
+    await igit.writeRef({ fs, dir, ref: `refs/heads/${branch}`, value: oid, force: true });
+    await igit.checkout({ fs, dir, ref: branch, force: true });
+  } else {
+    await igit.checkout({ fs, dir, ref: oid, force: true });
+  }
+});
+
+/** Sujet du commit `oid` (ou null). */
+async function subject(dir, oid) {
+  try { return (await igit.readCommit({ fs, dir, oid })).commit.message.split('\n')[0]; } catch (_) { return null; }
+}
+
 module.exports = {
   normalizeUrl, probe, clone, isRepo, head, currentBranch, fetch, pull, remoteUrl, upstreamHead,
-  aheadBehind, changedFiles, status, log, branches, checkout,
+  aheadBehind, changedFiles, status, log, branches, checkout, resetTo, subject,
 };

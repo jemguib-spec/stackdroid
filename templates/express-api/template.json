@@ -1,0 +1,1 @@
+{ "title": "API Express", "description": "Une API REST avec Express : routes /api/notes (lister, ajouter, supprimer), JSON, contrôle de santé.", "order": 2, "healthPath": "/health", "icon": "code" }

@@ -49,6 +49,13 @@ jobs:
           python3 scripts/termux-postgres.py aarch64 android/app/termux/arm64-v8a/libpgbundle.so
           python3 scripts/termux-postgres.py arm     android/app/termux/armeabi-v7a/libpgbundle.so
           python3 scripts/termux-postgres.py x86_64  android/app/termux/x86_64/libpgbundle.so
+          # cloudflared (paquet Termux) : accès depuis Internet. Facultatif : sans lui, l'app fonctionne
+          # sans tunnel (l'interface l'indique), donc un échec ne bloque pas la compilation.
+          for a in "aarch64 arm64-v8a" "arm armeabi-v7a" "x86_64 x86_64"; do
+            set -- $a
+            python3 scripts/termux-cloudflared.py "$1" "android/app/termux/$2/libcloudflared.so" \
+              || echo "::warning::cloudflared indisponible pour $2 : APK sans accès Internet par tunnel"
+          done
           ls -la android/app/termux/*
 
       - uses: actions/setup-java@v4
@@ -136,6 +143,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: droidnode-apk
@@ -146,7 +154,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --yes --cleanup-tag || true
+          # notes : la dernière section du CHANGELOG + le choix de l'APK
+          awk '/^## /{n++} n==1' CHANGELOG.md > notes.md || true
+          printf '\n---\nInstallez **droidnode-arm64-v8a.apk** sur la plupart des téléphones (armeabi-v7a : anciens téléphones 32 bits ; x86_64 : émulateurs). Commit %s.\n' "${GITHUB_SHA::7}" >> notes.md
           gh release create latest dist/*.apk \
             --target "$GITHUB_SHA" \
-            --title "DroidNode (dernière version)" \
-            --notes "Installez **droidnode-arm64-v8a.apk** sur la plupart des téléphones (armeabi-v7a : anciens téléphones 32 bits ; x86_64 : émulateurs). Commit ${GITHUB_SHA::7}."
+            --title "DroidNode $(node -p "require('./package.json').version") (dernière version)" \
+            --notes-file notes.md

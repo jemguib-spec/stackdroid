@@ -33,6 +33,7 @@ object NodeRuntime {
         }
         for (d in listOf(homeDir(ctx), File(homeDir(ctx), "logs"), File(ctx.filesDir, "home"), File(ctx.filesDir, "npm-cache"))) d.mkdirs()
         preparePostgres(ctx)
+        prepareNetworkFiles(ctx, project)
 
         // Liens recréés à chaque lancement : le dossier des bibliothèques change à chaque mise à jour de l'APK.
         val bin = binDir(ctx).apply { mkdirs() }
@@ -70,6 +71,24 @@ object NodeRuntime {
         stampFile.writeText(stamp)
     }
 
+    /**
+     * Fichiers attendus par les binaires Termux (chemins réécrits en files/) : DNS et certificats racine.
+     * cloudflared (Go) lit files//etc/resolv.conf ; Android n'a pas de /etc/resolv.conf utilisable.
+     */
+    private fun prepareNetworkFiles(ctx: Context, project: File) {
+        val etc = File(ctx.filesDir, "etc").apply { mkdirs() }
+        val resolv = File(etc, "resolv.conf")
+        if (!resolv.exists()) resolv.writeText("nameserver 1.1.1.1\nnameserver 8.8.8.8\nnameserver 2606:4700:4700::1111\n")
+        val ca = File(project, "etc/cacert.pem")
+        if (ca.isFile) {
+            val tls = File(etc, "tls").apply { mkdirs() }
+            val cert = File(tls, "cert.pem")
+            if (!cert.exists() || cert.length() != ca.length()) ca.copyTo(cert, overwrite = true)
+        }
+    }
+
+    fun cloudflaredBin(ctx: Context) = File(ctx.applicationInfo.nativeLibraryDir, "libcloudflared.so")
+
     private fun unzip(ctx: Context, dest: File) {
         val root = dest.canonicalPath + File.separator
         ZipInputStream(ctx.assets.open("nodejs-project.zip").buffered()).use { zip ->
@@ -89,7 +108,8 @@ object NodeRuntime {
     fun env(ctx: Context): Map<String, String> {
         val project = projectDir(ctx).path
         val bin = binDir(ctx).path
-        return mapOf(
+        val extra = if (cloudflaredBin(ctx).isFile) mapOf("DROIDNODE_CLOUDFLARED" to cloudflaredBin(ctx).path) else emptyMap()
+        return extra + mapOf(
             "HOME" to File(ctx.filesDir, "home").path,
             "TMPDIR" to ctx.cacheDir.path,
             "PATH" to "$bin:/system/bin:/system/xbin:/vendor/bin",
@@ -131,6 +151,32 @@ object NodeRuntime {
         c.setRequestProperty("Authorization", "Bearer $token")
         try { c.responseCode == 200 } finally { c.disconnect() }
     } catch (_: Exception) { false }
+
+    /**
+     * Appel à l'API du démon (notifications, widget, tuile, import de sauvegarde).
+     * Renvoie (code HTTP, corps), ou null si le démon est injoignable.
+     */
+    fun api(ctx: Context, method: String, path: String, body: ByteArray? = null, type: String = "application/json", timeoutMs: Int = 5000): Pair<Int, String>? {
+        val token = token(ctx) ?: return null
+        return try {
+            val c = java.net.URL("http://127.0.0.1:${uiPort(ctx)}$path").openConnection() as java.net.HttpURLConnection
+            c.requestMethod = method
+            c.connectTimeout = 1500
+            c.readTimeout = timeoutMs
+            c.setRequestProperty("Authorization", "Bearer $token")
+            if (body != null) {
+                c.doOutput = true
+                c.setRequestProperty("Content-Type", type)
+                c.setFixedLengthStreamingMode(body.size)
+                c.outputStream.use { it.write(body) }
+            }
+            try {
+                val code = c.responseCode
+                val text = (if (code < 400) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() } ?: ""
+                code to text
+            } finally { c.disconnect() }
+        } catch (_: Exception) { null }
+    }
 
     /** Token d'accès à l'API, créé par le démon au premier démarrage. */
     fun token(ctx: Context): String? = try {

@@ -37,6 +37,10 @@ ${C.B}Apps${C.x}
   droidnode set <nom> clé=valeur ...            Modifier (script, build, port, autostart,
                                                 autorestart, autoUpdate, env.CLE=val)
   droidnode rm <nom> [--files]                  Supprimer (--files : efface le clone)
+  droidnode templates                           Modèles d'app prêts à l'emploi
+  droidnode new <nom> <modèle> [--port n]       Créer une app depuis un modèle (sans Git)
+  droidnode secret <nom> CLE=valeur ...         Secrets (masqués partout ; CLE= pour supprimer)
+  droidnode health <nom> [/chemin|off]          Contrôle de santé (redémarre l'app si elle ne répond plus)
 
 ${C.B}Connexion Git${C.x}
   droidnode login [token] [--host github.com]   Enregistrer un token (dépôts privés en HTTPS)
@@ -58,6 +62,18 @@ ${C.B}Git${C.x}
   droidnode check <nom>                         Y a-t-il des commits distants ?
   droidnode update <nom>|--all                  git pull + npm install + build + restart
   droidnode checkout <nom> <branche>            Changer de branche puis mettre à jour
+  droidnode rollback <nom>                      Revenir à la version d'avant la dernière mise à jour
+  droidnode webhook <nom> [off]                 Mise à jour instantanée à chaque push (webhook)
+
+${C.B}Internet${C.x} (tunnel Cloudflare, adresse https publique, sans compte)
+  droidnode tunnel <nom> [--password p]         Ouvrir l'accès depuis Internet
+  droidnode tunnel <nom> off                    Le fermer
+  droidnode tunnels                             Lister les tunnels
+
+${C.B}Sauvegarde${C.x}
+  droidnode backup [--no-secrets]               Sauvegarder apps, fichiers, bases, partages
+  droidnode backups                             Lister les sauvegardes (auto chaque jour)
+  droidnode restore <fichier|nom>               Restaurer ce qui manque
 `;
 
 // ---------- HTTP ----------
@@ -102,8 +118,12 @@ async function daemonStop() {
     try { process.kill(Number(fs.readFileSync(PID_FILE, 'utf8')), 'SIGTERM'); } catch (_) { /* rien */ }
     console.log('Démon déjà arrêté'); return;
   }
+  const { pid } = await request('GET', '/api/info');
   await request('POST', '/api/shutdown');
   for (let i = 0; i < 100 && (await alive()); i++) await sleep(100);
+  // l'API ne répond plus, mais le démon arrête encore les apps et PostgreSQL : on attend sa fin
+  const running = () => { try { process.kill(pid, 0); return true; } catch (_) { return false; } };
+  for (let i = 0; i < 300 && running(); i++) await sleep(100);
   console.log(`${C.r}●${C.x} Démon arrêté (apps arrêtées)`);
 }
 
@@ -125,8 +145,9 @@ function badge(st) {
 function printApps(apps) {
   if (!apps.length) { console.log('Aucune app. Ajoutez-en une : droidnode add <nom> <url-git>'); return; }
   const rows = apps.map((a) => [a.name, badge(a.status) + (a.busy ? ` ${C.y}(${a.busy}…)${C.x}` : ''), a.pid || '-',
-    a.port || '-', a.status === 'running' ? dur(a.uptime) : '-', a.branch || '-', a.script]);
-  const head = ['NOM', 'ÉTAT', 'PID', 'PORT', 'UPTIME', 'BRANCHE', 'COMMANDE'];
+    (a.ports && a.ports.length ? a.ports.map((p) => p.port).join(',') : a.port) || '-', a.status === 'running' ? dur(a.uptime) : '-',
+    a.stats ? `${a.stats.cpu}%` : '-', a.stats ? `${Math.round(a.stats.rssMb)} Mo` : '-', a.branch || '-', a.script]);
+  const head = ['NOM', 'ÉTAT', 'PID', 'PORT', 'UPTIME', 'CPU', 'MÉM', 'BRANCHE', 'COMMANDE'];
   const strip = (s) => String(s).replace(/\x1b\[[0-9;]*m/g, '');
   const w = head.map((h, i) => Math.max(h.length, ...rows.map((r) => strip(r[i]).length)));
   const line = (r) => r.map((c, i) => String(c) + ' '.repeat(w[i] - strip(c).length)).join('  ');
@@ -162,6 +183,9 @@ function parseArgs(argv) {
       case 'to': opt.to = next(); break;
       case 'ui': opt.ui = true; break;
       case 'public': opt.public = true; break;
+      case 'password': opt.password = next(); break;
+      case 'no-secrets': opt.secrets = false; break;
+      case 'overwrite-db': opt.overwriteDatabases = true; break;
       case 'h': case 'help': opt.help = true; break;
       default: throw new Error(`Option inconnue : ${a}`);
     }
@@ -290,7 +314,7 @@ async function main() {
       return;
     }
     case 'share': {
-      const body = { port: opt.port, lanOnly: !opt.public };
+      const body = { port: opt.port, lanOnly: !opt.public, ...(opt.password ? { password: opt.password } : {}) };
       if (opt.ui) Object.assign(body, { name: 'DroidNode', host: '127.0.0.1', targetPort: cfg.port, port: opt.port || cfg.port + 1 });
       else if (opt.to) { const i = opt.to.lastIndexOf(':'); Object.assign(body, { host: opt.to.slice(0, i), targetPort: Number(opt.to.slice(i + 1)), name: a1 }); }
       else body.app = need(a1, 'nom de l’app');
@@ -382,6 +406,98 @@ async function main() {
     case 'checkout': {
       const r = await api('POST', `/api/apps/${enc(need(a1, 'nom'))}/checkout`, { branch: need(a2, 'branche') });
       console.log(`✔ Branche ${r.branch}`); return;
+    }
+    case 'templates': {
+      for (const t of await api('GET', '/api/templates')) console.log(`  ${C.B}${t.id.padEnd(16)}${C.x} ${t.title} ${C.d}— ${t.description}${C.x}`);
+      console.log(`${C.d}\ndroidnode new <nom> <modèle>${C.x}`);
+      return;
+    }
+    case 'new': {
+      const name = need(a1, 'nom');
+      const app = await api('POST', '/api/apps', { name, template: need(a2, 'modèle (droidnode templates)'), port: opt.port, start: true });
+      console.log(`${C.g}✔${C.x} « ${app.name} » créée depuis le modèle ${a2} — ${app.dir}`);
+      if (app.requiredSecrets) console.log(`  ${C.y}à fournir :${C.x} droidnode secret ${name} ${app.requiredSecrets.map((k) => `${k}=…`).join(' ')}`);
+      return;
+    }
+    case 'secret': case 'secrets': {
+      const name = need(a1, 'nom'); const secrets = {};
+      for (const kv of pos.slice(2)) { const i = kv.indexOf('='); if (i < 1) throw new Error(`Format attendu CLE=valeur : ${kv}`); secrets[kv.slice(0, i)] = kv.slice(i + 1) || null; }
+      const a = Object.keys(secrets).length ? await api('PATCH', `/api/apps/${enc(name)}`, { secrets }) : await api('GET', `/api/apps/${enc(name)}`);
+      console.log(Object.keys(a.secrets).length ? Object.keys(a.secrets).map((k) => `  ${k}=${a.secrets[k]}`).join('\n') : '  aucun secret');
+      if (Object.keys(secrets).length) console.log(`${C.d}(redémarrez l'app pour appliquer : droidnode restart ${name})${C.x}`);
+      return;
+    }
+    case 'health': {
+      const name = need(a1, 'nom');
+      if (a2) await api('PATCH', `/api/apps/${enc(name)}`, { healthPath: a2 === 'off' ? '' : a2 });
+      const a = await api('GET', `/api/apps/${enc(name)}`);
+      if (!a.healthPath) { console.log(`Contrôle de santé désactivé ${C.d}(droidnode health ${name} /health)${C.x}`); return; }
+      const r = await api('POST', `/api/apps/${enc(name)}/health`);
+      console.log(`${r.ok ? C.g + '●' : C.r + '●'}${C.x} ${a.healthPath} : ${r.ok ? `HTTP ${r.status} en ${r.ms} ms` : r.error || 'HTTP ' + r.status}`);
+      return;
+    }
+    case 'rollback': {
+      const r = await api('POST', `/api/apps/${enc(need(a1, 'nom'))}/rollback`);
+      console.log(`${C.g}✔${C.x} ${r.from.slice(0, 7)} → ${r.to.slice(0, 7)}${r.subject ? ` (${r.subject})` : ''}${r.restarted ? ', app redémarrée' : ''}`);
+      return;
+    }
+    case 'webhook': {
+      const name = need(a1, 'nom');
+      if (a2 === 'off') { await api('DELETE', `/api/apps/${enc(name)}/webhook`); console.log('✔ Mise à jour instantanée désactivée'); return; }
+      const w = await api('POST', `/api/apps/${enc(name)}/webhook`);
+      if (!w.url) { console.log(`${C.y}Tunnel en cours d'ouverture…${C.x} relancez la commande dans quelques secondes`); return; }
+      if (w.github) console.log(`${C.g}✔${C.x} Webhook GitHub ${w.repo}${w.error ? ` ${C.r}${w.error}${C.x}` : ` créé (n° ${w.hookId})`}\n  ${w.url}`);
+      else console.log(`${C.g}✔${C.x} À coller dans les réglages du dépôt (webhook « push ») :\n  adresse : ${w.url}\n  secret  : ${w.secret}`);
+      return;
+    }
+    case 'tunnel': case 'tunnels': {
+      if (cmd === 'tunnel' && a1) {
+        if (a2 === 'off') { await api('DELETE', `/api/tunnels/${enc(a1)}`); console.log('✔ Tunnel fermé'); return; }
+        await api('PUT', `/api/tunnels/${enc(a1)}`, { password: opt.password });
+        for (let i = 0; i < 40; i++) {
+          const t = (await api('GET', '/api/tunnels')).tunnels.find((x) => x.key === a1);
+          if (t && t.url) { console.log(`${C.g}✔${C.x} ${a1} accessible depuis Internet : ${C.B}${t.url}${C.x}${t.protected ? ' (mot de passe)' : ''}`); return; }
+          if (t && t.error) throw new Error(t.error);
+          await sleep(500);
+        }
+        console.log(`${C.y}Tunnel en cours d'ouverture…${C.x} (droidnode tunnels)`);
+        return;
+      }
+      const { available, tunnels } = await api('GET', '/api/tunnels');
+      if (!available) console.log(`${C.y}cloudflared indisponible sur cet appareil${C.x}`);
+      if (!tunnels.length) console.log(`Aucun tunnel ${C.d}— droidnode tunnel <nom>${C.x}`);
+      for (const t of tunnels) console.log(`  ${t.url ? C.g + '●' : C.y + '●'}${C.x} ${C.B}${t.key}${C.x} ${t.url || t.error || t.status}${t.protected ? ` ${C.d}(mot de passe)${C.x}` : ''}`);
+      return;
+    }
+    case 'backup': {
+      const b = await api('POST', '/api/backups', { secrets: opt.secrets !== false });
+      console.log(`${C.g}✔${C.x} ${b.path} (${Math.round(b.size / 1024)} Ko)`);
+      for (const w of b.warnings || []) console.log(`  ${C.y}${w}${C.x}`);
+      return;
+    }
+    case 'backups': {
+      const { backups } = await api('GET', '/api/backups');
+      if (!backups.length) console.log(`Aucune sauvegarde ${C.d}— droidnode backup${C.x}`);
+      for (const b of backups) console.log(`  ${b.file}  ${C.d}${Math.round(b.size / 1024)} Ko · ${new Date(b.at).toLocaleString('fr-FR')}${b.auto ? ' · auto' : ''}${C.x}`);
+      return;
+    }
+    case 'restore': {
+      let file = need(a1, 'fichier ou nom de sauvegarde');
+      if (fs.existsSync(file)) {
+        const buf = fs.readFileSync(file);
+        file = await new Promise((resolve, reject) => {
+          const req = http.request({ host: cfg.host === '0.0.0.0' ? '127.0.0.1' : cfg.host, port: cfg.port, path: '/api/backups/upload', method: 'POST',
+            headers: { Authorization: `Bearer ${cfg.token}`, 'Content-Type': 'application/octet-stream', 'Content-Length': buf.length } }, (res) => {
+            let b = ''; res.on('data', (c) => { b += c; }); res.on('end', () => { const j = JSON.parse(b || '{}'); if (res.statusCode >= 400) reject(new Error(j.error)); else resolve(j.file); });
+          });
+          req.on('error', reject); req.end(buf);
+        });
+      }
+      const r = await api('POST', `/api/backups/${enc(path.basename(file))}/restore`, { overwriteDatabases: !!opt.overwriteDatabases });
+      console.log(`${C.g}✔${C.x} ${r.apps.length} app(s) en cours de restauration${r.apps.length ? ` : ${r.apps.join(', ')}` : ''} · ${r.shares} partage(s) · ${r.credentials} compte(s)`);
+      for (const e of r.errors) console.log(`  ${C.y}${e}${C.x}`);
+      if (r.apps.length) console.log(`${C.d}  suivre : droidnode ls${C.x}`);
+      return;
     }
     default: throw new Error(`Commande inconnue : ${cmd}\n(droidnode help)`);
   }

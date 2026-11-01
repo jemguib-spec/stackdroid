@@ -28,17 +28,20 @@ const get = (port) => new Promise((res, rej) => http.get({ host: '127.0.0.1', po
   let b = ''; r.on('data', (c) => { b += c; }); r.on('end', () => res(b));
 }).on('error', rej));
 
-async function step(name, fn) {
+/** soft : dépend d'un service extérieur (Cloudflare) ; un échec est signalé sans faire échouer l'auto-test. */
+async function step(name, fn, { soft = false } = {}) {
   const t0 = Date.now();
   try {
     const detail = await fn();
     state.results.push({ name, ok: true, ms: Date.now() - t0, detail: String(detail ?? '').slice(0, 300) });
     log.info('selftest', `OK ${name} ${detail ?? ''}`);
   } catch (e) {
-    state.results.push({ name, ok: false, ms: Date.now() - t0, detail: String(e && e.message || e).slice(0, 1000) });
-    log.error('selftest', `ÉCHEC ${name} : ${e && e.message}`);
+    const msg = String(e && e.message || e).slice(0, 1000);
+    state.results.push({ name, ok: soft, soft, ms: Date.now() - t0, detail: soft ? `(non bloquant) ${msg}` : msg });
+    log[soft ? 'warn' : 'error']('selftest', `ÉCHEC ${name} : ${e && e.message}`);
   }
 }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function run(manager) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'selftest-'));
@@ -116,6 +119,43 @@ async function run(manager) {
     if (!/^42 selftest_pg_app$/m.test(out)) throw new Error(out || 'réponse vide');
     return `${postgres.version()} · ${Date.now() - t0} ms · ${out}`;
   });
+  await step('modèle « Serveur Node.js » + contrôle de santé + consommation', async () => {
+    await manager.add({ name: 'selftest-tpl', template: 'node-http', port: 18998, start: true });
+    let body = '';
+    for (let i = 0; i < 60 && !/Ça marche/.test(body); i++) { body = await get(18998).catch(() => ''); if (!/Ça marche/.test(body)) await sleep(500); }
+    if (!/Ça marche/.test(body)) throw new Error(`réponse : ${body || 'aucune'}\n${manager.readLogs('selftest-tpl', 30)}`);
+    const h = await manager.probeHealth('selftest-tpl');
+    if (!h.ok) throw new Error(`santé : ${h.error || h.status}`);
+    manager.sampleStats(); await sleep(1200); manager.sampleStats();
+    const st = manager.stats.get('selftest-tpl');
+    if (!st || !(st.rssMb > 5)) throw new Error(`mesure /proc impossible : ${JSON.stringify(st)}`);
+    return `santé ${h.status} en ${h.ms} ms · ${st.cpu} % · ${st.rssMb} Mo · ${st.procs} processus`;
+  });
+  await step('cloudflared exécutable', async () => {
+    const bin = process.env.DROIDNODE_CLOUDFLARED;
+    if (!bin || !fs.existsSync(bin)) throw new Error('absent de l’APK');
+    const out = require('child_process').execFileSync(bin, ['--version'], { encoding: 'utf8', timeout: 20000 }).trim();
+    if (!/cloudflared version/i.test(out)) throw new Error(out); return out;
+  }, { soft: true });
+  await step('accès Internet : tunnel Cloudflare jusqu’à l’app', async () => {
+    const { Tunnels } = require('../tunnel');
+    const t = new Tunnels(() => ({ host: '127.0.0.1', port: 18998 }));
+    if (!t.available()) throw new Error('cloudflared absent');
+    t.conf = {}; t.save = () => {};
+    await t.set('selftest', { app: 'selftest-tpl' });
+    try {
+      let url = null;
+      for (let i = 0; i < 90 && !url; i++) { url = t.url('selftest'); if (!url) await sleep(1000); }
+      if (!url) throw new Error(`pas d’adresse : ${(t.view('selftest') || {}).error || 'délai dépassé'}`);
+      let text = '';
+      for (let i = 0; i < 20 && !/Ça marche/.test(text); i++) {
+        text = await fetch(url).then((r) => r.text()).catch((e) => String(e)); if (!/Ça marche/.test(text)) await sleep(3000);
+      }
+      if (!/Ça marche/.test(text)) throw new Error(`${url} : ${text.slice(0, 200)}`);
+      return url;
+    } finally { await t.stop('selftest'); }
+  }, { soft: true });
+  await manager.remove('selftest-tpl', true).catch(() => {});
   await step('Git : probe + clone (isomorphic-git)', async () => {
     const url = 'https://github.com/octocat/Hello-World.git';
     const p = await git.probe(url);

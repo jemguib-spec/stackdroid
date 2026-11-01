@@ -221,6 +221,43 @@ class Postgres {
     };
   }
 
+  /** Copie SQL complète de la base d'une app (pg_dump, sans propriétaires : restaurable sous un autre rôle). */
+  async dump(app) {
+    await this.ensure();
+    const d = app.database;
+    return new Promise((resolve, reject) => {
+      const p = spawn(path.join(this.bin, 'pg_dump'), ['-h', '127.0.0.1', '-p', String(this.config().port), '-U', 'postgres', '-d', d.db,
+        '--no-owner', '--no-acl', '--clean', '--if-exists', '--encoding=UTF8'], { env: this.env() });
+      const out = []; let err = '';
+      p.stdout.on('data', (c) => out.push(c));
+      p.stderr.on('data', (c) => { err += c; });
+      p.on('error', reject);
+      p.on('close', (code) => (code === 0 ? resolve(Buffer.concat(out)) : reject(new Error(`pg_dump : ${err.trim().split('\n').slice(-2).join(' ') || 'code ' + code}`))));
+    });
+  }
+
+  /** Recharge une copie SQL dans la base de l'app, en se connectant avec SON rôle (objets à lui). */
+  async restore(app, sql) {
+    const d = await this.ensureAppDb(app);
+    Object.assign(app.database, d);
+    return new Promise((resolve, reject) => {
+      const p = spawn(path.join(this.bin, 'psql'), ['-h', '127.0.0.1', '-p', String(this.config().port), '-U', d.user, '-d', d.db, '-X', '-q', '-v', 'ON_ERROR_STOP=0'],
+        { env: { ...this.env(), PGPASSWORD: d.password } });
+      let err = '';
+      p.stdout.resume();
+      p.stderr.on('data', (c) => { err += c; });
+      p.on('error', reject);
+      p.on('close', (code) => {
+        // --clean : les « n'existe pas » de la première restauration ne sont pas des erreurs
+        const errors = err.split('\n').filter((l) => /ERROR|ERREUR/.test(l) && !/does not exist|n'existe pas/.test(l));
+        if (code !== 0) reject(new Error(`psql : ${err.trim().split('\n').slice(-2).join(' ') || 'code ' + code}`));
+        else resolve({ warnings: errors.slice(0, 5) });
+      });
+      p.stdin.on('error', () => {});
+      p.stdin.end(sql);
+    });
+  }
+
   async dropAppDb(app) {
     if (!app.database || !app.database.db) return;
     await this.ensure();

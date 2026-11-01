@@ -1,0 +1,157 @@
+'use strict';
+// Accès depuis Internet : tunnels Cloudflare « rapides » (cloudflared, sans compte ni réglage de la box).
+// Chaque tunnel donne une adresse https://<mots>.trycloudflare.com qui mène à une app du téléphone.
+//
+//   Internet ──https──▶ Cloudflare ──▶ cloudflared (téléphone) ──▶ relais 127.0.0.1:<port> ──▶ app
+//
+// Le relais local (le même que pour les partages Wi-Fi) suit le port de l'app et peut exiger un mot de
+// passe. Un tunnel spécial « hooks » expose seulement le petit serveur des webhooks (mise à jour
+// instantanée à chaque push). L'adresse change à chaque démarrage de cloudflared : les webhooks GitHub
+// sont mis à jour tout seuls (voir webhooks.js).
+//
+// Binaire : DROIDNODE_CLOUDFLARED (app Android : libcloudflared.so, paquet Termux), sinon « cloudflared » du PATH.
+const fs = require('fs');
+const path = require('path');
+const { spawn } = require('child_process');
+const { HOME, LOGS_DIR } = require('./paths');
+const log = require('./logger');
+const bus = require('./events');
+const { createRelay, hashPassword } = require('./network');
+
+const FILE = path.join(HOME, 'tunnels.json');
+const URL_RE = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/;
+
+function findBin() {
+  const c = [process.env.DROIDNODE_CLOUDFLARED, ...(process.env.PATH || '').split(':').map((d) => d && path.join(d, 'cloudflared'))];
+  return c.find((f) => { try { return f && fs.statSync(f).isFile(); } catch (_) { return false; } }) || null;
+}
+
+class Tunnels {
+  /** @param {(key:string, conf:object)=>{host:string,port:number}} resolve cible locale d'un tunnel */
+  constructor(resolve) {
+    this.resolve = resolve;
+    this.conf = {};
+    this.rt = {};
+    this.listeners = [];
+    try { this.conf = JSON.parse(fs.readFileSync(FILE, 'utf8')).tunnels || {}; } catch (_) { /* aucun */ }
+  }
+  bin() { return findBin(); }
+  available() { return !!this.bin(); }
+  save() { fs.writeFileSync(FILE, JSON.stringify({ tunnels: this.conf }, null, 2), { mode: 0o600 }); }
+  /** Appelé avec (key, url) quand l'adresse publique d'un tunnel change. */
+  onUrl(fn) { this.listeners.push(fn); }
+
+  view(key) {
+    const c = this.conf[key]; const rt = this.rt[key] || {};
+    if (!c) return null;
+    return {
+      key, app: c.app || null, kind: c.kind || 'app', enabled: !!c.enabled, protected: !!c.auth,
+      url: rt.url || null, status: rt.url ? 'online' : rt.child ? 'starting' : c.enabled ? (rt.error ? 'error' : 'starting') : 'off',
+      error: rt.error || null, since: rt.since || null,
+      active: rt.relay ? rt.relay.conns.size : 0, total: rt.relay ? rt.relay.total : 0,
+    };
+  }
+  list() { return { available: this.available(), tunnels: Object.keys(this.conf).map((k) => this.view(k)) }; }
+  url(key) { return (this.rt[key] && this.rt[key].url) || null; }
+
+  /** Crée / modifie un tunnel puis le démarre. key : nom de l'app, ou « hooks ». */
+  async set(key, { app = null, kind = 'app', password, enabled = true } = {}) {
+    if (!this.available()) {
+      throw Object.assign(new Error('cloudflared n’est pas disponible sur cet appareil (installez-le ou utilisez l’APK DroidNode)'), { status: 501 });
+    }
+    const c = this.conf[key] || { app, kind };
+    if (password !== undefined) { if (password) c.auth = hashPassword(password); else delete c.auth; }
+    c.enabled = !!enabled;
+    this.conf[key] = c;
+    this.save();
+    await this.stop(key, { keep: true });
+    if (c.enabled) await this.start(key);
+    return this.view(key);
+  }
+
+  async remove(key) {
+    await this.stop(key, { keep: true });
+    delete this.conf[key]; delete this.rt[key];
+    this.save();
+    bus.changed(null);
+  }
+
+  async start(key) {
+    const c = this.conf[key];
+    if (!c || !c.enabled) return;
+    const rt = this.rt[key] || (this.rt[key] = { failures: 0 });
+    if (rt.child) return;
+    rt.stopping = false; rt.error = null; rt.url = null;
+    // relais local : suit le port de l'app (qui peut changer) et vérifie le mot de passe
+    if (!rt.server) {
+      rt.relay = {};
+      rt.server = createRelay({ name: `tunnel ${key}`, rt: rt.relay, target: () => this.resolve(key, c), auth: () => c.auth || null });
+      await new Promise((resolve, reject) => { rt.server.once('error', reject); rt.server.listen(0, '127.0.0.1', resolve); });
+    }
+    const port = rt.server.address().port;
+    const bin = this.bin();
+    const out = path.join(LOGS_DIR, `_tunnel-${key.replace(/[^\w.-]/g, '_')}.log`);
+    const args = ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${port}`];
+    log.info('tunnel', `${key} : démarrage de cloudflared`);
+    const child = spawn(bin, args, { env: { ...process.env, HOME: process.env.HOME || HOME }, stdio: ['ignore', 'pipe', 'pipe'] });
+    rt.child = child; rt.since = Date.now();
+    let buf = '';
+    const onOut = (d) => {
+      const text = d.toString();
+      try { fs.appendFileSync(out, text); } catch (_) { /* ignore */ }
+      buf = (buf + text).slice(-4000);
+      const m = text.match(URL_RE) || buf.match(URL_RE);
+      if (m && rt.url !== m[0]) {
+        rt.url = m[0]; rt.failures = 0;
+        log.info('tunnel', `${key} : en ligne sur ${rt.url}`);
+        bus.emitEvent('tunnel', c.app || null, `Accès Internet ${c.app ? `à « ${c.app} »` : '(webhooks)'} : ${rt.url}`, { data: { key, url: rt.url } });
+        bus.changed(c.app || null);
+        for (const fn of this.listeners) Promise.resolve().then(() => fn(key, rt.url)).catch((e) => log.warn('tunnel', `${key} : ${e.message}`));
+      }
+    };
+    child.stdout.on('data', onOut);
+    child.stderr.on('data', onOut);
+    child.on('error', (e) => { rt.error = e.message; log.error('tunnel', `${key} : ${e.message}`); });
+    child.on('exit', (code, signal) => {
+      rt.child = null; rt.url = null;
+      bus.changed(c.app || null);
+      if (rt.stopping || !this.conf[key] || !this.conf[key].enabled) return;
+      rt.failures++;
+      const last = buf.trim().split('\n').filter((l) => /ERR|error|failed/i.test(l)).slice(-1)[0];
+      rt.error = `cloudflared arrêté (${signal || 'code ' + code})${last ? ' : ' + last.replace(/^\S+\s+\S+\s+/, '').slice(0, 200) : ''}`;
+      const delay = Math.min(60000, 2000 * 2 ** Math.min(rt.failures, 5));
+      log.warn('tunnel', `${key} : ${rt.error} — relance dans ${delay / 1000} s`);
+      rt.retry = setTimeout(() => this.start(key).catch(() => {}), delay);
+      rt.retry.unref?.();
+    });
+  }
+
+  async stop(key, { keep = false } = {}) {
+    const rt = this.rt[key];
+    if (!rt) return;
+    rt.stopping = true;
+    clearTimeout(rt.retry);
+    const child = rt.child;
+    if (child) {
+      await new Promise((resolve) => {
+        const t = setTimeout(() => { try { child.kill('SIGKILL'); } catch (_) { /* déjà arrêté */ } }, 5000);
+        child.once('exit', () => { clearTimeout(t); resolve(); });
+        try { child.kill('SIGTERM'); } catch (_) { resolve(); }
+      });
+    }
+    if (rt.server) {
+      for (const cn of rt.relay.conns) { cn.sock.destroy(); cn.up.destroy(); }
+      await new Promise((r) => rt.server.close(() => r()));
+      rt.server = null;
+    }
+    rt.url = null;
+    if (!keep) delete this.rt[key];
+    log.info('tunnel', `${key} : arrêté`);
+  }
+
+  async boot() { for (const k of Object.keys(this.conf)) await this.start(k).catch((e) => log.warn('tunnel', `${k} : ${e.message}`)); }
+  async shutdown() { for (const k of Object.keys(this.rt)) await this.stop(k); }
+  async forgetApp(name) { if (this.conf[name]) await this.remove(name); }
+}
+
+module.exports = { Tunnels, URL_RE };

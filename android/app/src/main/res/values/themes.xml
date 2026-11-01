@@ -7,4 +7,6 @@
     <color name="bg">#FAFAF9</color>
     <color name="fg">#1C1917</color>
     <color name="icon_bg">#1C1917</color>
+    <color name="widget_fg">#1C1917</color>
+    <color name="widget_mut">#78716C</color>
 </resources>

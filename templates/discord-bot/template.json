@@ -1,0 +1,1 @@
+{ "title": "Bot Discord", "description": "Un bot Discord (discord.js) qui répond à !ping et !heure. Il suffit du token du portail développeur Discord.", "order": 6, "secrets": ["DISCORD_TOKEN"], "icon": "chat" }

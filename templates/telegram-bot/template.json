@@ -1,0 +1,1 @@
+{ "title": "Bot Telegram", "description": "Un bot Telegram qui répond aux messages, sans dépendance. Il suffit du token donné par @BotFather.", "order": 5, "secrets": ["TELEGRAM_TOKEN"], "icon": "chat" }

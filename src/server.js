@@ -12,19 +12,66 @@ const credentials = require('./credentials');
 const log = require('./logger');
 const { Network } = require('./network');
 const { postgres } = require('./postgres');
+const bus = require('./events');
+const { Tunnels } = require('./tunnel');
+const { Webhooks, HOOK_KEY } = require('./webhooks');
+const { Backup } = require('./backup');
 
 const cfg = loadConfig();
 const manager = new Manager();
-const network = new Network((name) => (manager.apps[name] ? { ...manager.apps[name], ports: manager.ports(name) } : null));
+const appTarget = (name) => (manager.apps[name] ? { ...manager.apps[name], ports: manager.ports(name) } : null);
+const network = new Network(appTarget);
+const tunnels = new Tunnels((key, conf) => {
+  if (conf.kind === 'hooks') return { host: '127.0.0.1', port: webhooks.port };
+  const a = appTarget(conf.app || key);
+  if (!a) throw new Error(`App inconnue : ${conf.app || key}`);
+  const p = a.port || (a.ports[0] && a.ports[0].port);
+  if (!p) throw new Error(`« ${conf.app || key} » n'a pas de port ouvert (démarrez-la)`);
+  return { host: '127.0.0.1', port: p };
+});
+const webhooks = new Webhooks(manager, tunnels);
 // auto-test (CI sur émulateur Android uniquement)
 const selftest = process.env.DROIDNODE_SELFTEST ? require('./android/selftest') : null;
 const pkg = require('../package.json');
+const backup = new Backup({ manager, network, tunnels, version: pkg.version });
 const UI = path.join(ROOT, 'public', 'index.html');
+const CHANGELOG = path.join(ROOT, 'CHANGELOG.md');
 
 function send(res, status, body, type = 'application/json; charset=utf-8') {
   const data = type.startsWith('application/json') ? JSON.stringify(body) : body;
   res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
   res.end(data);
+}
+
+function readRaw(req, limit) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on('data', (c) => { size += c.length; if (size > limit) { reject(Object.assign(new Error('Fichier trop gros'), { status: 413 })); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+
+/** Notes de version (CHANGELOG.md) : [{ version, date, items: [texte] }] */
+function changelog() {
+  let text = ''; try { text = fs.readFileSync(CHANGELOG, 'utf8'); } catch (_) { return []; }
+  const out = [];
+  for (const line of text.split('\n')) {
+    const h = line.match(/^##\s+\[?v?([\d.]+)\]?\s*(?:[—–-]\s*(.+))?$/);
+    if (h) { out.push({ version: h[1], date: (h[2] || '').trim() || null, items: [] }); continue; }
+    const it = line.match(/^\s*[-*]\s+(.+)$/);
+    if (it && out.length) out[out.length - 1].items.push(it[1].replace(/\*\*/g, ''));
+  }
+  return out;
+}
+
+function summary() {
+  const apps = manager.list();
+  return {
+    running: apps.filter((a) => a.status === 'running').length, total: apps.length,
+    apps: apps.map((a) => ({ name: a.name, status: a.busy ? 'busy' : a.installError ? 'failed' : a.status, cpu: a.stats ? a.stats.cpu : null, mem: a.stats ? a.stats.rssMb : null })),
+    lastEvent: bus.seq,
+  };
 }
 
 function readBody(req) {
@@ -50,7 +97,12 @@ const routes = [
   ['GET', /^\/api\/info$/, async () => ({
     name: 'droidnode', version: pkg.version, port, android: !!process.env.DROIDNODE_ANDROID, node: process.version, pid: process.pid,
     uptime: Math.round(process.uptime()), platform: process.platform, apps: Object.keys(manager.apps).length,
+    hooksPort: webhooks.port, cloudflared: tunnels.available(), postgres: postgres.available(), system: manager.stats.system(),
   })],
+  ['GET', /^\/api\/changelog$/, async () => changelog()],
+  ['GET', /^\/api\/summary$/, async () => summary()],
+  ['GET', /^\/api\/events$/, async (m, b, url) => bus.since(url.searchParams.get('after'), Number(url.searchParams.get('limit')) || 100)],
+  ['GET', /^\/api\/templates$/, async () => manager.templates()],
   ['GET', /^\/api\/apps$/, async () => manager.list()],
   ['POST', /^\/api\/apps$/, async (m, b) => manager.add(b)],
   ['POST', /^\/api\/update-all$/, async () => {
@@ -82,7 +134,33 @@ const routes = [
   ['DELETE', /^\/api\/network\/shares\/([^/]+)$/, async (m) => { await network.remove(m[1]); return { ok: true }; }],
   ['GET', /^\/api\/apps\/([^/]+)$/, async (m) => manager.view(m[1])],
   ['PATCH', /^\/api\/apps\/([^/]+)$/, async (m, b) => manager.update_config(m[1], b)],
-  ['DELETE', /^\/api\/apps\/([^/]+)$/, async (m, b, url) => { await network.forgetApp(m[1]); await manager.remove(m[1], url.searchParams.get('files') === '1'); return { ok: true }; }],
+  ['DELETE', /^\/api\/apps\/([^/]+)$/, async (m, b, url) => {
+    manager.get(m[1]);
+    await network.forgetApp(m[1]);
+    await tunnels.forgetApp(m[1]);
+    if (manager.apps[m[1]].webhook) await webhooks.disable(m[1]).catch(() => {});
+    await manager.remove(m[1], url.searchParams.get('files') === '1');
+    return { ok: true };
+  }],
+  ['POST', /^\/api\/apps\/([^/]+)\/rollback$/, async (m) => manager.rollback(m[1])],
+  ['POST', /^\/api\/apps\/([^/]+)\/health$/, async (m) => { manager.get(m[1]); return manager.probeHealth(m[1]); }],
+  ['GET', /^\/api\/apps\/([^/]+)\/webhook$/, async (m) => webhooks.info(m[1])],
+  ['POST', /^\/api\/apps\/([^/]+)\/webhook$/, async (m) => webhooks.enable(m[1])],
+  ['DELETE', /^\/api\/apps\/([^/]+)\/webhook$/, async (m) => webhooks.disable(m[1])],
+  // --- accès depuis Internet (tunnels Cloudflare) ---
+  ['GET', /^\/api\/tunnels$/, async () => tunnels.list()],
+  ['PUT', /^\/api\/tunnels\/([^/]+)$/, async (m, b) => {
+    if (m[1] === HOOK_KEY) throw Object.assign(new Error('Tunnel réservé aux webhooks'), { status: 400 });
+    manager.get(m[1]);
+    return tunnels.set(m[1], { app: m[1], password: b.password, enabled: b.enabled !== false });
+  }],
+  ['DELETE', /^\/api\/tunnels\/([^/]+)$/, async (m) => { await tunnels.remove(m[1]); return { ok: true }; }],
+  // --- sauvegardes ---
+  ['GET', /^\/api\/backups$/, async () => ({ backups: backup.list() })],
+  ['POST', /^\/api\/backups$/, async (m, b) => backup.create({ secrets: b.secrets !== false, databases: b.databases !== false })],
+  ['GET', /^\/api\/backups\/([^/]+)$/, async (m) => backup.preview(m[1])],
+  ['DELETE', /^\/api\/backups\/([^/]+)$/, async (m) => { backup.remove(m[1]); return { ok: true }; }],
+  ['POST', /^\/api\/backups\/([^/]+)\/restore$/, async (m, b) => backup.restore(m[1], { overwriteDatabases: !!b.overwriteDatabases })],
   ['POST', /^\/api\/apps\/([^/]+)\/start$/, async (m) => manager.start(m[1])],
   ['POST', /^\/api\/apps\/([^/]+)\/stop$/, async (m) => manager.stop(m[1])],
   ['POST', /^\/api\/apps\/([^/]+)\/restart$/, async (m) => manager.restart(m[1])],
@@ -118,6 +196,25 @@ const server = http.createServer(async (req, res) => {
     return send(res, 401, { error: 'Token invalide' });
   }
 
+  // --- réponses non JSON : flux en direct, téléchargement et envoi de fichiers ---
+  try {
+    if (req.method === 'GET' && url.pathname === '/api/stream') return stream(req, res, null);
+    let mm = url.pathname.match(/^\/api\/apps\/([^/]+)\/logs\/stream$/);
+    if (req.method === 'GET' && mm) return stream(req, res, decodeURIComponent(mm[1]), Number(url.searchParams.get('lines')) || 300);
+    mm = url.pathname.match(/^\/api\/backups\/([^/]+)\/download$/);
+    if (req.method === 'GET' && mm) {
+      const file = backup.file(decodeURIComponent(mm[1]));
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="${path.basename(file)}"`, 'Content-Length': fs.statSync(file).size, 'Cache-Control': 'no-store' });
+      return fs.createReadStream(file).pipe(res);
+    }
+    if (req.method === 'POST' && url.pathname === '/api/backups/upload') {
+      const buf = await readRaw(req, 300 * 1024 * 1024);
+      return send(res, 200, backup.importBuffer(buf));
+    }
+  } catch (err) {
+    return send(res, err.status || 500, { error: err.message });
+  }
+
   for (const [method, re, handler] of routes) {
     if (method !== req.method) continue;
     const m = url.pathname.match(re);
@@ -136,12 +233,48 @@ const server = http.createServer(async (req, res) => {
   send(res, 404, { error: 'Route inconnue' });
 });
 
+/**
+ * Server-Sent Events. Sans app : changements d'état et événements (l'interface se rafraîchit aussitôt).
+ * Avec app : ses logs en direct (les dernières lignes d'abord).
+ */
+function stream(req, res, app, lines) {
+  if (app) manager.get(app);
+  res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+  res.socket.setNoDelay(true);
+  const write = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  const offs = [];
+  const on = (ev, fn) => { bus.on(ev, fn); offs.push(() => bus.off(ev, fn)); };
+  if (app) {
+    write('init', manager.readLogs(app, lines));
+    // regroupement : au plus une écriture toutes les 100 ms (une app bavarde ne sature pas l'interface)
+    let pending = ''; let t = null;
+    on('log', (name, text) => {
+      if (name !== app) return;
+      pending += text;
+      if (!t) t = setTimeout(() => { t = null; const p = pending; pending = ''; write('log', p.length > 200000 ? p.slice(-200000) : p); }, 100);
+    });
+  } else {
+    write('hello', { last: bus.seq });
+    let t = null; const changed = new Set();
+    on('change', (name) => {
+      changed.add(name || '*');
+      if (!t) t = setTimeout(() => { t = null; write('change', [...changed]); changed.clear(); }, 150);
+    });
+    on('event', (ev) => write('event', ev));
+  }
+  const ping = setInterval(() => res.write(': ping\n\n'), 25000);
+  req.on('close', () => { clearInterval(ping); offs.forEach((f) => f()); });
+}
+
 let closing = false;
 async function shutdown(reason) {
   if (closing) return;
   closing = true;
   log.info('démon', `Arrêt (${reason}), arrêt des apps et des partages…`);
   server.close();
+  backup.stop();
+  await tunnels.shutdown().catch(() => {});
+  await webhooks.close().catch(() => {});
   await network.shutdown();
   await manager.shutdown();
   try { if (fs.readFileSync(PID_FILE, 'utf8').trim() === String(process.pid)) fs.unlinkSync(PID_FILE); } catch (_) { /* ignore */ }
@@ -172,8 +305,11 @@ server.once('listening', async () => {
   fs.writeFileSync(PID_FILE, String(process.pid));
   try { fs.writeFileSync(UI_FILE, JSON.stringify({ host: cfg.host, port, pid: process.pid }), { mode: 0o600 }); } catch (_) { /* ignore */ }
   log.info('démon', `v${pkg.version} démarré (pid ${process.pid}, node ${process.version}) sur http://${cfg.host}:${port}`);
+  await webhooks.listen();
   await manager.boot();
   await network.boot();
+  await tunnels.boot();
+  backup.schedule();
   if (selftest) selftest.start(manager);
 });
 server.listen(port, cfg.host);

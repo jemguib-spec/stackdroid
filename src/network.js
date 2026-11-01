@@ -3,6 +3,8 @@
 // Chaque partage écoute sur 0.0.0.0:<port> et relaie vers une app DroidNode (127.0.0.1:<port de l'app>)
 // ou vers n'importe quel hôte:port (ex. un autre appareil du réseau).
 // Par défaut seuls les appareils du réseau local (IP privées) sont acceptés.
+// Un partage peut avoir un mot de passe : la 1re requête HTTP de chaque connexion doit porter
+// l'en-tête « Authorization: Basic … » (le navigateur le demande puis le renvoie tout seul).
 const net = require('net');
 const os = require('os');
 const fs = require('fs');
@@ -56,6 +58,79 @@ function addresses() {
   return out.sort((a, b) => (/^wlan|^en|^wl/.test(b.iface) ? 1 : 0) - (/^wlan|^en|^wl/.test(a.iface) ? 1 : 0));
 }
 
+// ---------- mot de passe (HTTP Basic) ----------
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  return { salt, hash: crypto.scryptSync(String(password), salt, 32).toString('hex') };
+}
+/** En-tête Authorization valide pour ce mot de passe ? (nom d'utilisateur libre sauf si auth.user) */
+function checkAuth(auth, header, cache) {
+  const m = /^Basic\s+([A-Za-z0-9+/=]+)\s*$/i.exec(header || '');
+  if (!m) return false;
+  if (cache && cache.has(m[1])) return true;
+  const raw = Buffer.from(m[1], 'base64').toString('utf8');
+  const i = raw.indexOf(':'); if (i < 0) return false;
+  if (auth.user && raw.slice(0, i) !== auth.user) return false;
+  const got = crypto.scryptSync(raw.slice(i + 1), auth.salt, 32);
+  const ok = crypto.timingSafeEqual(got, Buffer.from(auth.hash, 'hex'));
+  if (ok && cache) { cache.add(m[1]); if (cache.size > 50) cache.delete(cache.values().next().value); }
+  return ok;
+}
+const DENIED_PAGE = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Accès protégé</title>'
+  + '<body style="font:16px system-ui;display:grid;place-items:center;height:90vh;text-align:center;color:#444">'
+  + '<div><b style="font-size:20px">Accès protégé par DroidNode</b><p>Mot de passe requis (nom d’utilisateur : au choix).</p></div>';
+
+/**
+ * Serveur TCP qui relaie chaque connexion vers target() ; si opts.auth, exige le mot de passe sur la
+ * 1re requête HTTP de la connexion. Utilisé par les partages Wi-Fi et par le tunnel Internet.
+ * @param {{name:string, target:()=>{host:string,port:number}, auth?:object, filter?:(ip:string)=>boolean, rt:object}} opts
+ */
+function createRelay(opts) {
+  const rt = opts.rt;
+  rt.conns = rt.conns || new Set(); rt.total = rt.total || 0; rt.bytesIn = rt.bytesIn || 0; rt.bytesOut = rt.bytesOut || 0;
+  rt.authCache = new Set();
+  return net.createServer((sock) => {
+    const ip = (sock.remoteAddress || '').replace(/^::ffff:/, '');
+    if (opts.filter && !opts.filter(ip)) return sock.destroy();
+    const relay = (first) => {
+      let t; try { t = opts.target(); } catch (e) { log.warn('réseau', `${opts.name} : ${e.message}`); return sock.destroy(); }
+      const up = net.connect(t.port, t.host);
+      const conn = { ip, since: Date.now(), sock, up };
+      rt.conns.add(conn); rt.total++;
+      if (first) { rt.bytesIn += first.length; up.write(first); }
+      sock.on('data', (d) => { rt.bytesIn += d.length; });
+      up.on('data', (d) => { rt.bytesOut += d.length; });
+      sock.pipe(up); up.pipe(sock);
+      sock.resume();
+      const end = () => { if (rt.conns.delete(conn)) { sock.destroy(); up.destroy(); } };
+      up.on('error', (e) => { if (e.code === 'ECONNREFUSED') log.warn('réseau', `${opts.name} : cible ${t.host}:${t.port} injoignable (app arrêtée ?)`); end(); });
+      sock.on('error', end); sock.on('close', end); up.on('close', end);
+    };
+    const auth = typeof opts.auth === 'function' ? opts.auth() : opts.auth;
+    if (!auth) return relay(null);
+    // mot de passe : on lit les en-têtes de la 1re requête avant de relayer quoi que ce soit
+    let buf = Buffer.alloc(0);
+    sock.setTimeout(30000, () => sock.destroy());
+    sock.on('error', () => sock.destroy());
+    const onData = (d) => {
+      buf = Buffer.concat([buf, d]);
+      const end = buf.indexOf('\r\n\r\n');
+      if (end < 0) { if (buf.length > 65536) sock.destroy(); return; }
+      sock.removeListener('data', onData); sock.pause(); sock.setTimeout(0);
+      const head = buf.slice(0, end).toString('latin1');
+      const given = (head.match(/^authorization:[ \t]*(.+)$/im) || [])[1];
+      if (!checkAuth(auth, given && given.trim(), rt.authCache)) {
+        if (given) log.warn('réseau', `${opts.name} : mot de passe refusé depuis ${ip}`);
+        const body = Buffer.from(DENIED_PAGE);
+        sock.end(Buffer.concat([Buffer.from(`HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm="DroidNode", charset="UTF-8"\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n`), body]));
+        return;
+      }
+      relay(buf);
+    };
+    sock.on('data', onData);
+  });
+}
+
 class Network {
   /** @param {(name:string)=>{port:number}|null} getApp résout une app en port local */
   constructor(getApp) {
@@ -81,8 +156,9 @@ class Network {
   view(s) {
     const rt = this.rt[s.id] || {};
     let target = null; try { const t = this.target(s); target = `${t.host}:${t.port}`; } catch (e) { target = null; }
+    const { auth, ...pub } = s;
     return {
-      ...s, target, listening: !!rt.listening, error: rt.error || null,
+      ...pub, target, protected: !!auth, user: auth && auth.user ? auth.user : null, listening: !!rt.listening, error: rt.error || null,
       active: rt.conns ? rt.conns.size : 0, total: rt.total || 0, bytesIn: rt.bytesIn || 0, bytesOut: rt.bytesOut || 0,
       peers: rt.conns ? [...rt.conns].map((c) => ({ ip: c.ip, since: c.since })) : [],
       urls: addresses().map((a) => `${a.ip}:${s.port}`),
@@ -95,9 +171,10 @@ class Network {
     return s;
   }
 
-  async add({ app, host, targetPort, port, lanOnly = true, name }) {
+  async add({ app, host, targetPort, port, lanOnly = true, name, password, user }) {
     port = Number(port);
     const s = { id: crypto.randomBytes(4).toString('hex'), name: name || app || `${host}:${targetPort}`, enabled: true, lanOnly: lanOnly !== false };
+    if (password) s.auth = { ...hashPassword(password), ...(user ? { user: String(user) } : {}) };
     if (app) {
       s.app = app;
       const a = this.getApp(app);
@@ -125,6 +202,13 @@ class Network {
   async update(id, patch) {
     const s = this.find(id);
     if ('lanOnly' in patch) s.lanOnly = !!patch.lanOnly;
+    if ('password' in patch) {
+      // '' ou null : retirer le mot de passe ; sinon le remplacer (les connexions déjà ouvertes restent)
+      if (patch.password) s.auth = { ...hashPassword(patch.password), ...(patch.user ? { user: String(patch.user) } : {}) };
+      else delete s.auth;
+      if (this.rt[s.id]) this.rt[s.id].authCache = new Set();
+      log.info('réseau', `${s.name} : ${s.auth ? 'mot de passe défini' : 'mot de passe retiré'}`);
+    }
     if ('port' in patch && Number(patch.port) !== s.port) {
       const p = Number(patch.port);
       if (!(p >= 1024 && p < 65536)) throw Object.assign(new Error('Port invalide (1024–65535)'), { status: 400 });
@@ -150,22 +234,13 @@ class Network {
     const rt = this.rt[s.id] = this.rt[s.id] || { conns: new Set(), total: 0, bytesIn: 0, bytesOut: 0 };
     if (rt.server) return Promise.resolve();
     rt.error = null;
-    const server = net.createServer((sock) => {
-      const ip = (sock.remoteAddress || '').replace(/^::ffff:/, '');
-      if (s.lanOnly && !isPrivate(ip)) {
+    const server = createRelay({
+      name: s.name, rt, target: () => this.target(s), auth: () => s.auth || null,
+      filter: (ip) => {
+        if (!s.lanOnly || isPrivate(ip)) return true;
         log.warn('réseau', `${s.name} : connexion refusée depuis ${ip} (hors réseau local)`);
-        return sock.destroy();
-      }
-      let t; try { t = this.target(s); } catch (e) { log.warn('réseau', `${s.name} : ${e.message}`); return sock.destroy(); }
-      const up = net.connect(t.port, t.host);
-      const conn = { ip, since: Date.now(), sock, up };
-      rt.conns.add(conn); rt.total++;
-      sock.on('data', (d) => { rt.bytesIn += d.length; });
-      up.on('data', (d) => { rt.bytesOut += d.length; });
-      sock.pipe(up); up.pipe(sock);
-      const end = () => { if (rt.conns.delete(conn)) { sock.destroy(); up.destroy(); } };
-      up.on('error', (e) => { if (e.code === 'ECONNREFUSED') log.warn('réseau', `${s.name} : cible ${t.host}:${t.port} injoignable (app arrêtée ?)`); end(); });
-      sock.on('error', end); sock.on('close', end); up.on('close', end);
+        return false;
+      },
     });
     rt.server = server;
     return new Promise((resolve, reject) => {
@@ -197,4 +272,4 @@ class Network {
   async forgetApp(name) { for (const s of this.shares.filter((x) => x.app === name)) await this.remove(s.id); }
 }
 
-module.exports = { Network, addresses, isPrivate };
+module.exports = { Network, addresses, isPrivate, createRelay, hashPassword, checkAuth };

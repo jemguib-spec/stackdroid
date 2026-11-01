@@ -50,6 +50,7 @@ class NodeService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
     private var netCallback: ConnectivityManager.NetworkCallback? = null
+    private var watcher: Watcher? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -72,6 +73,16 @@ class NodeService : Service() {
             .createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "droidnode:wifi").apply { setReferenceCounted(false); acquire() }
         watchNetwork()
         thread(name = "droidnode-supervisor", isDaemon = true) { supervise() }
+        // notifications d'alerte, texte de la notification permanente, widget et tuile
+        watcher = Watcher(this) { text ->
+            if (!stopping.get()) getSystemService(NotificationManager::class.java).notify(NOTIF_ID, notification(text))
+        }.also { it.start() }
+        StatusWidget.updateAll(this)
+        refreshTile()
+    }
+
+    private fun refreshTile() {
+        runCatching { android.service.quicksettings.TileService.requestListeningState(this, android.content.ComponentName(this, ServerTile::class.java)) }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -79,6 +90,14 @@ class NodeService : Service() {
             Prefs.setRunning(this, false) // arrêt voulu : ne pas relancer après une mise à jour
             shutdown()
             return START_NOT_STICKY
+        }
+        if (intent?.action == Watcher.ACTION_RESTART_APP) {
+            val app = intent.getStringExtra(Watcher.EXTRA_APP)
+            if (app != null) thread(name = "droidnode-restart") {
+                val r = NodeRuntime.api(this, "POST", "/api/apps/${java.net.URLEncoder.encode(app, "UTF-8").replace("+", "%20")}/restart", ByteArray(0), timeoutMs = 60_000)
+                val nm = getSystemService(NotificationManager::class.java)
+                if (r != null && r.first == 200) nm.cancel(Watcher.notifId(app))
+            }
         }
         return START_STICKY
     }
@@ -88,13 +107,13 @@ class NodeService : Service() {
         super.onDestroy()
     }
 
-    private fun notification(): Notification {
+    private fun notification(text: String = "Vos serveurs Node.js tournent en arrière-plan"): Notification {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(this, 1, Intent(this, NodeService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("DroidNode est actif")
-            .setContentText("Vos serveurs Node.js tournent en arrière-plan")
+            .setContentText(text)
             .setContentIntent(open)
             .setOngoing(true)
             .addAction(Notification.Action.Builder(null, "Arrêter", stop).build())
@@ -139,6 +158,9 @@ class NodeService : Service() {
     private fun shutdown() {
         if (!stopping.compareAndSet(false, true)) return
         running = false
+        watcher?.stop()
+        StatusWidget.updateAll(this)
+        refreshTile()
         val p = process
         thread(name = "droidnode-stop") {
             // SIGTERM : le démon arrête proprement les apps et les partages, puis se termine

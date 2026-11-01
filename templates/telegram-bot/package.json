@@ -1,0 +1,6 @@
+{
+  "name": "mon-bot-telegram",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": { "start": "node bot.js" }
+}

@@ -124,8 +124,10 @@ val packNodeProject by tasks.registering(Zip::class) {
     archiveFileName.set("nodejs-project.zip")
     destinationDirectory.set(genAssetsDir)
     from(repoRoot) {
-        include("package.json", "src/**", "public/**", "node_modules/**")
-        exclude("**/.git/**", "**/*.md", "**/test/**", "**/tests/**", "**/.github/**")
+        include("package.json", "CHANGELOG.md", "src/**", "public/**", "templates/**", "node_modules/**")
+        exclude("**/.git/**", "**/test/**", "**/tests/**", "**/.github/**")
+        // documentation des paquets inutile sur le téléphone ; les notes de version servent à « Quoi de neuf »
+        exclude { it.name.endsWith(".md") && it.path != "CHANGELOG.md" }
     }
     // certificats racine pour HTTPS (npm, fetch…), identiques pour toutes les architectures
     from(File(termuxDir, "arm64-v8a/cacert.pem")) { into("etc") }
