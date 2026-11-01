@@ -89,7 +89,7 @@ const routes = [
   ['POST', /^\/api\/apps\/([^/]+)\/check$/, async (m) => manager.checkUpdates(m[1])],
   ['POST', /^\/api\/apps\/([^/]+)\/checkout$/, async (m, b) => manager.checkout(m[1], b.branch)],
   ['GET', /^\/api\/apps\/([^/]+)\/exec$/, async (m) => manager.terminalInfo(m[1])],
-  ['POST', /^\/api\/apps\/([^/]+)\/exec$/, async (m, b) => manager.runCommand(m[1], b.command)],
+  ['POST', /^\/api\/apps\/([^/]+)\/exec$/, async (m, b) => manager.runCommand(m[1], b.command, { pause: typeof b.pause === 'boolean' ? b.pause : undefined })],
   ['GET', /^\/api\/apps\/([^/]+)\/exec\/([a-f0-9]+)$/, async (m, b, url) => manager.jobOutput(m[1], m[2], url.searchParams.get('from') || 0)],
   ['POST', /^\/api\/apps\/([^/]+)\/exec\/([a-f0-9]+)\/input$/, async (m, b) => manager.jobInput(m[1], m[2], b.data, !!b.eof)],
   ['POST', /^\/api\/apps\/([^/]+)\/exec\/([a-f0-9]+)\/kill$/, async (m) => manager.jobKill(m[1], m[2])],

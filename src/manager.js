@@ -18,6 +18,8 @@ const COMPAT = isAndroid || process.env.DROIDNODE_COMPAT === '1';
 const SHELL = process.env.DROIDNODE_SHELL || 'sh';
 const NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;
 const MAX_LOG = 5 * 1024 * 1024; // rotation à 5 Mo
+// bases embarquées : un seul processus peut les ouvrir à la fois
+const EMBEDDED_DB = ['@electric-sql/pglite', 'better-sqlite3', 'sqlite3', 'sql.js', 'lowdb', 'nedb', '@seald-io/nedb', 'level', 'classic-level'];
 const MAX_JOB_OUT = 1024 * 1024; // sortie gardée par commande du terminal
 const EDITABLE = ['script', 'build', 'port', 'env', 'autostart', 'autorestart', 'autoUpdate', 'branch'];
 
@@ -261,7 +263,21 @@ class Manager {
 
   // ---------- terminal : commandes lancées à la main dans le dossier de l'app ----------
   /** Lance une commande (npm run admin -- …, npx …) ; sortie lue par morceaux avec jobOutput. */
-  runCommand(name, command) {
+  /** Base de données embarquée (un seul processus à la fois) : PGlite, SQLite… */
+  embeddedDb(app) {
+    try {
+      const pkg = JSON.parse(fs.readFileSync(path.join(app.dir, 'package.json'), 'utf8'));
+      const deps = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies, ...pkg.optionalDependencies });
+      return deps.find((d) => EMBEDDED_DB.includes(d)) || null;
+    } catch (_) { return null; }
+  }
+
+  /**
+   * opts.pause : arrête l'app pendant la commande puis la relance. Par défaut quand l'app tourne et utilise
+   * une base embarquée : sinon la commande (ex. npm run admin) modifie une 2e copie de la base que le
+   * serveur en marche ne voit pas, et peut l'abîmer.
+   */
+  async runCommand(name, command, opts = {}) {
     const app = this.get(name);
     command = String(command || '').trim();
     if (!command) throw Object.assign(new Error('Commande vide'), { status: 400 });
@@ -269,17 +285,29 @@ class Manager {
     this.jobs = this.jobs || {};
     const id = crypto.randomBytes(6).toString('hex');
     const job = { id, app: name, command, out: '', dropped: 0, done: false, code: null, startedAt: Date.now() };
-    const p = spawn(SHELL, ['-c', command], { cwd: app.dir, env: { ...this.appEnv(app), FORCE_COLOR: '0' }, detached: true });
-    job.child = p;
     const add = (d) => {
       job.out += d.toString();
       if (job.out.length > MAX_JOB_OUT) { job.dropped += job.out.length - MAX_JOB_OUT; job.out = job.out.slice(-MAX_JOB_OUT); }
     };
+    const running = !!this.runtime(name).child;
+    const db = this.embeddedDb(app);
+    const pause = running && (opts.pause ?? !!db);
+    if (pause) {
+      add(`[DroidNode] Arrêt de l'app pendant la commande${db ? ` (base de données ${db} : un seul programme à la fois)` : ''}…\n`);
+      await this.stop(name);
+    }
+    const p = spawn(SHELL, ['-c', command], { cwd: app.dir, env: { ...this.appEnv(app), FORCE_COLOR: '0' }, detached: true });
+    job.child = p;
     p.stdout.on('data', add);
     p.stderr.on('data', add);
     p.on('error', (e) => { add(`\n${e.message}\n`); });
-    p.on('close', (code, signal) => {
-      job.done = true; job.code = code ?? (signal ? `signal ${signal}` : null); job.child = null;
+    p.on('close', async (code, signal) => {
+      job.child = null;
+      if (pause) {
+        add('\n[DroidNode] Redémarrage de l\'app…\n');
+        await this.start(name).then(() => add('[DroidNode] App relancée.\n'), (e) => add(`[DroidNode] Relance impossible : ${e.message}\n`));
+      }
+      job.done = true; job.code = code ?? (signal ? `signal ${signal}` : null);
       // gardé 30 min pour pouvoir relire / copier le résultat
       setTimeout(() => { delete this.jobs[id]; }, 30 * 60_000).unref();
     });
@@ -297,7 +325,8 @@ class Manager {
     try { scripts = JSON.parse(fs.readFileSync(path.join(app.dir, 'package.json'), 'utf8')).scripts || {}; } catch (_) { /* pas de package.json */ }
     const running = Object.values(this.jobs || {}).filter((j) => j.app === name)
       .map((j) => ({ id: j.id, command: j.command, done: j.done, code: j.code, startedAt: j.startedAt }));
-    return { scripts, history: app.history || [], jobs: running };
+    const db = this.embeddedDb(app);
+    return { scripts, history: app.history || [], jobs: running, embeddedDb: db, running: !!this.runtime(name).child };
   }
   job(name, id) {
     const j = this.jobs && this.jobs[id];

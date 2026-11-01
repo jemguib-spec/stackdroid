@@ -336,6 +336,7 @@ async function paneTerm(n, el) {
   el.innerHTML = `
     <form id="tF" class="row" style="margin:0 0 8px"><input id="tCmd" class="grow" style="font-family:var(--mono)" placeholder="npm run admin -- liste" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="go">
       <button class="btn primary" id="tRun">${ic('play')}Lancer</button></form>
+    <label class="check" style="margin:0 0 8px"><input type="checkbox" id="tPause"><span class="grow">Arrêter l’app pendant la commande, puis la relancer<span class="hint" id="tPauseH" style="display:block;margin:0"></span></span></label>
     <div id="tChips" style="display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:6px;scrollbar-width:none"></div>
     <pre id="tOut" style="height:44vh">Lancez une commande dans le dossier de l’app : npm run …, npm install …, npx …, node …</pre>
     <form id="tIn" class="row" style="margin-top:8px" hidden><input id="tStdin" class="grow" placeholder="Réponse à la commande" autocapitalize="off" autocomplete="off" spellcheck="false" enterkeyhint="send"><button class="btn sm">Envoyer</button><button type="button" class="btn sm ghost" id="tEof" title="Fin de saisie (Ctrl-D)">Fin</button></form>
@@ -346,6 +347,10 @@ async function paneTerm(n, el) {
   api('GET', u + '/exec').then((info) => {
     const scripts = Object.keys(info.scripts || {}).filter((k) => !/^(pre|post)/.test(k)).map((k) => chip(`npm run ${k}${k === 'admin' ? ' -- ' : ''}`, `npm run ${k}`));
     const hist = (info.history || []).map((c) => chip(c));
+    if (info.embeddedDb) {
+      $('#tPause', el).checked = true;
+      $('#tPauseH', el).textContent = `Conseillé : ${info.embeddedDb} (base de données locale) ne peut être ouverte que par un programme à la fois.`;
+    }
     // dernières commandes d'abord, puis les scripts du projet, sur une ligne qui défile
     $('#tChips', el).innerHTML = [...hist, ...scripts].join('');
   }).catch(() => {});
@@ -378,7 +383,7 @@ async function paneTerm(n, el) {
     const c = cmd.value.trim(); if (!c) return;
     if (termState[n] && !termState[n].done) return toast('Une commande est déjà en cours', true);
     try {
-      const { id } = await api('POST', u + '/exec', { command: c });
+      const { id } = await api('POST', u + '/exec', { command: c, pause: $('#tPause', el).checked });
       termState[n] = { id, command: c, text: '', next: 0, done: false, code: null };
       out.scrollTop = 0; render(); follow();
     } catch (err) { toast(err.message, true); }
