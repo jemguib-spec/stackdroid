@@ -9,7 +9,7 @@ const dns = require('dns').promises;
 const path = require('path');
 const { execFile } = require('child_process');
 const git = require('./git');
-const { isTermux, HOME: DN_HOME } = require('./paths');
+const { isTermux, isApp, HOME: DN_HOME } = require('./paths');
 
 function run(cmd, args = [], { timeout = 5000, cwd } = {}) {
   return new Promise((resolve) => {
@@ -134,8 +134,8 @@ function cpuUsage() {
 let versionsCache;
 async function versions() {
   if (!versionsCache) {
-    const [npm, g] = await Promise.all([run('npm', ['-v']), run('git', ['--version'])]);
-    versionsCache = { node: process.version, npm: npm.ok ? npm.out : null, git: g.ok ? g.out.replace(/^git version /, '') : null };
+    const [npm, g] = await Promise.all([run('npm', ['-v'], { timeout: 20000 }), git.version().catch(() => null)]);
+    versionsCache = { node: process.version, npm: npm.ok ? npm.out : null, git: g };
   }
   return versionsCache;
 }
@@ -144,7 +144,7 @@ async function system() {
   const cpus = os.cpus();
   const battery = isTermux && (await termuxApi()) ? await runJson('termux-battery-status', []) : null;
   return {
-    hostname: os.hostname(), platform: process.platform, arch: process.arch, termux: isTermux,
+    hostname: os.hostname(), platform: process.platform, arch: process.arch, termux: isTermux, app: isApp,
     release: os.release(), uptime: os.uptime(),
     cpu: { model: cpus[0]?.model || '?', cores: cpus.length, load: os.loadavg(), usage: cpuUsage() },
     memory: { total: os.totalmem(), free: os.freemem() },
@@ -156,8 +156,32 @@ async function system() {
 // ---------------------------------------------------------------- Git global
 const CRED_FILE = path.join(os.homedir(), '.git-credentials');
 
-async function gitConfigGet(key) { const r = await run('git', ['config', '--global', '--get', key]); return r.ok ? r.out : ''; }
+// ~/.gitconfig lu/écrit directement quand le binaire git est absent (app autonome)
+const GITCONFIG = path.join(os.homedir(), '.gitconfig');
+function iniRead() {
+  const out = {}; let sec = '';
+  let txt = ''; try { txt = fs.readFileSync(GITCONFIG, 'utf8'); } catch (_) { return out; }
+  for (const raw of txt.split('\n')) {
+    const l = raw.trim();
+    const m = l.match(/^\[([^\]\s"]+)(?:\s+"([^"]*)")?\]$/);
+    if (m) { sec = m[2] != null ? `${m[1]}.${m[2]}` : m[1]; continue; }
+    const kv = l.match(/^([A-Za-z0-9-]+)\s*=\s*(.*)$/);
+    if (kv && sec) out[`${sec}.${kv[1]}`.toLowerCase()] = kv[2].replace(/^"(.*)"$/, '$1');
+  }
+  return out;
+}
+function iniWrite(cfg) {
+  const secs = {};
+  for (const [k, v] of Object.entries(cfg)) { const i = k.lastIndexOf('.'); (secs[k.slice(0, i)] = secs[k.slice(0, i)] || []).push([k.slice(i + 1), v]); }
+  const txt = Object.entries(secs).map(([s, kv]) => { const d = s.indexOf('.'); const head = d < 0 ? `[${s}]` : `[${s.slice(0, d)} "${s.slice(d + 1)}"]`; return head + '\n' + kv.map(([k, v]) => `\t${k} = ${/[\s#;]/.test(v) ? JSON.stringify(v) : v}`).join('\n'); }).join('\n');
+  fs.writeFileSync(GITCONFIG, txt + '\n');
+}
+async function gitConfigGet(key) {
+  if ((await git.engine()) === 'iso') return iniRead()[key.toLowerCase()] || '';
+  const r = await run('git', ['config', '--global', '--get', key]); return r.ok ? r.out : '';
+}
 async function gitConfigSet(key, value) {
+  if ((await git.engine()) === 'iso') { const c = iniRead(); if (value) c[key.toLowerCase()] = value; else delete c[key.toLowerCase()]; iniWrite(c); return; }
   const r = value ? await run('git', ['config', '--global', key, value]) : await run('git', ['config', '--global', '--unset', key]);
   if (!r.ok && value) throw new Error(r.err || 'git config a échoué');
 }
@@ -183,7 +207,7 @@ function sshPublicKey() {
 
 async function gitGlobal() {
   const [name, email, helper] = await Promise.all([gitConfigGet('user.name'), gitConfigGet('user.email'), gitConfigGet('credential.helper')]);
-  return { name, email, credentialHelper: helper, credentials: credList(), ssh: sshPublicKey() };
+  return { name, email, credentialHelper: helper, credentials: credList(), ssh: sshPublicKey(), engine: await git.engine(), sshSupported: (await git.engine()) === 'cli' };
 }
 async function setIdentity({ name, email }) {
   if (name !== undefined) await gitConfigSet('user.name', String(name).trim());
@@ -243,8 +267,14 @@ function npmScripts(dir) {
 
 // ---------------------------------------------------------------- boot (Termux:Boot)
 const BOOT_FILE = path.join(os.homedir(), '.termux', 'boot', 'droidnode');
-function bootStatus() { return { enabled: fs.existsSync(BOOT_FILE), file: BOOT_FILE, termux: isTermux }; }
+// En mode app, le récepteur BOOT_COMPLETED (Java) teste la présence de ce fichier.
+const APP_BOOT_FLAG = path.join(DN_HOME, 'boot.enabled');
+function bootStatus() {
+  if (isApp) return { enabled: fs.existsSync(APP_BOOT_FLAG), file: APP_BOOT_FLAG, termux: false, app: true };
+  return { enabled: fs.existsSync(BOOT_FILE), file: BOOT_FILE, termux: isTermux, app: false };
+}
 function setBoot(on) {
+  if (isApp) { if (on) fs.writeFileSync(APP_BOOT_FLAG, '1'); else fs.rmSync(APP_BOOT_FLAG, { force: true }); return bootStatus(); }
   if (!on) { fs.rmSync(BOOT_FILE, { force: true }); return bootStatus(); }
   fs.mkdirSync(path.dirname(BOOT_FILE), { recursive: true });
   const cli = path.join(__dirname, 'cli.js');

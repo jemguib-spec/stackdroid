@@ -440,6 +440,11 @@ function ico(name, cls = '') {
   return `<svg class="i i-${name} ${cls}" viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
 }
 
+/* ============================================================ app Android (pont natif) */
+const NATIVE = window.DroidNodeApp || null;
+const nat = (fn, ...a) => { try { const r = NATIVE[fn](...a); return typeof r === 'string' ? JSON.parse(r) : r; } catch (_) { return null; } };
+let appInfo = NATIVE ? (nat('info') || {}) : null;
+
 /* ============================================================ préférences */
 const ACCENTS = { emerald: ['#10b981', '#34d399'], blue: ['#3b82f6', '#93c5fd'], violet: ['#8b5cf6', '#c4b5fd'], amber: ['#f59e0b', '#fcd34d'], rose: ['#f43f5e', '#fda4af'], cyan: ['#06b6d4', '#67e8f9'] };
 const prefs = Object.assign({ theme: 'auto', accent: 'emerald', motion: 'auto', refresh: 3 }, ls.get('dn_prefs', {}));
@@ -451,6 +456,7 @@ function applyPrefs() {
   r.style.setProperty('--acc', a); r.style.setProperty('--acc-2', b);
   const dark = prefs.theme === 'dark' || (prefs.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
   $('meta[name=theme-color]').content = dark ? '#0b0f14' : '#f6f7f9';
+  if (NATIVE) nat('setBars', dark ? '#0b0f14' : '#f6f7f9', !dark);
 }
 function savePrefs() { ls.set('dn_prefs', prefs); applyPrefs(); }
 applyPrefs();
@@ -558,6 +564,13 @@ $('#btnRefresh').innerHTML = ico('refresh');
 $('#btnRefresh').onclick = (e) => act(e.currentTarget, () => RENDER[page](false), null, null);
 $('#fab').innerHTML = ico('plus');
 $('#fab').onclick = () => openAdd();
+/** Bouton retour d'Android : ferme le panneau ouvert, sinon revient à l'onglet Apps. */
+window.dnBack = () => {
+  if (sheet.open) { closeSheet(); return true; }
+  if ($('#login')) return false;
+  if (page && page !== 'apps') { go('apps'); return true; }
+  return false;
+};
 function setSub(t) { $('#subtitle').textContent = t || ' '; }
 function refreshCurrent() { return RENDER[page] ? RENDER[page](false) : null; }
 
@@ -910,7 +923,8 @@ async function renderGit(first) {
           <label class="field"><span>Token (Personal Access Token)</span><input class="input mono" name="token" type="password" required autocomplete="off"></label>
           <p class="hint">GitHub → Settings → Developer settings → Personal access tokens. Droit « Contents : read » suffisant pour cloner.</p>
           <button class="btn pri block">${ico('lock', 'sm')}Enregistrer le token</button></form></details></div>
-      <div class="card enter" style="--d:4"><h3>${ico('shield', 'sm')}Clé SSH</h3><div id="gSsh">${sshHtml(g)}</div></div>
+      ${g.sshSupported === false ? `<div class="card enter" style="--d:4"><h3>${ico('info', 'sm')}Git intégré</h3><p class="sub" style="margin:0">L'app utilise un moteur Git intégré (${esc(g.engine === 'iso' ? 'isomorphic-git' : 'git')}). Utilisez les URL <code>https://</code> ; pour les dépôts privés, ajoutez un token ci-dessus.</p></div>`
+        : `<div class="card enter" style="--d:4"><h3>${ico('shield', 'sm')}Clé SSH</h3><div id="gSsh">${sshHtml(g)}</div></div>`}
     </div></div>`;
   ghPicker($('#gGh'), (r) => openAdd({ repo: r.cloneUrl, name: nameFromRepo(r.name), branch: r.branch }));
   $('#fId').onsubmit = (e) => { e.preventDefault(); const f = new FormData(e.target); act(e.submitter, async () => { gitGlobal = await api('PATCH', '/api/git/identity', { name: f.get('name'), email: f.get('email') }); }, 'Identité enregistrée', null); };
@@ -918,7 +932,7 @@ async function renderGit(first) {
     act(e.submitter, async () => { gitGlobal = await api('POST', '/api/git/credentials', Object.fromEntries(f)); }, 'Token enregistré', () => { $('#gCreds').innerHTML = credsHtml(gitGlobal); e.target.reset(); e.target.host.value = 'github.com'; e.target.closest('details').open = false; }); };
   $('#gCreds').onclick = (e) => { const b = e.target.closest('[data-del]'); if (!b || !confirm('Supprimer le token pour ' + b.dataset.del + ' ?')) return;
     act(b, async () => { gitGlobal = await api('DELETE', '/api/git/credentials/' + enc(b.dataset.del)); }, 'Token supprimé', () => { $('#gCreds').innerHTML = credsHtml(gitGlobal); }); };
-  $('#gSsh').onclick = (e) => { const b = e.target.closest('#sshGen'); if (b) act(b, async () => { gitGlobal = await api('POST', '/api/git/ssh', {}); }, 'Clé SSH créée', () => { $('#gSsh').innerHTML = sshHtml(gitGlobal); }); };
+  if ($('#gSsh')) $('#gSsh').onclick = (e) => { const b = e.target.closest('#sshGen'); if (b) act(b, async () => { gitGlobal = await api('POST', '/api/git/ssh', {}); }, 'Clé SSH créée', () => { $('#gSsh').innerHTML = sshHtml(gitGlobal); }); };
   $('#gRepos').onclick = (e) => {
     const u = e.target.closest('[data-gu]'); if (u) return act(u, () => api('POST', '/api/apps/' + enc(u.dataset.gu) + '/update'), (r) => r.updated ? `${u.dataset.gu} : ${r.from.slice(0, 7)} → ${r.to.slice(0, 7)}` : `${u.dataset.gu} : déjà à jour`);
     const d = e.target.closest('[data-a=git]'); if (d) openGit(d.closest('[data-n]').dataset.n);
@@ -943,15 +957,19 @@ async function renderNet(first) {
   const el = $('[data-page=net]');
   let n, c; try { [n, c] = await Promise.all([api('GET', '/api/network'), api('GET', '/api/config')]); } catch (_) { return; }
   netCfg = c;
+  if (NATIVE) { n.wifi = nat('wifi'); n.termuxApi = true; appInfo = nat('info') || appInfo; }
   const ext = n.interfaces.filter((i) => !i.internal);
   setSub(`${ext.length} interface(s) active(s) · ${n.hostname}`);
   const w = n.wifi;
-  const wifiHtml = w && w.ip !== '0.0.0.0' && w.supplicant_state === 'COMPLETED'
+  const ssidHidden = w && /unknown ssid/i.test(w.ssid || '');
+  const wifiHtml = (w && w.ip !== '0.0.0.0' && w.supplicant_state === 'COMPLETED'
+    && ssidHidden && NATIVE ? `<div class="banner" style="margin:0 0 12px">${ico('info')}<div class="grow small">Android exige l'autorisation de localisation pour afficher le nom du Wi-Fi et scanner les réseaux.</div><button class="btn sm pri" id="wLoc">Autoriser</button></div>` : '')
+    + (w && w.ip !== '0.0.0.0' && w.supplicant_state === 'COMPLETED'
     ? `<div class="row"><div class="ico-tile" style="width:52px;height:52px;border-radius:16px">${ico('wifi')}</div><div class="grow"><div style="font-weight:750;font-size:18px">${esc(String(w.ssid || '').replace(/^"|"$/g, ''))}</div>
        <div class="small mut">${esc(w.ip)} · ${w.rssi} dBm · ${w.link_speed_mbps} Mb/s · ${w.frequency_mhz >= 5000 ? '5 GHz' : '2,4 GHz'}</div></div></div>`
     : w ? `<div class="row"><div class="ico-tile gray" style="width:52px;height:52px;border-radius:16px">${ico('wifi')}</div><div class="grow"><div style="font-weight:700">Wi-Fi non connecté</div><div class="small mut">${esc(w.supplicant_state || '')}</div></div></div>`
     : `<div class="row"><div class="ico-tile gray" style="width:52px;height:52px;border-radius:16px">${ico('wifi')}</div><div class="grow"><div style="font-weight:700">Détails Wi-Fi indisponibles</div>
-       <div class="small mut">Installez <code>pkg install termux-api</code> et l'app Termux:API pour voir le SSID, le signal et piloter le Wi-Fi.</div></div></div>`;
+       <div class="small mut">Installez <code>pkg install termux-api</code> et l'app Termux:API pour voir le SSID, le signal et piloter le Wi-Fi.</div></div></div>`);
   const ifHtml = n.interfaces.map((i, k) => { const [ic, lbl, cl] = KIND[i.kind] || KIND.other; return `<div class="list-row ${first ? 'enter' : ''}" style="--d:${k}"><div class="ico-tile ${cl}">${ico(ic, 'sm')}</div>
     <div class="grow" style="min-width:0"><div class="t">${esc(i.name)} <span class="chip" style="height:22px">${lbl}</span></div>
       ${i.addresses.map((a) => `<div class="d mono row" style="gap:6px">${esc(a.cidr || a.address)} <button class="btn sm ghost" style="min-height:24px;padding:0 6px" data-copy="${esc(a.address)}" aria-label="Copier">${ico('copy', 'xs')}</button></div>`).join('')}
@@ -994,6 +1012,7 @@ async function renderNet(first) {
   $('#lSave').onclick = (e) => { const host = lm === 'local' ? '127.0.0.1' : lm === 'all' ? '0.0.0.0' : $('#lIp').value;
     act(e.currentTarget, () => api('PATCH', '/api/config', { host, port: Number($('#lPort').value) }), 'Enregistré — redémarrez le démon pour appliquer', () => renderNet(false)); };
   el.onclick = (e) => {
+    if (e.target.closest('#wLoc')) { NATIVE.requestLocation(); setTimeout(() => renderNet(false), 4000); return undefined; }
     if (e.target.closest('[data-restart]')) return restartDaemon();
     const p = e.target.closest('[data-probe]'); if (p) { const [h, port] = p.dataset.probe.split(':'); const f = $('#fProbe'); f.host.value = h; f.port.value = port; f.requestSubmit(); }
   };
@@ -1005,9 +1024,11 @@ async function renderNet(first) {
     out.innerHTML = step('DNS', r.dns) + step(`TCP ${esc(r.host)}:${r.port}`, r.tcp);
   };
   if (n.termuxApi) {
-    $('#wOn').onclick = (e) => act(e.currentTarget, () => api('POST', '/api/network/wifi', { enabled: true }), 'Wi-Fi activé', () => sleep(2500).then(() => renderNet(false)));
-    $('#wOff').onclick = (e) => { if (confirm('Couper le Wi-Fi ? Si vous pilotez depuis un autre appareil, vous perdrez l\'accès.')) act(e.currentTarget, () => api('POST', '/api/network/wifi', { enabled: false }), 'Wi-Fi coupé', () => renderNet(false)); };
-    $('#wScan').onclick = (e) => act(e.currentTarget, () => api('GET', '/api/network/wifi/scan'), null, null).then((list) => {
+    const setWifi = (on) => (NATIVE ? Promise.resolve(nat('setWifi', on)).then((ok) => { if (!ok) throw new Error('Android a refusé le changement'); }) : api('POST', '/api/network/wifi', { enabled: on }));
+    const scanWifi = () => (NATIVE ? sleep(1500).then(() => (nat('scan') || []).sort((a, b) => b.rssi - a.rssi)) : api('GET', '/api/network/wifi/scan'));
+    $('#wOn').onclick = (e) => act(e.currentTarget, () => setWifi(true), 'Wi-Fi activé', () => sleep(2500).then(() => renderNet(false)));
+    $('#wOff').onclick = (e) => { if (confirm('Couper le Wi-Fi ? Si vous pilotez depuis un autre appareil, vous perdrez l\'accès.')) act(e.currentTarget, () => setWifi(false), 'Wi-Fi coupé', () => renderNet(false)); };
+    $('#wScan').onclick = (e) => act(e.currentTarget, scanWifi, null, null).then((list) => {
       if (!list) return;
       openSheet('Réseaux Wi-Fi', list.map((x, i) => `<div class="list-row enter" style="--d:${i}"><div class="ico-tile ${x.rssi > -60 ? '' : x.rssi > -75 ? 'warn' : 'gray'}">${ico('wifi', 'sm')}</div>
         <div class="grow"><div class="t">${esc(x.ssid || '(masqué)')}</div><div class="d">${x.frequency >= 5000 ? '5 GHz' : '2,4 GHz'} · ${/WPA|WEP/.test(x.security || '') ? 'sécurisé' : 'ouvert'}</div></div><b class="small">${x.rssi} dBm</b></div>`).join('') || '<div class="empty">Aucun réseau.</div>', `${list.length} réseau(x)`);
@@ -1050,7 +1071,7 @@ async function renderSys(first) {
   let s; try { s = await api('GET', '/api/system'); } catch (_) { return; }
   setSub(`${s.hostname} · ${s.termux ? 'Android / Termux' : s.platform}`);
   const memUsed = s.memory.total - s.memory.free;
-  const st = s.storage; const bat = s.battery;
+  const st = s.storage; const bat = s.battery || (NATIVE ? nat('battery') : null);
   const cpu = s.cpu.usage != null ? s.cpu.usage : Math.min(1, s.cpu.load[0] / s.cpu.cores);
   const gauges = gauge('CPU', cpu, Math.round(cpu * 100) + '%', `${s.cpu.cores} cœurs · charge ${s.cpu.load[0].toFixed(2)}`, 'cpu')
     + gauge('Mémoire', memUsed / s.memory.total, Math.round(memUsed / s.memory.total * 100) + '%', `${bytes(memUsed)} / ${bytes(s.memory.total)}`, 'ram')
@@ -1058,7 +1079,7 @@ async function renderSys(first) {
     + (bat ? gauge('Batterie', bat.percentage / 100, bat.percentage + '%', `${bat.status === 'CHARGING' ? 'En charge' : bat.status === 'FULL' ? 'Pleine' : 'Sur batterie'} · ${bat.temperature?.toFixed?.(0) ?? '?'} °C`, 'battery')
       : gauge('Batterie', null, '—', s.termux ? 'termux-api requis' : 'indisponible', 'battery'));
   const kv = (o) => `<dl class="kv">${o.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
-  const info = kv([['Appareil', s.hostname], ['Système', `${s.termux ? 'Android (Termux)' : s.platform} · ${s.arch}`], ['Noyau', s.release], ['Processeur', s.cpu.model], ['Allumé depuis', dur(s.uptime * 1000)]]);
+  const info = kv([['Appareil', appInfo && appInfo.device ? appInfo.device : s.hostname], ['Système', `${s.app ? 'Android ' + ((appInfo && appInfo.android) || '') : s.termux ? 'Android (Termux)' : s.platform} · ${s.arch}`], ['Noyau', s.release], ['Processeur', s.cpu.model], ['Allumé depuis', dur(s.uptime * 1000)]]);
   const vers = kv([['Node.js', s.versions.node], ['npm', s.versions.npm || 'absent'], ['Git', s.versions.git || 'absent'], ['DroidNode', 'v' + s.daemon.version]]);
   const dmn = kv([['PID', s.daemon.pid], ['Actif depuis', dur(s.daemon.uptime * 1000)], ['Mémoire', bytes(s.daemon.memory)], ['Données', s.data ? bytes(s.data.free) + ' libres' : '—']]);
   if (!first && el.dataset.ready) {
@@ -1103,10 +1124,12 @@ async function renderSet(first) {
         <div class="field"><span class="small mut" style="font-weight:600;display:block;margin-bottom:6px">Animations</span>${seg('pMotion', [['auto', 'Système'], ['on', 'Activées'], ['off', 'Désactivées']], prefs.motion)}</div>
         <div class="field" style="margin:0"><span class="small mut" style="font-weight:600;display:block;margin-bottom:6px">Actualisation automatique</span>${seg('pRefresh', [[1, '1 s'], [3, '3 s'], [10, '10 s'], [0, 'Manuelle']], prefs.refresh)}</div></div>
       <div class="card enter" style="--d:1"><h3>${ico('power', 'sm')}Démarrage</h3>
-        <div class="list-row"><div class="grow"><div class="t">Lancer au démarrage du téléphone</div><div class="d">${cfg.boot.termux ? 'Nécessite l\'app Termux:Boot (F-Droid), ouverte une fois.' : 'Disponible uniquement dans Termux.'}</div></div>
+        <div class="list-row"><div class="grow"><div class="t">Lancer au démarrage du téléphone</div><div class="d">${cfg.boot.app ? 'Relance vos serveurs automatiquement après un redémarrage.' : cfg.boot.termux ? 'Nécessite l\'app Termux:Boot (F-Droid), ouverte une fois.' : 'Disponible uniquement dans Termux ou l\'app Android.'}</div></div>
           <label class="switch"><input type="checkbox" id="bootSw" ${cfg.boot.enabled ? 'checked' : ''}><span></span></label></div>
         <div class="list-row"><div class="grow"><div class="t">Démon</div><div class="d">pid ${info.pid} · actif depuis ${dur(info.uptime * 1000)}</div></div>
-          <button class="btn sm" id="dRst">${ico('restart', 'sm')}Redémarrer</button><button class="btn sm danger icon" id="dStop" aria-label="Arrêter">${ico('power', 'sm')}</button></div></div>
+          <button class="btn sm" id="dRst">${ico('restart', 'sm')}Redémarrer</button><button class="btn sm danger icon" id="dStop" aria-label="Arrêter">${ico('power', 'sm')}</button></div>
+        ${NATIVE ? `<div class="list-row"><div class="grow"><div class="t">Optimisation de batterie</div><div class="d">${appInfo && appInfo.batteryOptimized ? 'Active : Android peut couper vos serveurs en arrière-plan.' : 'Désactivée pour DroidNode : vos serveurs restent actifs.'}</div></div>
+          ${appInfo && appInfo.batteryOptimized ? `<button class="btn sm warn" id="batOpt">${ico('battery', 'sm')}Désactiver</button>` : `<span class="chip ok">${ico('check', 'xs')}OK</span>`}</div>` : ''}</div>
     </div>
     <div class="stack">
       <div class="card enter" style="--d:2"><h3>${ico('lock', 'sm')}Sécurité</h3><p class="sub">Le token protège l'accès à l'API et au panneau.</p>
@@ -1115,23 +1138,27 @@ async function renderSet(first) {
         <div class="row"><button class="btn grow" id="tokNew">${ico('refresh', 'sm')}Nouveau token</button><button class="btn grow danger" id="tokOut">${ico('x', 'sm')}Se déconnecter</button></div>
         <p class="hint">Après un nouveau token, les autres appareils connectés devront se reconnecter.</p></div>
       <div class="card enter" style="--d:3"><h3>${ico('up', 'sm')}Mises à jour</h3>
-        <div class="list-row"><div class="ico-tile">${ico('logo', 'sm')}</div><div class="grow"><div class="t">DroidNode v${esc(info.version)}</div><div class="d">Node ${esc(info.node)} · ${esc(info.platform)}</div></div>
-          <button class="btn sm pri" id="selfUpd">${ico('download', 'sm')}Mettre à jour</button></div>
+        <div class="list-row"><div class="ico-tile">${ico('logo', 'sm')}</div><div class="grow"><div class="t">DroidNode v${esc(info.version)}</div><div class="d">Node ${esc(info.node)} · ${info.app ? 'app Android' : esc(info.platform)}${appInfo && appInfo.abi ? ' · ' + esc(appInfo.abi) : ''}</div></div>
+          ${info.app ? '<span class="chip">via l\'APK</span>' : `<button class="btn sm pri" id="selfUpd">${ico('download', 'sm')}Mettre à jour</button>`}</div>
         <div class="list-row"><div class="ico-tile blue">${ico('branch', 'sm')}</div><div class="grow"><div class="t">Toutes les apps</div><div class="d">git pull + npm install + relance</div></div>
           <button class="btn sm" id="updAll">${ico('download', 'sm')}Tout mettre à jour</button></div></div>
-      <div class="card enter" style="--d:4"><h3>${ico('info', 'sm')}À propos</h3><p class="sub" style="margin:0">DroidNode installe, lance en arrière-plan et met à jour vos serveurs Node.js depuis Git, directement sur Android. Astuce : « Ajouter à l'écran d'accueil » dans le navigateur pour l'utiliser comme une app.</p></div>
+      <div class="card enter" style="--d:4"><h3>${ico('info', 'sm')}À propos</h3><p class="sub" style="margin:0">DroidNode installe, lance en arrière-plan et met à jour vos serveurs Node.js depuis Git, directement sur Android.${NATIVE ? ' Node.js, npm et Git sont intégrés à l\'app : aucune autre installation n\'est nécessaire.' : ' Astuce : « Ajouter à l\'écran d\'accueil » dans le navigateur pour l\'utiliser comme une app.'}</p></div>
     </div></div>`;
   const bindSeg = (id, key, conv = (x) => x) => { $('#' + id).onclick = (e) => { const b = e.target.closest('[data-v]'); if (!b) return; prefs[key] = conv(b.dataset.v); savePrefs(); $$('#' + id + ' button').forEach((x) => x.classList.toggle('on', x === b)); if (key === 'refresh') startPolling(); }; };
   bindSeg('pTheme', 'theme'); bindSeg('pMotion', 'motion'); bindSeg('pRefresh', 'refresh', Number);
   $('#pAcc').onclick = (e) => { const b = e.target.closest('[data-v]'); if (!b) return; prefs.accent = b.dataset.v; savePrefs(); $$('#pAcc .swatch').forEach((x) => x.classList.toggle('on', x === b)); };
   $('#bootSw').onchange = (e) => act(null, () => api('POST', '/api/boot', { enabled: e.target.checked }), e.target.checked ? 'Démarrage au boot activé' : 'Démarrage au boot désactivé');
   $('#dRst').onclick = restartDaemon;
-  $('#dStop').onclick = (e) => { if (confirm('Arrêter le démon et toutes les apps ? Il faudra le relancer depuis Termux (droidnode daemon start).')) act(e.currentTarget, () => api('POST', '/api/shutdown'), 'Démon arrêté', null); };
+  $('#dStop').onclick = (e) => {
+    if (NATIVE) { if (confirm('Arrêter tous les serveurs et quitter DroidNode ?')) NATIVE.quit(); return; }
+    if (confirm('Arrêter le démon et toutes les apps ? Il faudra le relancer depuis Termux (droidnode daemon start).')) act(e.currentTarget, () => api('POST', '/api/shutdown'), 'Démon arrêté', null);
+  };
+  if ($('#batOpt')) $('#batOpt').onclick = () => { NATIVE.requestBatteryExemption(); setTimeout(() => { appInfo = nat('info') || appInfo; el.dataset.ready = ''; renderSet(true); }, 5000); };
   let shown = false;
   $('#tokEye').onclick = () => { shown = !shown; $('#tokView').textContent = shown ? token : '••••••••••••' + token.slice(-4); };
   $('#tokNew').onclick = (e) => { if (!confirm('Générer un nouveau token ?')) return; act(e.currentTarget, async () => { const r = await api('POST', '/api/config/token'); token = r.token; ls.set('dn_token', token); }, 'Nouveau token actif', () => { el.dataset.ready = ''; return renderSet(true); }); };
   $('#tokOut').onclick = () => { ls.set('dn_token', ''); location.reload(); };
-  $('#selfUpd').onclick = (e) => act(e.currentTarget, () => api('POST', '/api/self-update'), (r) => r.updated ? 'DroidNode mis à jour — redémarrez le démon' : 'DroidNode est déjà à jour');
+  if ($('#selfUpd')) $('#selfUpd').onclick = (e) => act(e.currentTarget, () => api('POST', '/api/self-update'), (r) => r.updated ? 'DroidNode mis à jour — redémarrez le démon' : 'DroidNode est déjà à jour');
   $('#updAll').onclick = (e) => act(e.currentTarget, () => api('POST', '/api/update-all'), (r) => Object.entries(r).map(([k, v]) => k + ' : ' + (v.error ? 'erreur' : v.updated ? 'mis à jour' : 'à jour')).join(' · ') || 'Aucune app Git');
 }
 

@@ -39,8 +39,10 @@ function saveConfig(cfg) {
 }
 
 const isTermux = !!process.env.PREFIX && process.env.PREFIX.includes('com.termux');
+// Lancé par l'app Android autonome (service Java + Node.js embarqué)
+const isApp = process.env.DROIDNODE_APP === '1';
 
 module.exports = {
   HOME, APPS_DIR, LOGS_DIR, DB_FILE, CONFIG_FILE, PID_FILE, DAEMON_LOG, ROOT,
-  ensureDirs, loadConfig, saveConfig, isTermux,
+  ensureDirs, loadConfig, saveConfig, isTermux, isApp,
 };

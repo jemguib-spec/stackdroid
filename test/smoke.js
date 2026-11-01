@@ -32,6 +32,12 @@ fs.writeFileSync(path.join(src, 'server.js'), srv('v1'));
 fs.writeFileSync(path.join(src, 'package.json'), JSON.stringify({ name: 'demo', scripts: { start: 'node server.js', hello: 'echo hello-from-npm' } }));
 sh(src, 'init', '-q', '-b', 'main'); sh(src, 'add', '.'); sh(src, 'commit', '-qm', 'v1');
 
+// le script de l'interface doit être du JavaScript valide
+{
+  const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+  new Function(html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'))); // lève une SyntaxError sinon
+}
+
 (async () => {
   try {
     console.log(dn('add', 'demo', 'file://' + src, '--port', '18091', '--start'));

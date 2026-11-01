@@ -1,0 +1,62 @@
+plugins {
+    id 'com.android.application'
+}
+
+// La version de l'APK suit celle de package.json
+def pkg = new groovy.json.JsonSlurper().parse(rootProject.file('../package.json'))
+
+android {
+    namespace 'com.droidnode.app'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.droidnode.app'
+        minSdk 26
+        // 28 : comme Termux, permet d'exécuter node/npm et les scripts des apps
+        // depuis le dossier privé de l'app (interdit à partir de 29).
+        targetSdk 28
+        versionCode((System.getenv('VERSION_CODE') ?: '1') as int)
+        versionName pkg.version
+    }
+
+    signingConfigs {
+        release {
+            storeFile file(System.getenv('DN_KEYSTORE') ?: 'droidnode.keystore')
+            storePassword System.getenv('DN_KEYSTORE_PASSWORD') ?: 'droidnode'
+            keyAlias System.getenv('DN_KEY_ALIAS') ?: 'droidnode'
+            keyPassword System.getenv('DN_KEY_PASSWORD') ?: 'droidnode'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    // Un APK par architecture + un APK universel
+    splits {
+        abi {
+            enable true
+            reset()
+            include 'arm64-v8a', 'armeabi-v7a', 'x86_64'
+            universalApk true
+        }
+    }
+
+    // Les .so doivent être extraits sur le disque pour pouvoir lancer libdnode.so
+    packaging {
+        jniLibs { useLegacyPackaging true }
+    }
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

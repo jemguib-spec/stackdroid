@@ -8,7 +8,7 @@ const crypto = require('crypto');
 const { Manager } = require('./manager');
 const net = require('net');
 const { spawn } = require('child_process');
-const { loadConfig, saveConfig, PID_FILE, ROOT, DAEMON_LOG } = require('./paths');
+const { loadConfig, saveConfig, PID_FILE, ROOT, DAEMON_LOG, isApp } = require('./paths');
 const git = require('./git');
 const sys = require('./system');
 
@@ -57,6 +57,8 @@ function patchConfig(b) {
 
 /** Relance le démon : un petit processus attend la fin de celui-ci puis redémarre. */
 function restartDaemon() {
+  // Dans l'app Android, le service relance automatiquement Node.js quand il s'arrête.
+  if (isApp) { setTimeout(() => shutdown('redémarrage'), 150); return { ok: true }; }
   const cli = path.join(__dirname, 'cli.js');
   const out = fs.openSync(DAEMON_LOG, 'a');
   const script = `while kill -0 ${process.pid} 2>/dev/null; do sleep 0.3; done; exec "${process.execPath}" "${cli}" daemon start`;
@@ -91,6 +93,7 @@ function authorized(req, url) {
 }
 
 async function selfUpdate() {
+  if (isApp) throw new Error("Dans l'app Android, installez le nouvel APK pour mettre DroidNode à jour");
   if (!(await git.isRepo(ROOT))) throw new Error("DroidNode n'a pas été installé via git clone");
   const before = await git.head(ROOT);
   await git.pull(ROOT);
@@ -102,6 +105,7 @@ const routes = [
   ['GET', /^\/api\/info$/, async () => ({
     name: 'droidnode', version: pkg.version, node: process.version, pid: process.pid,
     uptime: Math.round(process.uptime()), platform: process.platform, apps: Object.keys(manager.apps).length,
+    app: isApp, git: await git.engine(),
   })],
   ['GET', /^\/api\/apps$/, async () => manager.list()],
   ['POST', /^\/api\/apps$/, async (m, b) => manager.add(b)],
@@ -222,4 +226,15 @@ server.listen(cfg.port, cfg.host, async () => {
   fs.writeFileSync(PID_FILE, String(process.pid));
   console.log(`[droidnode] v${pkg.version} en écoute sur http://${cfg.host}:${cfg.port}`);
   await manager.boot();
+  if (isApp) selfTest();
 });
+
+/** App Android : vérifie que node, npm et Git sont utilisables (visible dans le journal du démon). */
+function selfTest() {
+  const { execFile } = require('child_process');
+  execFile('sh', ['-c', 'node -v && npm -v'], { timeout: 60000 }, async (err, out, errOut) => {
+    const [n, m] = String(out || '').trim().split('\n');
+    if (err) console.log(`[droidnode] auto-test ÉCHEC : ${(errOut || err.message).trim()}`);
+    else console.log(`[droidnode] auto-test OK : node ${n}, npm ${m}, git ${await git.version().catch(() => '?')}`);
+  });
+}

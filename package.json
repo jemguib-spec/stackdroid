@@ -1,15 +1,16 @@
 {
   "name": "droidnode",
   "version": "1.0.0",
-  "description": "Installer, lancer en arrière-plan et mettre à jour (via Git) des serveurs Node.js depuis Android (Termux)",
+  "description": "Installer, lancer en arrière-plan et mettre à jour (via Git) des serveurs Node.js sur Android : app autonome ou Termux",
   "bin": {
     "droidnode": "src/cli.js"
   },
   "main": "src/manager.js",
   "scripts": {
     "start": "node src/server.js",
-    "test": "node test/smoke.js",
-    "release": "sh scripts/release.sh"
+    "test": "node test/smoke.js && node test/git-iso.js",
+    "release": "sh scripts/release.sh",
+    "android": "sh scripts/build-android.sh && gradle -p android assembleRelease"
   },
   "engines": {
     "node": ">=18"
