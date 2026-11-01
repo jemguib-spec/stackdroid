@@ -103,6 +103,18 @@ async function run(manager) {
     const r = await sh('npm install --no-package-lock && npm start --silent', dir, 400000);
     if (r.code !== 0 || !/tsx-ok$/.test(r.out)) throw new Error(r.out.slice(-1500)); return 'tsx-ok';
   });
+  await step('PostgreSQL : démarrage, base d\'app, requête', async () => {
+    const { postgres } = require('../postgres');
+    if (!postgres.available()) throw new Error('binaires PostgreSQL absents');
+    const t0 = Date.now();
+    const d = await postgres.ensureAppDb({ name: 'selftest-pg' });
+    const app = { name: 'selftest-pg', database: { ...d, enabled: true } };
+    const env = postgres.appEnv(app);
+    const out = require('child_process').execFileSync('psql', ['-X', '-A', '-t', '-c', 'CREATE TABLE IF NOT EXISTS t(x int); INSERT INTO t VALUES (41); SELECT x + 1 || \' \' || current_user FROM t'],
+      { env: { ...process.env, ...env }, encoding: 'utf8' }).trim();
+    if (!/^42 selftest_pg_app$/m.test(out)) throw new Error(out || 'réponse vide');
+    return `${postgres.version()} · ${Date.now() - t0} ms · ${out}`;
+  });
   await step('Git : probe + clone (isomorphic-git)', async () => {
     const url = 'https://github.com/octocat/Hello-World.git';
     const p = await git.probe(url);

@@ -11,6 +11,7 @@ const git = require('./git');
 const credentials = require('./credentials');
 const log = require('./logger');
 const { Network } = require('./network');
+const { postgres } = require('./postgres');
 
 const cfg = loadConfig();
 const manager = new Manager();
@@ -60,6 +61,8 @@ const routes = [
     }
     return out;
   }],
+  ['GET', /^\/api\/postgres$/, async () => postgres.status()],
+  ['POST', /^\/api\/postgres\/start$/, async () => { await postgres.ensure(); return postgres.status(); }],
   ['POST', /^\/api\/shutdown$/, async () => { setTimeout(() => shutdown('API'), 100); return { ok: true }; }],
   // --- connexion Git ---
   ['GET', /^\/api\/git\/accounts$/, async () => ({ accounts: credentials.publicAccounts() })],

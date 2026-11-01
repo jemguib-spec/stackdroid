@@ -32,6 +32,7 @@ object NodeRuntime {
             stampFile.writeText(stamp)
         }
         for (d in listOf(homeDir(ctx), File(homeDir(ctx), "logs"), File(ctx.filesDir, "home"), File(ctx.filesDir, "npm-cache"))) d.mkdirs()
+        preparePostgres(ctx)
 
         // Liens recréés à chaque lancement : le dossier des bibliothèques change à chaque mise à jour de l'APK.
         val bin = binDir(ctx).apply { mkdirs() }
@@ -40,6 +41,33 @@ object NodeRuntime {
             link.delete()
             Os.symlink(nodeBin(ctx).path, link.path)
         }
+    }
+
+    /**
+     * PostgreSQL (paquet Termux, voir scripts/termux-postgres.py) : archive livrée comme
+     * libpgbundle.so dans les bibliothèques natives (une par architecture), extraite dans files/
+     * (bin/, lib/, share/). Ses chemins intégrés ont été réécrits en « /data/data/dev.droidnode/files/ ».
+     */
+    private fun preparePostgres(ctx: Context) {
+        val bundle = File(ctx.applicationInfo.nativeLibraryDir, "libpgbundle.so")
+        if (!bundle.isFile) return
+        val stamp = "${bundle.length()}-${bundle.lastModified()}"
+        val stampFile = File(ctx.filesDir, "postgres.stamp")
+        File(ctx.filesDir, "tmp").mkdirs() // dossier temporaire et des sockets de PostgreSQL ($PREFIX/tmp)
+        if (stampFile.exists() && stampFile.readText() == stamp && File(ctx.filesDir, "bin/postgres").isFile) return
+        val root = ctx.filesDir.canonicalPath + File.separator
+        ZipInputStream(bundle.inputStream().buffered()).use { zip ->
+            while (true) {
+                val e = zip.nextEntry ?: break
+                val out = File(ctx.filesDir, e.name)
+                if (!out.canonicalPath.startsWith(root) || e.isDirectory) continue
+                out.parentFile?.mkdirs()
+                out.delete() // un binaire en cours d'utilisation est remplacé, pas réécrit
+                out.outputStream().use { zip.copyTo(it) }
+                if (e.name.startsWith("bin/") || e.name.endsWith(".so") || e.name.contains(".so.")) out.setExecutable(true, false)
+            }
+        }
+        stampFile.writeText(stamp)
     }
 
     private fun unzip(ctx: Context, dest: File) {
@@ -75,6 +103,7 @@ object NodeRuntime {
             "DROIDNODE_HOME" to homeDir(ctx).path,
             "DROIDNODE_SHELL" to "$bin/dnsh",
             "DROIDNODE_SH_JS" to "$project/src/android/sh.js",
+            "DROIDNODE_PG_BIN" to File(ctx.filesDir, "bin").path,
             "DROIDNODE_NPM_CLI" to "$project/node_modules/npm/bin/npm-cli.js",
             "DROIDNODE_NPX_CLI" to "$project/node_modules/npm/bin/npx-cli.js",
             "npm_config_script_shell" to "$bin/dnsh",

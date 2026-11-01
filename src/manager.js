@@ -6,6 +6,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 const git = require('./git');
 const logger = require('./logger');
+const { postgres } = require('./postgres');
 const { APPS_DIR, LOGS_DIR, DB_FILE, HOME, ensureDirs, isAndroid } = require('./paths');
 
 const PRELOAD = path.join(__dirname, 'preload.js');
@@ -21,7 +22,9 @@ const MAX_LOG = 5 * 1024 * 1024; // rotation à 5 Mo
 // bases embarquées : un seul processus peut les ouvrir à la fois
 const EMBEDDED_DB = ['@electric-sql/pglite', 'better-sqlite3', 'sqlite3', 'sql.js', 'lowdb', 'nedb', '@seald-io/nedb', 'level', 'classic-level'];
 const MAX_JOB_OUT = 1024 * 1024; // sortie gardée par commande du terminal
-const EDITABLE = ['script', 'build', 'port', 'env', 'autostart', 'autorestart', 'autoUpdate', 'branch'];
+const EDITABLE = ['script', 'build', 'port', 'env', 'autostart', 'autorestart', 'autoUpdate', 'branch', 'database'];
+// pilotes PostgreSQL : une app qui en dépend reçoit sa base PostgreSQL (DATABASE_URL)
+const PG_DRIVERS = ['pg', 'postgres', 'pg-promise', '@prisma/client', 'slonik', '@vercel/postgres', '@neondatabase/serverless'];
 
 class Manager {
   constructor() {
@@ -57,7 +60,10 @@ class Manager {
     const rt = this.runtime(name);
     const { child, stopping, restartTimer, ...pub } = rt;
     const ports = rt.status === 'running' ? this.ports(name) : [];
-    return { ...app, ...pub, ports, uptime: rt.startedAt && rt.status === 'running' ? Date.now() - rt.startedAt : 0 };
+    const database = app.database && app.database.enabled
+      ? { enabled: true, db: app.database.db || null, user: app.database.user || null, url: this.usesPostgres(app) ? postgres.url(app) : null, overridden: !!(app.env && app.env.DATABASE_URL) }
+      : { enabled: false, available: postgres.available() };
+    return { ...app, ...pub, ports, database, uptime: rt.startedAt && rt.status === 'running' ? Date.now() - rt.startedAt : 0 };
   }
   list() { return Object.keys(this.apps).sort().map((n) => this.view(n)); }
 
@@ -242,6 +248,8 @@ class Manager {
     this.save();
     // on ne supprime les fichiers que s'ils ont été clonés par DroidNode
     if (deleteFiles && app.dir.startsWith(APPS_DIR + path.sep)) fs.rmSync(app.dir, { recursive: true, force: true });
+    // « supprimer avec les fichiers » efface aussi sa base PostgreSQL
+    if (deleteFiles && app.database && app.database.db) await postgres.dropAppDb(app).catch((e) => logger.warn(name, `Base non supprimée : ${e.message}`));
     try { fs.rmSync(this.logFile(name), { force: true }); } catch (_) { /* ignore */ }
   }
 
@@ -254,6 +262,7 @@ class Manager {
       if (k === 'autoUpdate') v = Number(v) || 0;
       if (k === 'autostart' || k === 'autorestart') v = v === true || v === 'true' || v === '1' || v === 'on';
       if (k === 'env' && (typeof v !== 'object' || Array.isArray(v))) continue;
+      if (k === 'database') { app.database = { ...(app.database || {}), enabled: !!(v && (v === true || v.enabled)) }; continue; }
       app[k] = v;
     }
     this.save();
@@ -263,8 +272,31 @@ class Manager {
 
   // ---------- terminal : commandes lancées à la main dans le dossier de l'app ----------
   /** Lance une commande (npm run admin -- …, npx …) ; sortie lue par morceaux avec jobOutput. */
+  /** L'app utilise un pilote PostgreSQL (pg, postgres, Prisma…) ? */
+  wantsPostgres(app) {
+    try {
+      const pkg = JSON.parse(fs.readFileSync(path.join(app.dir, 'package.json'), 'utf8'));
+      return Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).some((d) => PG_DRIVERS.includes(d));
+    } catch (_) { return false; }
+  }
+  /**
+   * Base PostgreSQL de l'app : activée d'office si l'app a un pilote PostgreSQL et pas de DATABASE_URL
+   * à elle, puis base + rôle créés (et PostgreSQL démarré) avant de lancer l'app ou une commande.
+   */
+  async prepareDatabase(app) {
+    if (app.database === undefined && postgres.available() && !(app.env && app.env.DATABASE_URL) && this.wantsPostgres(app)) {
+      app.database = { enabled: true };
+      this.sys(app.name, 'Base PostgreSQL activée (l\'app utilise un pilote PostgreSQL) : DATABASE_URL fournie automatiquement');
+    }
+    if (!(app.database && app.database.enabled)) return;
+    Object.assign(app.database, await postgres.ensureAppDb(app));
+    this.save();
+  }
+  usesPostgres(app) { return !!(app.database && app.database.enabled && app.database.user && !(app.env && app.env.DATABASE_URL)); }
+
   /** Base de données embarquée (un seul processus à la fois) : PGlite, SQLite… */
   embeddedDb(app) {
+    if (this.usesPostgres(app)) return null; // la base de l'app est le PostgreSQL de DroidNode
     try {
       const pkg = JSON.parse(fs.readFileSync(path.join(app.dir, 'package.json'), 'utf8'));
       const deps = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies, ...pkg.optionalDependencies });
@@ -289,6 +321,7 @@ class Manager {
       job.out += d.toString();
       if (job.out.length > MAX_JOB_OUT) { job.dropped += job.out.length - MAX_JOB_OUT; job.out = job.out.slice(-MAX_JOB_OUT); }
     };
+    await this.prepareDatabase(app);
     const running = !!this.runtime(name).child;
     const db = this.embeddedDb(app);
     const pause = running && (opts.pause ?? !!db);
@@ -356,7 +389,7 @@ class Manager {
 
   // ---------- processus ----------
   appEnv(app) {
-    const env = { ...process.env, ...(app.env || {}) };
+    const env = { ...process.env, ...(this.usesPostgres(app) ? postgres.appEnv(app) : {}), ...(app.env || {}) };
     if (app.port) env.PORT = String(app.port);
     // préchargé dans chaque processus node de l'app : ports détectés (et déplacés si < 1024 sur Android)
     const pre = `--require ${JSON.stringify(PRELOAD)}`;
@@ -394,6 +427,8 @@ class Manager {
       if (rt.child) return this.view(name);
     }
     if (!fs.existsSync(app.dir)) throw new Error(`Dossier introuvable : ${app.dir}`);
+    await this.prepareDatabase(app).catch((e) => { this.sys(name, `ÉCHEC PostgreSQL : ${e.message}`); throw e; });
+    if (rt.child) return this.view(name);
     clearTimeout(rt.restartTimer);
     rt.stopping = false;
     fs.mkdirSync(RUN_DIR, { recursive: true });
@@ -543,6 +578,7 @@ class Manager {
   async shutdown() {
     for (const j of Object.values(this.jobs || {})) if (j.child) { try { process.kill(-j.child.pid, 'SIGTERM'); } catch (_) { /* ignore */ } }
     await Promise.all(Object.keys(this.apps).map((n) => this.stop(n).catch(() => {})));
+    await postgres.stop();
   }
 }
 

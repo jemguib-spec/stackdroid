@@ -45,6 +45,10 @@ jobs:
           python3 scripts/termux-node.py aarch64 android/app/termux/arm64-v8a
           python3 scripts/termux-node.py arm     android/app/termux/armeabi-v7a
           python3 scripts/termux-node.py x86_64  android/app/termux/x86_64
+          # PostgreSQL (paquet Termux) : archive livrée comme bibliothèque native, extraite par l'app
+          python3 scripts/termux-postgres.py aarch64 android/app/termux/arm64-v8a/libpgbundle.so
+          python3 scripts/termux-postgres.py arm     android/app/termux/armeabi-v7a/libpgbundle.so
+          python3 scripts/termux-postgres.py x86_64  android/app/termux/x86_64/libpgbundle.so
           ls -la android/app/termux/*
 
       - uses: actions/setup-java@v4
