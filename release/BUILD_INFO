@@ -1,0 +1,7 @@
+name=droidnode
+version=1.0.0
+commit=93d4e674dd5d46e1acba9b7b979864a75e2ef198
+ref=ccr-59de295a-xof2mx
+source=https://github.com/jemguib-spec/npm
+built=2026-11-01T10:46:35Z
+node=v22.23.4
