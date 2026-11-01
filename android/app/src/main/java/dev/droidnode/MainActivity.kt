@@ -61,6 +61,9 @@ class MainActivity : Activity() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
+        // auto-test de la CI : accepté uniquement sur émulateur, pour qu'une autre app ne puisse pas l'activer
+        val emulator = Build.HARDWARE in setOf("ranchu", "goldfish") || Build.FINGERPRINT.startsWith("generic")
+        if (emulator && intent?.getBooleanExtra("selftest", false) == true) NodeService.selftest = true
         NodeService.start(this)
         waitForServer()
     }

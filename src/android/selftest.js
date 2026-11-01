@@ -1,0 +1,98 @@
+'use strict';
+// Auto-test exécuté dans l'app Android quand DROIDNODE_SELFTEST=1 (CI sur émulateur).
+// Vérifie sur le vrai système : exécution de node / npm / dnsh, outils node_modules/.bin,
+// lancement supervisé d'un serveur, npm install, Git (isomorphic-git) sur un dépôt public.
+// Résultats exposés sans token sur GET /selftest (uniquement dans ce mode).
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const http = require('http');
+const { spawn } = require('child_process');
+const git = require('../git');
+const log = require('../logger');
+
+const state = { done: false, ok: false, results: [], startedAt: new Date().toISOString() };
+
+function sh(cmd, cwd, timeout = 120000) {
+  return new Promise((resolve) => {
+    const p = spawn(process.env.DROIDNODE_SHELL || 'sh', ['-c', cmd], { cwd, env: process.env });
+    let out = '';
+    p.stdout.on('data', (d) => { out += d; });
+    p.stderr.on('data', (d) => { out += d; });
+    const t = setTimeout(() => p.kill('SIGKILL'), timeout);
+    p.on('error', (e) => { clearTimeout(t); resolve({ code: -1, out: String(e) }); });
+    p.on('close', (code) => { clearTimeout(t); resolve({ code, out: out.trim() }); });
+  });
+}
+const get = (port) => new Promise((res, rej) => http.get({ host: '127.0.0.1', port, path: '/' }, (r) => {
+  let b = ''; r.on('data', (c) => { b += c; }); r.on('end', () => res(b));
+}).on('error', rej));
+
+async function step(name, fn) {
+  const t0 = Date.now();
+  try {
+    const detail = await fn();
+    state.results.push({ name, ok: true, ms: Date.now() - t0, detail: String(detail ?? '').slice(0, 300) });
+    log.info('selftest', `OK ${name} ${detail ?? ''}`);
+  } catch (e) {
+    state.results.push({ name, ok: false, ms: Date.now() - t0, detail: String(e && e.message || e).slice(0, 1000) });
+    log.error('selftest', `ÉCHEC ${name} : ${e && e.message}`);
+  }
+}
+
+async function run(manager) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'selftest-'));
+  await step('node -v (via dnsh)', async () => {
+    const r = await sh('node -v', tmp); if (r.code !== 0 || !/^v\d+/.test(r.out)) throw new Error(r.out); return r.out;
+  });
+  await step('npm -v', async () => {
+    const r = await sh('npm -v', tmp); if (r.code !== 0 || !/^\d+\./.test(r.out)) throw new Error(r.out); return r.out;
+  });
+  await step('outil node_modules/.bin', async () => {
+    const pkg = path.join(tmp, 'node_modules', 'hello');
+    fs.mkdirSync(path.join(pkg, 'bin'), { recursive: true });
+    fs.mkdirSync(path.join(tmp, 'node_modules', '.bin'), { recursive: true });
+    fs.writeFileSync(path.join(pkg, 'bin', 'hello.js'), '#!/usr/bin/env node\nconsole.log("bonjour " + process.argv[2])\n');
+    fs.symlinkSync('../hello/bin/hello.js', path.join(tmp, 'node_modules', '.bin', 'hello'));
+    const r = await sh('hello android', tmp); if (r.out !== 'bonjour android') throw new Error(r.out); return r.out;
+  });
+  await step('serveur supervisé (npm start)', async () => {
+    const dir = path.join(tmp, 'app');
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'st', scripts: { start: 'node server.js' } }));
+    fs.writeFileSync(path.join(dir, 'server.js'), "require('http').createServer((q,r)=>r.end('selftest-ok')).listen(process.env.PORT,'127.0.0.1')\n");
+    await manager.add({ name: 'selftest', dir, port: 18999, install: false, start: true });
+    let body = '';
+    for (let i = 0; i < 60 && body !== 'selftest-ok'; i++) {
+      body = await get(18999).catch(() => ''); if (body !== 'selftest-ok') await new Promise((r) => setTimeout(r, 500));
+    }
+    const appLogs = manager.readLogs('selftest', 30);
+    await manager.remove('selftest');
+    if (body !== 'selftest-ok') throw new Error(`réponse : ${body || 'aucune'}\n${appLogs}`);
+    return body;
+  });
+  await step('npm install (paquet JS)', async () => {
+    const dir = path.join(tmp, 'npmi');
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'npmi', version: '1.0.0', dependencies: { ms: '2.1.3' } }));
+    const r = await sh('npm install --no-package-lock && node -e "console.log(require(\'ms\')(60000))"', dir, 240000);
+    if (r.code !== 0 || !/1m$/.test(r.out)) throw new Error(r.out.slice(-800)); return r.out.split('\n').pop();
+  });
+  await step('Git : probe + clone (isomorphic-git)', async () => {
+    const url = 'https://github.com/octocat/Hello-World.git';
+    const p = await git.probe(url);
+    const dir = path.join(tmp, 'clone');
+    await git.clone(p.url, dir);
+    const [c] = await git.log(dir, 1);
+    return `${p.branches.length} branche(s), dernier commit ${c.hash}`;
+  });
+  fs.rmSync(tmp, { recursive: true, force: true });
+  state.ok = state.results.every((r) => r.ok);
+  state.done = true;
+  log[state.ok ? 'info' : 'error']('selftest', `auto-test ${state.ok ? 'OK' : 'ÉCHEC'}`);
+}
+
+module.exports = {
+  start(manager) { run(manager).catch((e) => { state.done = true; state.results.push({ name: 'auto-test', ok: false, detail: e.message }); }); },
+  state: () => ({ ...state, log: log.read({ lines: 60 }) }),
+};

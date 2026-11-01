@@ -15,6 +15,8 @@ const { Network } = require('./network');
 const cfg = loadConfig();
 const manager = new Manager();
 const network = new Network((name) => manager.apps[name] || null);
+// auto-test (CI sur émulateur Android uniquement)
+const selftest = process.env.DROIDNODE_SELFTEST ? require('./android/selftest') : null;
 const pkg = require('../package.json');
 const UI = path.join(ROOT, 'public', 'index.html');
 
@@ -95,6 +97,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
     return send(res, 200, fs.readFileSync(UI), 'text/html; charset=utf-8');
   }
+  if (selftest && url.pathname === '/selftest') return send(res, 200, selftest.state());
   if (!url.pathname.startsWith('/api/')) return send(res, 404, { error: 'Introuvable' });
   if (!authorized(req, url)) {
     log.warn('api', `Token refusé : ${req.method} ${url.pathname} depuis ${(req.socket.remoteAddress || '').replace(/^::ffff:/, '')}`);
@@ -146,4 +149,5 @@ server.listen(cfg.port, cfg.host, async () => {
   log.info('démon', `v${pkg.version} démarré (pid ${process.pid}, node ${process.version}) sur http://${cfg.host}:${cfg.port}`);
   await manager.boot();
   await network.boot();
+  if (selftest) selftest.start(manager);
 });

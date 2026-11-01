@@ -16,7 +16,6 @@ concurrency:
 env:
   NODEJS_MOBILE: v18.20.4
   NPM_VERSION: 10.9.9
-  NDK_VERSION: 27.2.12479018
 
 jobs:
   apk:
@@ -53,11 +52,7 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - uses: android-actions/setup-android@v3
-
-      - name: NDK
-        run: sdkmanager --install "ndk;${NDK_VERSION}" > /dev/null
-
+      # SDK et NDK préinstallés sur les machines GitHub (ANDROID_HOME, ANDROID_NDK_LATEST_HOME)
       - uses: gradle/actions/setup-gradle@v4
 
       # Clé de signature : secrets ANDROID_KEYSTORE_BASE64 + ANDROID_KEYSTORE_PASSWORD (voir README).
@@ -100,10 +95,50 @@ jobs:
         with:
           name: droidnode-apk
           path: dist/*.apk
+          if-no-files-found: error
 
+  # Test de l'APK dans un vrai Android (émulateur Android 11, x86_64) : démarrage du démon,
+  # node / npm / dnsh, serveur supervisé, npm install, clone Git. Voir src/android/selftest.js.
+  emulator:
+    needs: apk
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: droidnode-apk
+          path: dist
+      - name: Activer KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Auto-test dans l'émulateur
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: sh scripts/android-selftest.sh dist/droidnode-x86_64.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-test
+          path: out/
+
+  publish:
+    needs: [apk, emulator]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: droidnode-apk
+          path: dist
       - name: Publication (release « latest »)
-        if: github.ref == 'refs/heads/main'
         env:
+          GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --yes --cleanup-tag || true

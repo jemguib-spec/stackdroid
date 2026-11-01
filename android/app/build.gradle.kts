@@ -19,7 +19,6 @@ val pkgVersion: String = Regex("\"version\"\\s*:\\s*\"([^\"]+)\"")
 android {
     namespace = "dev.droidnode"
     compileSdk = 35
-    ndkVersion = "27.2.12479018"
 
     defaultConfig {
         applicationId = "dev.droidnode"
@@ -85,7 +84,10 @@ val buildNodeBin by tasks.registering {
         check(File(libnodeDir, "bin").isDirectory) {
             "nodejs-mobile introuvable dans ${libnodeDir} : téléchargez nodejs-mobile-v18.20.4-android.zip et extrayez-le ici."
         }
-        val ndk = android.ndkDirectory
+        // NDK : variable d'environnement (préinstallé sur GitHub Actions), sinon celui du SDK
+        val ndk = listOf("ANDROID_NDK_HOME", "ANDROID_NDK_LATEST_HOME", "ANDROID_NDK_ROOT")
+            .mapNotNull { System.getenv(it) }.map(::File).firstOrNull { it.isDirectory }
+            ?: android.ndkDirectory
         val os = System.getProperty("os.name").lowercase()
         val host = when {
             os.contains("mac") -> "darwin-x86_64"

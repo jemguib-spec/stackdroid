@@ -34,6 +34,8 @@ class NodeService : Service() {
         private const val CHANNEL = "droidnode"
         private const val NOTIF_ID = 1
         @Volatile var running = false
+        /** Mode auto-test (CI sur émulateur) : activé par MainActivity avec l'extra « selftest ». */
+        @Volatile var selftest = false
 
         fun start(ctx: Context) {
             ctx.startForegroundService(Intent(ctx, NodeService::class.java))
@@ -116,6 +118,7 @@ class NodeService : Service() {
                     .redirectErrorStream(true)
                     .redirectOutput(ProcessBuilder.Redirect.appendTo(NodeRuntime.stdoutLog(this)))
                 pb.environment().putAll(NodeRuntime.env(this))
+                if (selftest) pb.environment()["DROIDNODE_SELFTEST"] = "1"
                 val p = pb.start()
                 process = p
                 p.waitFor()
