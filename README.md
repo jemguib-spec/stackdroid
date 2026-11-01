@@ -89,6 +89,46 @@ droidnode logout
   avant de cloner. Git ne demande jamais de mot de passe en arrière-plan : en cas
   de refus, le message explique quoi faire.
 
+## Réseau : accéder aux apps depuis les autres appareils
+
+Les appareils connectés au même Wi-Fi (PC, tablette, TV…) peuvent joindre le téléphone par son
+adresse IP locale. Beaucoup d'apps n'écoutent que sur `127.0.0.1` : DroidNode intègre donc un
+**relais** qui ouvre un port sur le Wi-Fi et le redirige vers l'app, sans toucher à son code.
+
+```sh
+droidnode net                          # IP du téléphone, partages, connexions en cours
+droidnode share mon-api                # → http://192.168.1.23:13000 (port de l'app + 10000)
+droidnode share mon-api --port 8080    # port d'écoute au choix (≥ 1024 sur Android)
+droidnode share camera --to 192.168.1.50:80 --port 8081   # relais vers un autre appareil
+droidnode share --ui                   # piloter DroidNode depuis le PC (port 8091, token exigé)
+droidnode unshare mon-api
+```
+
+Dans l'interface : icône Wi-Fi en haut, ou **Réglages → Réseau local** sur chaque app.
+Chaque partage affiche l'adresse à ouvrir, les connexions en cours (avec l'IP des appareils)
+et le volume échangé ; un interrupteur l'active/désactive.
+
+- Par défaut, seules les IP du **réseau local** (192.168.x, 10.x, 172.16–31.x, Tailscale 100.64/10)
+  sont acceptées ; `--public` lève cette restriction.
+- Le trafic n'est pas chiffré : à réserver aux réseaux de confiance.
+- Les partages sont rouverts automatiquement au démarrage du démon.
+- Si l'IP n'apparaît pas (Android ≥ 11 la masque parfois), installez `pkg install net-tools`
+  ou regardez-la dans *Réglages Android → Wi-Fi → votre réseau*.
+
+## Journal du démon
+
+Tout ce que fait le démon y est consigné : démarrages et plantages des apps, mises à jour Git,
+partages réseau et connexions refusées, actions de l'API, tokens refusés, erreurs.
+
+```sh
+droidnode daemon logs              # 100 dernières lignes
+droidnode daemon logs -f           # suivi en direct
+droidnode daemon logs --level warn # alertes et erreurs seulement
+```
+
+Dans l'interface : menu **⋯ → Journal du démon** (filtres Tout / Infos / Alertes / Erreurs et recherche).
+Fichier : `~/.droidnode/logs/_daemon.log` (rotation à 2 Mo).
+
 ## Réglages d'une app
 
 ```sh
@@ -161,9 +201,13 @@ Attention : l'API permet d'exécuter des commandes, ne l'exposez que sur un rés
 | GET     | `/api/git/repos`               | dépôts GitHub du compte connecté |
 | POST    | `/api/git/probe`               | `{url}` → branches, branche par défaut |
 | POST    | `/api/git/ssh-key`, `/api/git/ssh-test` | créer / tester la clé SSH |
+| GET     | `/api/daemon/logs?lines=&level=&q=` | journal du démon (DELETE pour vider) |
+| GET     | `/api/network`                 | IP du téléphone + partages      |
+| POST    | `/api/network/shares`          | `{app}` ou `{host, targetPort}`, `port`, `lanOnly` |
+| PATCH/DELETE | `/api/network/shares/:id` | `{enabled, port, lanOnly}` / supprimer |
 
 ## Développement
 
 ```sh
-npm test    # bout en bout (ajout, update, checkout, crash) + authentification Git par token
+npm test    # bout en bout (ajout, update, checkout, crash) + authentification Git par token + relais réseau et journal
 ```

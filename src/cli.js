@@ -16,6 +16,7 @@ const HELP = `${C.B}droidnode${C.x} — serveurs Node.js en arrière-plan sur An
 
 ${C.B}Démon${C.x}
   droidnode daemon start|stop|restart|status   Gérer le démon (lancé auto si besoin)
+  droidnode daemon logs [-n 100] [-f] [--level warn]   Journal du démon
   droidnode ui                                  Ouvrir l'interface web (URL + token)
   droidnode boot on|off                         Démarrage auto au boot (Termux:Boot)
   droidnode self-update                         Mettre à jour DroidNode via git pull
@@ -46,6 +47,14 @@ ${C.B}Connexion Git${C.x}
   droidnode ssh-key                             Créer/afficher la clé SSH (+ test GitHub)
   droidnode repos                               Lister vos dépôts GitHub
   droidnode probe <url>                         Tester l'accès à un dépôt et voir ses branches
+
+${C.B}Réseau${C.x} (accès depuis les autres appareils du Wi-Fi)
+  droidnode net                                 IP du téléphone, partages et connexions
+  droidnode share <nom> [--port n]              Exposer une app sur le réseau local
+  droidnode share --to <hôte:port> --port n     Relayer vers un autre appareil / service
+  droidnode share --ui                          Exposer l'interface DroidNode (port config+1)
+  droidnode unshare <nom|id>                    Fermer un partage
+      --public                                  Accepter aussi les IP hors réseau local
 
 ${C.B}Git${C.x}
   droidnode git <nom>                           Branche, état, derniers commits
@@ -154,6 +163,10 @@ function parseArgs(argv) {
       case 'f': case 'follow': opt.follow = true; break;
       case 'all': opt.all = true; break;
       case 'host': opt.host = next(); break;
+      case 'level': opt.level = next(); break;
+      case 'to': opt.to = next(); break;
+      case 'ui': opt.ui = true; break;
+      case 'public': opt.public = true; break;
       case 'h': case 'help': opt.help = true; break;
       default: throw new Error(`Option inconnue : ${a}`);
     }
@@ -211,6 +224,25 @@ async function main() {
       if (sub === 'start') return daemonStart();
       if (sub === 'stop') return daemonStop();
       if (sub === 'restart') { await daemonStop(); return daemonStart(); }
+      if (sub === 'logs') {
+        const lv = { debug: 0, info: 1, warn: 2, error: 3 }; const min = lv[opt.level] ?? 0;
+        const color = (l) => (/ ERROR /.test(l) ? C.r : / WARN /.test(l) ? C.y : / DEBUG /.test(l) ? C.d : '') + l + C.x;
+        const keep = (l) => { const m = l.split(/\s+/)[1]; return (lv[(m || '').toLowerCase()] ?? 1) >= min; };
+        const fileLines = () => { try { return fs.readFileSync(DAEMON_LOG, 'utf8').split('\n').filter(Boolean); } catch (_) { return []; } };
+        fileLines().filter(keep).slice(-(opt.lines || 100)).forEach((l) => console.log(color(l)));
+        if (!opt.follow) return;
+        let pos = fs.existsSync(DAEMON_LOG) ? fs.statSync(DAEMON_LOG).size : 0; let rest = '';
+        console.log(`${C.d}— suivi du journal (Ctrl+C pour quitter) —${C.x}`);
+        setInterval(() => {
+          if (!fs.existsSync(DAEMON_LOG)) return;
+          const size = fs.statSync(DAEMON_LOG).size; if (size < pos) pos = 0; if (size === pos) return;
+          const fd = fs.openSync(DAEMON_LOG, 'r'); const buf = Buffer.alloc(size - pos);
+          fs.readSync(fd, buf, 0, buf.length, pos); fs.closeSync(fd); pos = size;
+          const parts = (rest + buf.toString('utf8')).split('\n'); rest = parts.pop();
+          parts.filter(Boolean).filter(keep).forEach((l) => console.log(color(l)));
+        }, 500);
+        return new Promise(() => {});
+      }
       if (sub === 'run') { require('./server'); return new Promise(() => {}); }
       if (sub === 'status') {
         if (!(await alive())) { console.log(`${C.r}●${C.x} Démon arrêté`); return; }
@@ -280,6 +312,34 @@ async function main() {
       console.log(r.empty ? 'Dépôt vide' : `Branches : ${r.branches.map((b) => (b === r.defaultBranch ? C.B + b + C.x : b)).join(', ')}`);
       return;
     }
+    case 'net': case 'network': {
+      const { addresses, shares } = await api('GET', '/api/network');
+      console.log(`${C.B}Adresses du téléphone${C.x}`);
+      if (!addresses.length) console.log(`  ${C.y}aucune (Wi-Fi coupé ?)${C.x}`);
+      for (const a of addresses) console.log(`  ${a.ip}  ${C.d}${a.iface}${C.x}`);
+      console.log(`\n${C.B}Partages${C.x}`);
+      if (!shares.length) console.log(`  aucun ${C.d}— droidnode share <nom>${C.x}`);
+      for (const x of shares) {
+        const st = !x.enabled ? `${C.d}○ désactivé${C.x}` : x.listening ? `${C.g}●${C.x}` : `${C.r}● ${x.error || 'fermé'}${C.x}`;
+        console.log(`  ${st} ${C.B}${x.name}${C.x} ${C.d}(${x.id})${C.x}  :${x.port} → ${x.target || '?'}${x.lanOnly ? '' : `  ${C.y}public${C.x}`}`);
+        if (x.enabled && addresses[0]) console.log(`      http://${addresses[0].ip}:${x.port}   ${C.d}${x.active} connexion(s) active(s), ${x.total} au total${C.x}`);
+        for (const p of x.peers) console.log(`      ${C.d}↔ ${p.ip}${C.x}`);
+      }
+      return;
+    }
+    case 'share': {
+      const body = { port: opt.port, lanOnly: !opt.public };
+      if (opt.ui) Object.assign(body, { name: 'DroidNode', host: '127.0.0.1', targetPort: cfg.port, port: opt.port || cfg.port + 1 });
+      else if (opt.to) { const i = opt.to.lastIndexOf(':'); Object.assign(body, { host: opt.to.slice(0, i), targetPort: Number(opt.to.slice(i + 1)), name: a1 }); }
+      else body.app = need(a1, 'nom de l’app');
+      const x = await api('POST', '/api/network/shares', body);
+      const { addresses } = await api('GET', '/api/network');
+      console.log(`${x.listening ? C.g + '✔' : C.r + '✖'}${C.x} ${x.name} partagé sur le port ${x.port}${x.error ? ` — ${x.error}` : ''}`);
+      for (const a of addresses) console.log(`  http://${a.ip}:${x.port}`);
+      if (opt.ui) console.log(`  ${C.d}token : ${cfg.token}${C.x}`);
+      return;
+    }
+    case 'unshare': await api('DELETE', `/api/network/shares/${enc(need(a1, 'nom ou id'))}`); console.log('✔ Partage fermé'); return;
     case 'ls': case 'list': case 'ps': return printApps(await api('GET', '/api/apps'));
     case 'add': {
       const name = need(a1, 'nom'); const src = need(a2, 'url git ou dossier');

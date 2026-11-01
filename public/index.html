@@ -30,6 +30,7 @@ header{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 88
 header .wrap{display:flex;align-items:center;gap:8px;height:60px}
 .brand{font-weight:600;letter-spacing:-.02em;font-size:17px;flex:1}
 .brand span{color:var(--faint);font-weight:400}
+@media (max-width:400px){.brand span{display:none}.chip{padding:0 10px}}
 .chip{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 12px;border-radius:99px;border:1px solid var(--line);background:var(--surface);cursor:pointer;font-size:13px;color:var(--mut)}
 .chip b{color:var(--fg);font-weight:500}
 .avatar{width:18px;height:18px;border-radius:50%;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;font-size:10px;font-weight:600}
@@ -115,6 +116,15 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
 .repo:hover,.repo.sel{background:var(--hover)}
 .repo small{color:var(--faint);font:11.5px var(--mono)}
 .badge{font:11px var(--mono);color:var(--mut);border:1px solid var(--line);border-radius:6px;padding:1px 6px}
+.jl{display:block}.jl .t{color:var(--faint)}.jl.warn{color:var(--warn)}.jl.error{color:var(--err)}.jl.debug{color:var(--faint)}
+.jl .s{color:var(--mut)}
+.share{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line)}
+.share:last-child{border-bottom:0}
+.url{font:12.5px var(--mono);color:var(--fg);text-decoration:none;border-bottom:1px dashed var(--faint)}
+.switch{position:relative;width:40px;height:24px;flex:none;appearance:none;-webkit-appearance:none;background:var(--line);border-radius:99px;cursor:pointer;transition:.15s;margin:0}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--surface);box-shadow:0 1px 2px rgba(0,0,0,.2);transition:.15s}
+.switch:checked{background:var(--ok)}.switch:checked::after{left:19px}
+.ips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 4px}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translate(-50%,20px);opacity:0;background:var(--accent);color:var(--on-accent);padding:10px 16px;border-radius:12px;font-size:14px;max-width:calc(100vw - 32px);z-index:99;transition:.2s;pointer-events:none}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 .toast.err{background:var(--err);color:#fff}
@@ -135,12 +145,16 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
   <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h9"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
   <symbol id="i-loader" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r=".8"/></symbol>
+  <symbol id="i-journal" viewBox="0 0 24 24"><path d="M5 4h14v16H5zM9 8h6M9 12h6M9 16h3"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
 </svg>
 
 <header><div class="wrap">
   <div class="brand">droidnode <span id="ver"></span></div>
   <button class="chip" id="gitChip"><svg><use href="#i-key"/></svg>Connecter Git</button>
+  <button class="icon" id="btnNet" aria-label="Réseau"><svg><use href="#i-wifi"/></svg></button>
   <button class="icon" id="btnMenu" aria-label="Menu"><svg><use href="#i-more"/></svg></button>
   <button class="icon solid" id="btnAdd" aria-label="Ajouter"><svg><use href="#i-plus"/></svg></button>
 </div></header>
@@ -193,7 +207,8 @@ const dur = (ms) => { const s = ms / 1000 | 0; return s < 60 ? s + 's' : s < 360
 const STATUS = { running: 'en ligne', stopped: 'arrêtée', crashed: 'plantée', restarting: 'redémarre' };
 
 // ---------- état ----------
-let apps = []; let gitState = { accounts: [], ssh: {} };
+let apps = []; let gitState = { accounts: [], ssh: {} }; let netState = { addresses: [], shares: [] };
+const shareOf = (n) => netState.shares.find((x) => x.app === n);
 const github = () => gitState.accounts.find((a) => a.host === 'github.com');
 
 async function loadGit() {
@@ -206,7 +221,7 @@ async function loadGit() {
 }
 
 async function refresh() {
-  try { apps = await api('GET', '/api/apps'); $('#login').hidden = true; } catch (_) { return; }
+  try { [apps, netState] = await Promise.all([api('GET', '/api/apps'), api('GET', '/api/network')]); $('#login').hidden = true; } catch (_) { return; }
   const el = $('#apps');
   if (!apps.length) {
     el.innerHTML = `<div class="empty"><h2>Aucun serveur</h2><p>Ajoutez une app depuis un dépôt Git<br>pour la faire tourner en arrière-plan.</p><br><button class="btn primary" onclick="openAdd()">${ic('plus')}Ajouter une app</button></div>`;
@@ -219,7 +234,7 @@ async function refresh() {
     const on = a.status === 'running' || a.status === 'restarting';
     return `<div class="item" data-n="${esc(a.name)}">
       <span class="dot ${a.busy ? 'busy' : esc(a.status)}"></span>
-      <div class="grow"><div class="title">${esc(a.name)}</div><div class="sub">${meta}${a.updateAvailable ? ' · <span class="up">maj dispo</span>' : ''}</div></div>
+      <div class="grow"><div class="title">${esc(a.name)}</div><div class="sub">${meta}${shareOf(a.name)?.enabled ? ' · wi-fi' : ''}${a.updateAvailable ? ' · <span class="up">maj dispo</span>' : ''}</div></div>
       <button class="toggle" data-a="${on ? 'stop' : 'start'}" aria-label="${on ? 'Arrêter' : 'Démarrer'}">${ic(on ? 'stop' : 'play')}</button>
     </div>`;
   }).join('')}</div>`;
@@ -308,7 +323,22 @@ function paneSettings(n, el) {
     <button class="btn primary block">Enregistrer</button>
     <p class="hint">Dossier : <span style="font-family:var(--mono)">${esc(a.dir)}</span></p>
   </form>
+  <div class="card" style="margin-top:16px"><h3>${ic('wifi')}Réseau local</h3><div id="appNet"></div></div>
   <div class="actions" style="margin-top:16px"><button class="btn sm" id="sInst">npm install</button><button class="btn sm danger" id="sDel">Supprimer l’app</button></div>`;
+  const drawNet = () => {
+    const x = shareOf(n); const box = $('#appNet', el); const ip = netState.addresses[0]?.ip;
+    if (!a.port) { box.innerHTML = '<p>Définissez un port ci-dessus pour pouvoir partager l’app sur le Wi-Fi.</p>'; return; }
+    if (!x) {
+      box.innerHTML = `<p>Rendez l’app accessible depuis les autres appareils du Wi-Fi (PC, tablette…).</p><button class="btn sm" id="nOn">Partager sur le réseau</button>`;
+      $('#nOn', box).onclick = (e) => act(e.currentTarget, () => api('POST', '/api/network/shares', { app: n }), 'Partagée sur le réseau').then(() => setTimeout(drawNet, 300));
+      return;
+    }
+    box.innerHTML = `<p>${x.listening && ip ? `Accessible sur <a class="url" href="http://${esc(ip)}:${x.port}" target="_blank">${esc(ip)}:${x.port}</a> · ${x.active} connexion(s)` : esc(x.error || 'Partage désactivé')}</p>
+      <div class="actions"><button class="btn sm" id="nCfg">Gérer</button><button class="btn sm danger" id="nOff">Arrêter le partage</button></div>`;
+    $('#nCfg', box).onclick = openNetwork;
+    $('#nOff', box).onclick = (e) => act(e.currentTarget, () => api('DELETE', '/api/network/shares/' + x.id), 'Partage fermé').then(() => setTimeout(drawNet, 300));
+  };
+  drawNet();
   $('#fSet', el).onsubmit = async (e) => {
     e.preventDefault(); const f = new FormData(e.target); const env = {};
     for (const l of f.get('env').split('\n')) { const i = l.indexOf('='); if (i > 0) env[l.slice(0, i).trim()] = l.slice(i + 1).trim(); }
@@ -464,16 +494,112 @@ async function openGitSettings() {
 }
 $('#gitChip').onclick = openGitSettings;
 
+// ---------- journal du démon ----------
+function openJournal() {
+  const b = sheet('Journal du démon', `
+    <div class="tabs" id="jLv"><button data-l="debug">Tout</button><button data-l="info">Infos</button><button data-l="warn">Alertes</button><button data-l="error">Erreurs</button></div>
+    <input id="jQ" placeholder="Filtrer (nom d’app, réseau, api…)" style="margin-bottom:10px">
+    <pre id="jl"></pre>
+    <div class="row" style="margin-top:10px"><span class="hint grow" id="jInfo"></span><button class="btn sm ghost" id="jClr">Vider</button></div>`);
+  let level = 'info'; const pre = $('#jl', b); let first = true; let last = '';
+  const load = async () => {
+    try {
+      const { lines } = await api('GET', `/api/daemon/logs?lines=400&level=${level}&q=${enc($('#jQ', b).value)}`);
+      const key = lines.join('\n'); if (key === last) return; last = key;
+      const atBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 40;
+      pre.innerHTML = lines.length ? lines.map((l) => {
+        const m = l.match(/^(\S+)\s+(\w+)\s+(?:\[([^\]]+)\]\s)?(.*)$/) || [];
+        const t = m[1] ? new Date(m[1]).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
+        return `<span class="jl ${esc((m[2] || '').toLowerCase())}"><span class="t">${esc(t)}</span> ${m[3] ? `<span class="s">${esc(m[3])}</span> ` : ''}${esc(m[4] ?? l)}</span>`;
+      }).join('') : 'Rien à afficher.';
+      $('#jInfo', b).textContent = `${lines.length} ligne(s) · actualisé automatiquement`;
+      if (atBottom || first) pre.scrollTop = pre.scrollHeight; first = false;
+    } catch (e) { pre.textContent = e.message; }
+  };
+  const setLv = (l) => { level = l; first = true; last = ''; b.querySelectorAll('#jLv button').forEach((x) => x.classList.toggle('on', x.dataset.l === l)); load(); };
+  $('#jLv', b).onclick = (e) => e.target.dataset.l && setLv(e.target.dataset.l);
+  let qT; $('#jQ', b).oninput = () => { clearTimeout(qT); qT = setTimeout(() => { first = true; load(); }, 250); };
+  $('#jClr', b).onclick = () => { if (confirm('Vider le journal du démon ?')) api('DELETE', '/api/daemon/logs').then(() => { last = ''; load(); }); };
+  setLv(level); dlgTimer = setInterval(load, 2000);
+}
+
+// ---------- réseau ----------
+const fmtBytes = (n) => n < 1024 ? n + ' o' : n < 1048576 ? (n / 1024).toFixed(1) + ' Ko' : (n / 1048576).toFixed(1) + ' Mo';
+async function openNetwork() {
+  const b = sheet('Réseau', '<p class="hint">Chargement…</p>');
+  const draw = async () => {
+    try { netState = await api('GET', '/api/network'); } catch (e) { b.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return; }
+    if (!dlg.open || $('#dlgT').textContent !== 'Réseau') return;
+    const { addresses, shares } = netState; const ip = addresses[0]?.ip;
+    const free = apps.filter((a) => a.port && !shares.some((x) => x.app === a.name));
+    const focus = document.activeElement?.id; // ne pas perturber la saisie pendant l’actualisation
+    if (focus && ['nApp', 'nHost', 'nPort', 'nTPort'].includes(focus)) return;
+    b.innerHTML = `
+      <p class="hint" style="margin-top:0">Les appareils connectés au même Wi-Fi joignent le téléphone par son adresse IP. Un partage relaie un port du téléphone vers une app ou vers un autre appareil.</p>
+      <label class="f">Adresse du téléphone</label>
+      <div class="ips">${addresses.length ? addresses.map((a) => `<span class="badge" style="font-size:12.5px;padding:4px 8px">${esc(a.ip)} · ${esc(a.iface)}</span>`).join('') : '<span class="hint err">Aucune — le Wi-Fi est-il activé ?</span>'}</div>
+      <label class="f">Partages actifs</label>
+      <div class="card" style="padding:4px 16px">${shares.length ? shares.map((x) => `
+        <div class="share" data-id="${esc(x.id)}">
+          <span class="dot ${x.enabled ? (x.listening ? 'running' : 'crashed') : ''}" style="margin-top:7px"></span>
+          <div class="grow">
+            <div class="title">${esc(x.name)} ${x.lanOnly ? '' : '<span class="badge" style="color:var(--warn)">public</span>'}</div>
+            <div class="sub">:${x.port} → ${esc(x.target || '?')}</div>
+            ${x.enabled && x.listening && ip ? `<div style="margin-top:4px"><a class="url" href="http://${esc(ip)}:${x.port}/${x.name === 'DroidNode' ? '#token=' + esc(token) : ''}" target="_blank">http://${esc(ip)}:${x.port}</a>${x.name === 'DroidNode' ? ' <button class="btn sm ghost" data-cp="http://' + esc(ip) + ':' + x.port + '/#token=' + esc(token) + '">' + ic('copy') + 'Lien avec token</button>' : ''}</div>` : ''}
+            ${x.error ? `<div class="hint err">${esc(x.error)}</div>` : ''}
+            ${x.enabled ? `<div class="hint">${x.active} connexion(s) en cours${x.peers.length ? ' : ' + [...new Set(x.peers.map((p) => p.ip))].map(esc).join(', ') : ''} · ${x.total} au total · ↓${fmtBytes(x.bytesIn)} ↑${fmtBytes(x.bytesOut)}</div>` : ''}
+          </div>
+          <input type="checkbox" class="switch" data-t="${esc(x.id)}" ${x.enabled ? 'checked' : ''} aria-label="Activer">
+          <button class="icon" data-d="${esc(x.id)}" aria-label="Supprimer"><svg><use href="#i-trash"/></svg></button>
+        </div>`).join('') : '<p class="hint" style="padding:8px 0">Aucun partage.</p>'}</div>
+
+      <label class="f">Partager une app</label>
+      ${free.length ? `<div class="row"><select id="nApp" class="grow">${free.map((a) => `<option>${esc(a.name)}</option>`).join('')}</select><button class="btn" id="nAddApp">Partager</button></div>`
+        : '<p class="hint">Toutes les apps avec un port sont déjà partagées (ou aucune n’a de port).</p>'}
+
+      <details><summary>Relais vers un autre appareil ou service</summary>
+        <p class="hint">Ex. une caméra IP <code>192.168.1.50:80</code> rendue accessible via le téléphone.</p>
+        <div class="row"><div class="grow"><label class="f">Cible (hôte)</label><input id="nHost" placeholder="192.168.1.50"></div>
+          <div style="width:90px"><label class="f">Port cible</label><input id="nTPort" type="number" inputmode="numeric" placeholder="80"></div></div>
+        <div class="row"><div class="grow"><label class="f">Port d’écoute sur le téléphone</label><input id="nPort" type="number" inputmode="numeric" placeholder="8080"></div></div>
+        <button class="btn block" id="nAddTo" style="margin-top:12px">Créer le relais</button>
+      </details>
+      <details><summary>Piloter DroidNode depuis un autre appareil</summary>
+        <p class="hint">Expose cette interface sur le Wi-Fi. Le token reste exigé ; la connexion n’est pas chiffrée, n’utilisez cela que sur un réseau de confiance.</p>
+        <button class="btn block" id="nUi" style="margin-top:8px" ${shares.some((x) => x.name === 'DroidNode') ? 'disabled' : ''}>Partager l’interface</button>
+      </details>
+      <label class="check" style="margin-top:16px"><input type="checkbox" id="nPublic">Nouveaux partages : accepter aussi les IP hors réseau local</label>`;
+
+    b.querySelectorAll('[data-cp]').forEach((x) => x.onclick = async () => { try { await navigator.clipboard.writeText(x.dataset.cp); toast('Lien copié'); } catch (_) { prompt('Lien', x.dataset.cp); } });
+    b.querySelectorAll('[data-t]').forEach((x) => x.onchange = () => act(null, () => api('PATCH', '/api/network/shares/' + x.dataset.t, { enabled: x.checked })).then(draw));
+    b.querySelectorAll('[data-d]').forEach((x) => x.onclick = (e) => { if (confirm('Supprimer ce partage ?')) act(e.currentTarget, () => api('DELETE', '/api/network/shares/' + x.dataset.d), 'Partage supprimé').then(draw); });
+    const lanOnly = () => !$('#nPublic', b).checked;
+    $('#nAddApp', b) && ($('#nAddApp', b).onclick = (e) => act(e.currentTarget, () => api('POST', '/api/network/shares', { app: $('#nApp', b).value, lanOnly: lanOnly() }), (r) => `Partagée sur :${r.port}`).then(draw));
+    $('#nAddTo', b).onclick = (e) => act(e.currentTarget, () => api('POST', '/api/network/shares', { host: $('#nHost', b).value.trim(), targetPort: $('#nTPort', b).value, port: $('#nPort', b).value, lanOnly: lanOnly() }), 'Relais créé').then(draw);
+    $('#nUi', b).onclick = async (e) => {
+      const info = await api('GET', '/api/info').catch(() => ({}));
+      const r = await act(e.currentTarget, () => api('POST', '/api/network/shares', { name: 'DroidNode', host: '127.0.0.1', targetPort: info.port, port: info.port + 1, lanOnly: lanOnly() }));
+      if (r) toast('Interface partagée · copiez le lien avec token'); draw();
+    };
+  };
+  await draw(); dlgTimer = setInterval(draw, 3000);
+}
+$('#btnNet').onclick = openNetwork;
+
 // ---------- menu ----------
 $('#btnMenu').onclick = async () => {
   let i = {}; try { i = await api('GET', '/api/info'); } catch (_) {}
   const b = sheet('DroidNode', `
     <dl class="kv"><dt>Version</dt><dd>${esc(i.version)}</dd><dt>Node</dt><dd>${esc(i.node)}</dd><dt>Démon</dt><dd>pid ${esc(i.pid)} · ${dur((i.uptime || 0) * 1000)}</dd></dl>
     <div class="actions" style="flex-direction:column">
+      <button class="btn" id="mJournal">${ic('journal')}Journal du démon</button>
+      <button class="btn" id="mNet">${ic('wifi')}Réseau et partages</button>
       <button class="btn" id="mAll">${ic('pull')}Mettre à jour toutes les apps</button>
       <button class="btn" id="mSelf">${ic('restart')}Mettre à jour DroidNode</button>
       <button class="btn ghost" id="mOut">Oublier le token d’accès</button>
     </div>`);
+  $('#mJournal', b).onclick = openJournal;
+  $('#mNet', b).onclick = openNetwork;
   $('#mAll', b).onclick = (e) => act(e.currentTarget, () => api('POST', '/api/update-all'), (r) => Object.entries(r).map(([k, v]) => `${k} : ${v.error ? 'erreur' : v.updated ? 'mise à jour' : 'à jour'}`).join(' · ') || 'Aucune app Git');
   $('#mSelf', b).onclick = (e) => act(e.currentTarget, () => api('POST', '/api/self-update'), (r) => r.updated ? 'Mis à jour · lancez « droidnode daemon restart »' : 'Déjà à jour');
   $('#mOut', b).onclick = () => { try { localStorage.removeItem('dn_token'); } catch (_) {} location.reload(); };

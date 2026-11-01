@@ -9,9 +9,12 @@ const { Manager } = require('./manager');
 const { loadConfig, PID_FILE, ROOT } = require('./paths');
 const git = require('./git');
 const credentials = require('./credentials');
+const log = require('./logger');
+const { Network } = require('./network');
 
 const cfg = loadConfig();
 const manager = new Manager();
+const network = new Network((name) => manager.apps[name] || null);
 const pkg = require('../package.json');
 const UI = path.join(ROOT, 'public', 'index.html');
 
@@ -50,7 +53,7 @@ async function selfUpdate() {
 
 const routes = [
   ['GET', /^\/api\/info$/, async () => ({
-    name: 'droidnode', version: pkg.version, node: process.version, pid: process.pid,
+    name: 'droidnode', version: pkg.version, port: cfg.port, node: process.version, pid: process.pid,
     uptime: Math.round(process.uptime()), platform: process.platform, apps: Object.keys(manager.apps).length,
   })],
   ['GET', /^\/api\/apps$/, async () => manager.list()],
@@ -73,9 +76,19 @@ const routes = [
   ['POST', /^\/api\/git\/ssh-test$/, async (m, b) => credentials.sshTest(b.host || 'github.com')],
   ['GET', /^\/api\/git\/repos$/, async () => credentials.githubRepos()],
   ['POST', /^\/api\/git\/probe$/, async (m, b) => git.probe(b.url)],
+  // --- journal du démon ---
+  ['GET', /^\/api\/daemon\/logs$/, async (m, b, url) => ({
+    lines: log.read({ lines: Number(url.searchParams.get('lines')) || 300, level: url.searchParams.get('level') || 'debug', q: url.searchParams.get('q') || '' }),
+  })],
+  ['DELETE', /^\/api\/daemon\/logs$/, async () => { log.clear(); log.info('démon', 'Journal vidé'); return { ok: true }; }],
+  // --- réseau ---
+  ['GET', /^\/api\/network$/, async () => network.list()],
+  ['POST', /^\/api\/network\/shares$/, async (m, b) => network.add(b)],
+  ['PATCH', /^\/api\/network\/shares\/([^/]+)$/, async (m, b) => network.update(m[1], b)],
+  ['DELETE', /^\/api\/network\/shares\/([^/]+)$/, async (m) => { await network.remove(m[1]); return { ok: true }; }],
   ['GET', /^\/api\/apps\/([^/]+)$/, async (m) => manager.view(m[1])],
   ['PATCH', /^\/api\/apps\/([^/]+)$/, async (m, b) => manager.update_config(m[1], b)],
-  ['DELETE', /^\/api\/apps\/([^/]+)$/, async (m, b, url) => { await manager.remove(m[1], url.searchParams.get('files') === '1'); return { ok: true }; }],
+  ['DELETE', /^\/api\/apps\/([^/]+)$/, async (m, b, url) => { await network.forgetApp(m[1]); await manager.remove(m[1], url.searchParams.get('files') === '1'); return { ok: true }; }],
   ['POST', /^\/api\/apps\/([^/]+)\/start$/, async (m) => manager.start(m[1])],
   ['POST', /^\/api\/apps\/([^/]+)\/stop$/, async (m) => manager.stop(m[1])],
   ['POST', /^\/api\/apps\/([^/]+)\/restart$/, async (m) => manager.restart(m[1])],
@@ -94,7 +107,10 @@ const server = http.createServer(async (req, res) => {
     return send(res, 200, fs.readFileSync(UI), 'text/html; charset=utf-8');
   }
   if (!url.pathname.startsWith('/api/')) return send(res, 404, { error: 'Introuvable' });
-  if (!authorized(req, url)) return send(res, 401, { error: 'Token invalide' });
+  if (!authorized(req, url)) {
+    log.warn('api', `Token refusé : ${req.method} ${url.pathname} depuis ${(req.socket.remoteAddress || '').replace(/^::ffff:/, '')}`);
+    return send(res, 401, { error: 'Token invalide' });
+  }
 
   for (const [method, re, handler] of routes) {
     if (method !== req.method) continue;
@@ -103,8 +119,11 @@ const server = http.createServer(async (req, res) => {
     try {
       if (m[1]) m[1] = decodeURIComponent(m[1]);
       const body = ['POST', 'PATCH', 'PUT'].includes(req.method) ? await readBody(req) : {};
+      if (req.method !== 'GET') log.debug('api', `${req.method} ${url.pathname} (${(req.socket.remoteAddress || '').replace(/^::ffff:/, '')})`);
       return send(res, 200, await handler(m, body, url));
     } catch (err) {
+      if (!err.status || err.status >= 500) log.error('api', `${req.method} ${url.pathname} : ${err.message}`);
+      else log.warn('api', `${req.method} ${url.pathname} : ${err.message}`);
       return send(res, err.status || 500, { error: err.message });
     }
   }
@@ -115,8 +134,9 @@ let closing = false;
 async function shutdown(reason) {
   if (closing) return;
   closing = true;
-  console.log(`[droidnode] arrêt (${reason}), arrêt des apps…`);
+  log.info('démon', `Arrêt (${reason}), arrêt des apps et des partages…`);
   server.close();
+  await network.shutdown();
   await manager.shutdown();
   try { if (fs.readFileSync(PID_FILE, 'utf8').trim() === String(process.pid)) fs.unlinkSync(PID_FILE); } catch (_) { /* ignore */ }
   process.exit(0);
@@ -124,14 +144,17 @@ async function shutdown(reason) {
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('SIGHUP', () => {}); // survivre à la fermeture de la session Termux
+process.on('uncaughtException', (e) => log.error('démon', `Exception non gérée : ${e.stack || e.message}`));
+process.on('unhandledRejection', (e) => log.error('démon', `Promesse rejetée : ${e && (e.stack || e.message || e)}`));
 
 server.on('error', (err) => {
-  console.error(`[droidnode] impossible d'écouter sur ${cfg.host}:${cfg.port} : ${err.message}`);
+  log.error('démon', `Impossible d'écouter sur ${cfg.host}:${cfg.port} : ${err.message}`);
   process.exit(1);
 });
 
 server.listen(cfg.port, cfg.host, async () => {
   fs.writeFileSync(PID_FILE, String(process.pid));
-  console.log(`[droidnode] v${pkg.version} en écoute sur http://${cfg.host}:${cfg.port}`);
+  log.info('démon', `v${pkg.version} démarré (pid ${process.pid}, node ${process.version}) sur http://${cfg.host}:${cfg.port}`);
   await manager.boot();
+  await network.boot();
 });

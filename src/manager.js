@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
 const git = require('./git');
+const logger = require('./logger');
 const { APPS_DIR, LOGS_DIR, DB_FILE, ensureDirs } = require('./paths');
 
 const NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;
@@ -56,7 +57,14 @@ class Manager {
       fs.appendFileSync(file, text);
     } catch (_) { /* ignore */ }
   }
-  sys(name, msg) { this.log(name, `[droidnode ${new Date().toISOString()}] ${msg}\n`); }
+  sys(name, msg) {
+    this.log(name, `[droidnode ${new Date().toISOString()}] ${msg}\n`);
+    // les événements (pas les commandes $ …) vont aussi dans le journal du démon
+    if (msg.startsWith('$ ')) return;
+    const level = /ÉCHEC|échou|Erreur|introuvable/i.test(msg) ? 'error'
+      : /Redémarrage automatique|code=[1-9]|signal=SIGKILL/.test(msg) ? 'warn' : 'info';
+    logger[level](name, msg);
+  }
 
   readLogs(name, lines = 200) {
     this.get(name);
