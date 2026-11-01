@@ -7,6 +7,8 @@ set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 REF="${1:-$(git -C "$ROOT" rev-parse --abbrev-ref HEAD)}"
 URL="${2:-$(git -C "$ROOT" remote get-url origin)}"
+SOURCE="${GITHUB_REPOSITORY:+https://github.com/$GITHUB_REPOSITORY}"
+SOURCE="${SOURCE:-$URL}"
 OUT="$ROOT/release"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
@@ -34,7 +36,7 @@ name=droidnode
 version=$VERSION
 commit=$(git -C "$TMP/src" rev-parse HEAD)
 ref=$REF
-source=$URL
+source=$SOURCE
 built=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 node=$(node -v)
 INFO
