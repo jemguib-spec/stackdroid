@@ -84,6 +84,7 @@ const routes = [
   ['POST', /^\/api\/apps\/([^/]+)\/stop$/, async (m) => manager.stop(m[1])],
   ['POST', /^\/api\/apps\/([^/]+)\/restart$/, async (m) => manager.restart(m[1])],
   ['POST', /^\/api\/apps\/([^/]+)\/install$/, async (m) => { await manager.installDeps(m[1]); return { ok: true }; }],
+  ['POST', /^\/api\/apps\/([^/]+)\/reinstall$/, async (m) => { await manager.reinstall(m[1]); return manager.view(m[1]); }],
   ['POST', /^\/api\/apps\/([^/]+)\/update$/, async (m, b) => manager.update(m[1], { force: !!b.force })],
   ['POST', /^\/api\/apps\/([^/]+)\/check$/, async (m) => manager.checkUpdates(m[1])],
   ['POST', /^\/api\/apps\/([^/]+)\/checkout$/, async (m, b) => manager.checkout(m[1], b.branch)],

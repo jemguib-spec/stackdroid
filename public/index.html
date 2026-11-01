@@ -246,11 +246,11 @@ async function refresh() {
   }
   const running = apps.filter((a) => a.status === 'running').length;
   el.innerHTML = `<div class="section">${apps.length} app${apps.length > 1 ? 's' : ''} · ${running} en ligne</div><div class="list">${apps.map((a) => {
-    const meta = [a.busy ? a.busy + '…' : STATUS[a.status] || a.status, a.port ? ':' + a.port : '', a.branch ? a.branch : '',
+    const meta = [a.busy ? a.busy + '…' : a.installError ? 'installation échouée' : STATUS[a.status] || a.status, a.port ? ':' + a.port : '', a.branch ? a.branch : '',
       a.status === 'running' ? dur(a.uptime) : ''].filter(Boolean).map(esc).join(' · ');
     const on = a.status === 'running' || a.status === 'restarting';
     return `<div class="item" data-n="${esc(a.name)}">
-      <span class="dot ${a.busy ? 'busy' : esc(a.status)}"></span>
+      <span class="dot ${a.busy ? 'busy' : a.installError ? 'crashed' : esc(a.status)}"></span>
       <div class="grow"><div class="title">${esc(a.name)}</div><div class="sub">${meta}${shareOf(a.name)?.enabled ? ' · wi-fi' : ''}${a.updateAvailable ? ' · <span class="up">maj dispo</span>' : ''}</div></div>
       <button class="toggle" data-a="${on ? 'stop' : 'start'}" aria-label="${on ? 'Arrêter' : 'Démarrer'}">${ic(on ? 'stop' : 'play')}</button>
     </div>`;
@@ -275,6 +275,9 @@ function openApp(n, tab = 'logs') {
   const a = apps.find((x) => x.name === n); if (!a) return;
   const u = '/api/apps/' + enc(n); const on = a.status === 'running';
   const b = sheet(n, `
+    ${a.installError ? `<div class="card" style="margin:0 0 12px;border-color:var(--err)"><b>L’installation a échoué</b>
+      <p class="hint" style="margin:6px 0 10px">${esc(a.installError)}<br>Détails dans les logs ci-dessous. Corrigez si besoin les Réglages, puis réessayez.</p>
+      <button class="btn primary" id="aRetry">${ic('restart')}Réessayer l’installation</button></div>` : ''}
     <div class="actions">
       <button class="btn" id="aRun">${ic(on ? 'stop' : 'play')}${on ? 'Arrêter' : 'Démarrer'}</button>
       <button class="btn" id="aRestart">${ic('restart')}Redémarrer</button>
@@ -283,6 +286,7 @@ function openApp(n, tab = 'logs') {
     <div class="tabs"><button data-t="logs">Logs</button>${a.git || a.repo ? '<button data-t="git">Git</button>' : ''}<button data-t="settings">Réglages</button></div>
     <div id="pane"></div>`);
   $('#aRun', b).onclick = (e) => act(e.currentTarget, () => api('POST', `${u}/${on ? 'stop' : 'start'}`)).then(() => setTimeout(() => openApp(n, cur), 150));
+  $('#aRetry', b) && ($('#aRetry', b).onclick = (e) => act(e.currentTarget, () => api('POST', u + '/reinstall'), 'Installation réussie').then(async () => { apps = await api('GET', '/api/apps').catch(() => apps); openApp(n, 'logs'); }));
   $('#aRestart', b).onclick = (e) => act(e.currentTarget, () => api('POST', u + '/restart'), 'Redémarrée');
   if ($('#aPull', b)) $('#aPull', b).onclick = (e) => act(e.currentTarget, () => api('POST', u + '/update'), (r) => r.updated ? `Mise à jour ${r.from.slice(0, 7)} → ${r.to.slice(0, 7)}` : 'Déjà à jour');
   let cur = tab;
@@ -457,7 +461,10 @@ async function openAdd() {
     const poll = setInterval(refresh, 1000);
     const r = await act($('#addBtn', b), () => api('POST', '/api/apps', body), `« ${body.name} » installée`);
     clearInterval(poll);
-    if (r) dlg.close(); else if (apps.some((a) => a.name === body.name)) openApp(body.name, 'logs');
+    if (r) { dlg.close(); return; }
+    // échec : l'app reste dans la liste, on ouvre ses logs pour voir pourquoi
+    apps = await api('GET', '/api/apps').catch(() => apps);
+    if (apps.some((a) => a.name === body.name)) openApp(body.name, 'logs');
   };
 }
 $('#btnAdd').onclick = openAdd;

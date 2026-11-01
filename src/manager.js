@@ -123,6 +123,8 @@ class Manager {
     const { name, dir, branch } = opts;
     const repo = opts.repo ? git.normalizeUrl(opts.repo) : null;
     if (!NAME_RE.test(name || '')) throw Object.assign(new Error('Nom invalide (lettres, chiffres, . _ -)'), { status: 400 });
+    // une app dont l'installation a échoué peut être ajoutée à nouveau sous le même nom
+    if (this.apps[name] && this.apps[name].installError) await this.remove(name, true);
     if (this.apps[name]) throw Object.assign(new Error(`L'app « ${name} » existe déjà`), { status: 409 });
     if (!repo && !dir) throw Object.assign(new Error('Il faut une URL Git (repo) ou un dossier (dir)'), { status: 400 });
 
@@ -145,33 +147,49 @@ class Manager {
     };
     this.save();
 
-    try {
-      await this.withBusy(name, 'installation', async () => {
-        if (repo) {
-          this.sys(name, `git clone ${repo}${branch ? ` (branche ${branch})` : ''}`);
-          await git.clone(repo, target, branch);
-        }
-        const app = this.apps[name];
-        if (await git.isRepo(target)) {
-          app.git = true;
-          if (!app.repo) app.repo = await git.remoteUrl(target);
-          if (!app.branch) app.branch = await git.currentBranch(target).catch(() => null);
-        }
-        if (!app.script) app.script = this.detectScript(target);
-        this.save();
-        if (opts.install !== false) await this.installDeps(name, true);
-        if (app.build) await this.exec(name, app.build, target, this.appEnv(app));
-      });
-    } catch (err) {
-      this.sys(name, `ÉCHEC de l'ajout : ${err.message}`);
-      if (repo) fs.rmSync(target, { recursive: true, force: true });
-      delete this.apps[name];
-      this.save();
-      throw err;
-    }
+    // En cas d'échec, l'app reste dans la liste avec ses logs et l'erreur : on peut voir
+    // ce qui s'est passé, corriger les réglages et réessayer (ou la supprimer).
+    await this.withBusy(name, 'installation', () => this.setup(name, opts.install !== false));
     this.scheduleAutoUpdate(name);
     if (opts.start) await this.start(name);
     return this.view(name);
+  }
+
+  /** Clone (si besoin), npm install, build. En cas d'échec, l'erreur est gardée dans app.installError. */
+  async setup(name, install = true) {
+    const app = this.get(name);
+    // seuls les dossiers clonés par DroidNode (dans APPS_DIR) peuvent être effacés / reclonés
+    const owned = app.dir.startsWith(APPS_DIR + path.sep);
+    try {
+      if (owned && app.repo && !(await git.isRepo(app.dir))) {
+        fs.rmSync(app.dir, { recursive: true, force: true });
+        this.sys(name, `git clone ${app.repo}${app.branch ? ` (branche ${app.branch})` : ''}`);
+        await git.clone(app.repo, app.dir, app.branch);
+      }
+      if (await git.isRepo(app.dir)) {
+        app.git = true;
+        if (!app.repo) app.repo = await git.remoteUrl(app.dir);
+        if (!app.branch) app.branch = await git.currentBranch(app.dir).catch(() => null);
+      }
+      if (!app.script) app.script = this.detectScript(app.dir);
+      this.save();
+      if (install) await this.installDeps(name, true);
+      if (app.build) await this.exec(name, app.build, app.dir, this.appEnv(app));
+      if (app.installError) { delete app.installError; this.save(); }
+      this.sys(name, 'Installation terminée');
+    } catch (err) {
+      this.sys(name, `ÉCHEC de l'installation : ${err.message}`);
+      // un clone interrompu ne doit pas être pris pour un dépôt valide
+      if (owned && app.repo && !(await git.isRepo(app.dir).catch(() => false))) fs.rmSync(app.dir, { recursive: true, force: true });
+      app.installError = err.message;
+      this.save();
+      throw err;
+    }
+  }
+
+  /** Réessaie l'installation complète (clone compris si besoin). */
+  reinstall(name) {
+    return this.withBusy(name, 'installation', () => this.setup(name, true));
   }
 
   async installDeps(name, inner = false) {
@@ -224,6 +242,7 @@ class Manager {
     const app = this.get(name);
     const rt = this.runtime(name);
     if (rt.child) return this.view(name);
+    if (app.installError) throw Object.assign(new Error(`Installation incomplète (${app.installError}) : touchez « Réessayer l'installation »`), { status: 409 });
     if (!fs.existsSync(app.dir)) throw new Error(`Dossier introuvable : ${app.dir}`);
     clearTimeout(rt.restartTimer);
     rt.stopping = false;
