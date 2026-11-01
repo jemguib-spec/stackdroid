@@ -57,6 +57,9 @@ fs.writeFileSync(path.join(app, 'server.js'), "require('http').createServer((q,r
     await assert.rejects(get(lan.ip, 18192));
     dn('stop', 'web');
     await assert.rejects(get(lan.ip, 18193)); // cible arrêtée : connexion fermée proprement
+    // l'app peut finir de s'arrêter juste après : on réessaie jusqu'à voir le refus de connexion journalisé
+    const refused = () => /cible 127\.0\.0\.1:18191 injoignable/.test(api('/api/daemon/logs?level=info').lines.join('\n'));
+    for (let i = 0; i < 25 && !refused(); i++) { await get(lan.ip, 18193).catch(() => {}); await new Promise((r) => setTimeout(r, 200)); }
 
     const j = api('/api/daemon/logs?level=info').lines.join('\n');
     assert.match(j, /\[démon\] v.* démarré/);
