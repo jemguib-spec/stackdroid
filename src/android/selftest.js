@@ -107,11 +107,12 @@ async function run(manager) {
     const { postgres } = require('../postgres');
     if (!postgres.available()) throw new Error('binaires PostgreSQL absents');
     const t0 = Date.now();
-    const d = await postgres.ensureAppDb({ name: 'selftest-pg' });
+    const d = await postgres.ensureAppDb({ name: 'selftest-pg' }).catch((e) => { throw new Error(`${e.message} | log : ${postgres.tail()}`); });
     const app = { name: 'selftest-pg', database: { ...d, enabled: true } };
     const env = postgres.appEnv(app);
-    const out = require('child_process').execFileSync('psql', ['-X', '-A', '-t', '-c', 'CREATE TABLE IF NOT EXISTS t(x int); INSERT INTO t VALUES (41); SELECT x + 1 || \' \' || current_user FROM t'],
-      { env: { ...process.env, ...env }, encoding: 'utf8' }).trim();
+    let out;
+    try { out = require('child_process').execFileSync('psql', ['-X', '-A', '-t', '-c', 'CREATE TABLE IF NOT EXISTS t(x int); INSERT INTO t VALUES (41); SELECT x + 1 || \' \' || current_user FROM t'],
+      { env: { ...process.env, ...env }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim(); } catch (e) { throw new Error(`psql : ${(e.stderr || e.message).toString().trim()}`); }
     if (!/^42 selftest_pg_app$/m.test(out)) throw new Error(out || 'réponse vide');
     return `${postgres.version()} · ${Date.now() - t0} ms · ${out}`;
   });
