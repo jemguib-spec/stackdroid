@@ -40,8 +40,12 @@ Touchez **＋** :
 - **URL Git** — collez `moi/projet`, `github.com/moi/projet` ou une adresse `https://…`.
   DroidNode vérifie l'accès et propose les branches avant de cloner.
 
-Indiquez un port (passé à l'app dans la variable `PORT`), puis **Installer** : clone,
-`npm install`, démarrage. Touchez une app pour ses **Logs**, son onglet **Git** et ses **Réglages**.
+Rien d'autre à régler : **Installer** clone, lance `npm install`, puis `npm run build` si le projet en a
+un, et démarre l'app, comme sur un ordinateur. Les ports ouverts par l'app sont détectés et affichés
+(liens cliquables) ; un port interdit sur Android (< 1024) est déplacé automatiquement : 80 → 8080,
+443 → 8443. Un dossier créé sans son parent dans le dossier de l'app (ex. `data/pglite` sur un clone
+neuf, `data/` n'étant pas dans Git) est créé avec lui. Le champ **Port** reste disponible pour imposer
+`PORT`. Touchez une app pour ses **Logs**, son onglet **Git** et ses **Réglages**.
 
 ## Git
 

@@ -70,8 +70,10 @@ class Network {
     if (s.app) {
       const app = this.getApp(s.app);
       if (!app) throw new Error(`App inconnue : ${s.app}`);
-      if (!app.port) throw new Error(`L'app « ${s.app} » n'a pas de port défini`);
-      return { host: '127.0.0.1', port: app.port };
+      // port réglé, sinon le premier port ouvert par l'app (détecté automatiquement)
+      const port = app.port || (app.ports && app.ports[0] && app.ports[0].port);
+      if (!port) throw new Error(`L'app « ${s.app} » n'a pas encore ouvert de port (démarrez-la)`);
+      return { host: '127.0.0.1', port };
     }
     return { host: s.host, port: s.targetPort };
   }
@@ -100,9 +102,10 @@ class Network {
       s.app = app;
       const a = this.getApp(app);
       if (!a) throw Object.assign(new Error(`App inconnue : ${app}`), { status: 404 });
-      if (!a.port) throw Object.assign(new Error(`Définissez d'abord un port pour « ${app} » (Réglages)`), { status: 400 });
+      const appPort = a.port || (a.ports && a.ports[0] && a.ports[0].port);
+      if (!appPort) throw Object.assign(new Error(`Démarrez d'abord « ${app} » : son port sera détecté automatiquement`), { status: 400 });
       if (this.shares.some((x) => x.app === app)) throw Object.assign(new Error(`« ${app} » est déjà partagée`), { status: 409 });
-      if (!port) port = a.port + 10000 > 65535 ? a.port + 1 : a.port + 10000;
+      if (!port) port = appPort + 10000 > 65535 ? appPort + 1 : appPort + 10000;
     } else {
       if (!host || !/^[\w.:-]+$/.test(host)) throw Object.assign(new Error('Hôte cible invalide'), { status: 400 });
       s.host = host; s.targetPort = Number(targetPort);

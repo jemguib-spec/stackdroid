@@ -5,7 +5,12 @@ const path = require('path');
 const { spawn } = require('child_process');
 const git = require('./git');
 const logger = require('./logger');
-const { APPS_DIR, LOGS_DIR, DB_FILE, ensureDirs } = require('./paths');
+const { APPS_DIR, LOGS_DIR, DB_FILE, HOME, ensureDirs, isAndroid } = require('./paths');
+
+const PRELOAD = path.join(__dirname, 'preload.js');
+const RUN_DIR = path.join(HOME, 'run');
+// adaptations Android (ports < 1024 déplacés, dossiers parents créés) ; forçables pour les tests
+const COMPAT = isAndroid || process.env.DROIDNODE_COMPAT === '1';
 
 // Sur Android, DROIDNODE_SHELL pointe vers « dnsh » (src/android/sh.js) qui rend les commandes
 // de node_modules/.bin utilisables sans droit d'exécution sur les fichiers.
@@ -47,7 +52,8 @@ class Manager {
     const app = this.get(name);
     const rt = this.runtime(name);
     const { child, stopping, restartTimer, ...pub } = rt;
-    return { ...app, ...pub, uptime: rt.startedAt && rt.status === 'running' ? Date.now() - rt.startedAt : 0 };
+    const ports = rt.status === 'running' ? this.ports(name) : [];
+    return { ...app, ...pub, ports, uptime: rt.startedAt && rt.status === 'running' ? Date.now() - rt.startedAt : 0 };
   }
   list() { return Object.keys(this.apps).sort().map((n) => this.view(n)); }
 
@@ -107,6 +113,12 @@ class Manager {
   }
 
   // ---------- ajout / suppression ----------
+  detectBuild(dir) {
+    try {
+      const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+      return pkg.scripts && pkg.scripts.build ? 'npm run build' : '';
+    } catch (_) { return ''; }
+  }
   detectScript(dir) {
     try {
       const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
@@ -172,6 +184,8 @@ class Manager {
         if (!app.branch) app.branch = await git.currentBranch(app.dir).catch(() => null);
       }
       if (!app.script) app.script = this.detectScript(app.dir);
+      // comme sur un ordinateur : npm run build s'il existe (null = automatique, '' = aucun build)
+      if (app.build == null) app.build = this.detectBuild(app.dir);
       this.save();
       if (install) await this.installDeps(name, true);
       if (app.build) await this.exec(name, app.build, app.dir, this.appEnv(app));
@@ -247,7 +261,18 @@ class Manager {
   appEnv(app) {
     const env = { ...process.env, ...(app.env || {}) };
     if (app.port) env.PORT = String(app.port);
+    // préchargé dans chaque processus node de l'app : ports détectés (et déplacés si < 1024 sur Android)
+    const pre = `--require ${JSON.stringify(PRELOAD)}`;
+    env.NODE_OPTIONS = env.NODE_OPTIONS ? `${pre} ${env.NODE_OPTIONS}` : pre;
+    env.DROIDNODE_PORTS_FILE = this.portsFile(app.name);
+    env.DROIDNODE_APP_DIR = app.dir;
+    if (COMPAT) env.DROIDNODE_COMPAT = '1';
     return env;
+  }
+  portsFile(name) { return path.join(RUN_DIR, `${name}.ports.json`); }
+  /** Ports réellement ouverts par l'app (relevés par preload.js), du plus petit au plus grand. */
+  ports(name) {
+    try { return JSON.parse(fs.readFileSync(this.portsFile(name), 'utf8')).sort((a, b) => a.port - b.port); } catch (_) { return []; }
   }
 
   async start(name) {
@@ -259,10 +284,23 @@ class Manager {
       this.sys(name, 'Dépendances manquantes : installation avant le démarrage');
       await this.withBusy(name, 'installation', () => this.setup(name, true));
       if (rt.child) return this.view(name);
+    } else if (app.build == null && fs.existsSync(app.dir)) {
+      // installée sans build connu : comme sur un ordinateur, on construit une fois avant de lancer
+      app.build = this.detectBuild(app.dir);
+      this.save();
+      if (app.build) {
+        await this.withBusy(name, 'build', () => this.exec(name, app.build, app.dir, this.appEnv(app))).catch((err) => {
+          this.sys(name, `ÉCHEC du build : ${err.message}`);
+          app.installError = err.message; this.save(); throw err;
+        });
+      }
+      if (rt.child) return this.view(name);
     }
     if (!fs.existsSync(app.dir)) throw new Error(`Dossier introuvable : ${app.dir}`);
     clearTimeout(rt.restartTimer);
     rt.stopping = false;
+    fs.mkdirSync(RUN_DIR, { recursive: true });
+    fs.rmSync(this.portsFile(name), { force: true });
     this.sys(name, `Démarrage : ${app.script}${app.port ? ` (PORT=${app.port})` : ''}`);
     // detached => groupe de processus propre, pour tuer aussi les sous-processus (npm -> node)
     const child = spawn(SHELL, ['-c', app.script], {

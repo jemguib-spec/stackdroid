@@ -215,6 +215,9 @@ async function act(btn, fn, ok) {
   catch (e) { toast(e.message, true); return null; }
   finally { if (btn && btn.isConnected) { btn.disabled = false; btn.innerHTML = html; } }
 }
+/** Ports ouverts par l'app (détectés), sinon le port réglé. */
+const portsText = (a) => (a.ports && a.ports.length ? a.ports.map((p) => ':' + p.port).join(' ') : a.port ? ':' + a.port : '');
+const portLinks = (a) => (a.ports || []).map((p) => `<a class="url" href="http://127.0.0.1:${p.port}/" target="_blank">127.0.0.1:${p.port}</a>${p.requested !== p.port ? ` <span class="hint">(au lieu de ${p.requested}, interdit sur Android)</span>` : ''}`).join('<br>');
 const dur = (ms) => { const s = ms / 1000 | 0; return s < 60 ? s + 's' : s < 3600 ? (s / 60 | 0) + 'm' : s < 86400 ? (s / 3600 | 0) + 'h' + String((s % 3600) / 60 | 0).padStart(2, '0') : (s / 86400 | 0) + 'j'; };
 const STATUS = { running: 'en ligne', stopped: 'arrêtée', crashed: 'plantée', restarting: 'redémarre' };
 
@@ -246,7 +249,7 @@ async function refresh() {
   }
   const running = apps.filter((a) => a.status === 'running').length;
   el.innerHTML = `<div class="section">${apps.length} app${apps.length > 1 ? 's' : ''} · ${running} en ligne</div><div class="list">${apps.map((a) => {
-    const meta = [a.busy ? a.busy + '…' : a.installError ? 'installation échouée' : STATUS[a.status] || a.status, a.port ? ':' + a.port : '', a.branch ? a.branch : '',
+    const meta = [a.busy ? a.busy + '…' : a.installError ? 'installation échouée' : STATUS[a.status] || a.status, portsText(a), a.branch ? a.branch : '',
       a.status === 'running' ? dur(a.uptime) : ''].filter(Boolean).map(esc).join(' · ');
     const on = a.status === 'running' || a.status === 'restarting';
     return `<div class="item" data-n="${esc(a.name)}">
@@ -283,6 +286,7 @@ function openApp(n, tab = 'logs') {
       <button class="btn" id="aRestart">${ic('restart')}Redémarrer</button>
       ${a.repo ? `<button class="btn" id="aPull">${ic('pull')}Mettre à jour</button>` : ''}
     </div>
+    ${a.ports && a.ports.length ? `<p class="hint" style="margin:0 0 12px">Ouvert sur :<br>${portLinks(a)}</p>` : ''}
     <div class="tabs"><button data-t="logs">Logs</button>${a.git || a.repo ? '<button data-t="git">Git</button>' : ''}<button data-t="settings">Réglages</button></div>
     <div id="pane"></div>`);
   $('#aRun', b).onclick = (e) => act(e.currentTarget, () => api('POST', `${u}/${on ? 'stop' : 'start'}`)).then(() => setTimeout(() => openApp(n, cur), 150));
@@ -335,9 +339,10 @@ function paneSettings(n, el) {
   const a = apps.find((x) => x.name === n); const u = '/api/apps/' + enc(n);
   el.innerHTML = `<form id="fSet">
     <label class="f">Commande de lancement</label><input name="script" value="${esc(a.script)}">
-    <div class="row"><div class="grow"><label class="f">Port</label><input name="port" type="number" inputmode="numeric" value="${esc(a.port || '')}"></div>
+    <div class="row"><div class="grow"><label class="f">Port</label><input name="port" type="number" inputmode="numeric" placeholder="auto" value="${esc(a.port || '')}"></div>
       <div class="grow"><label class="f">Vérif. Git (min)</label><input name="autoUpdate" type="number" min="0" inputmode="numeric" value="${a.autoUpdate || 0}"></div></div>
-    <label class="f">Build après mise à jour</label><input name="build" placeholder="npm run build" value="${esc(a.build || '')}">
+    <label class="f">Build après mise à jour</label><input name="build" placeholder="auto (npm run build s’il existe)" value="${esc(a.build || '')}">
+    <p class="hint" style="margin-top:4px">Port vide : l’app choisit le sien, comme sur un ordinateur ; DroidNode détecte les ports ouverts (80 → 8080, 443 → 8443 sur Android).</p>
     <label class="f">Variables d’environnement</label><textarea name="env" rows="3" placeholder="NODE_ENV=production">${esc(Object.entries(a.env || {}).map(([k, v]) => k + '=' + v).join('\n'))}</textarea>
     <label class="check"><input type="checkbox" name="autostart" ${a.autostart ? 'checked' : ''}>Démarrer avec DroidNode</label>
     <label class="check"><input type="checkbox" name="autorestart" ${a.autorestart ? 'checked' : ''}>Relancer en cas de plantage</label>
@@ -348,7 +353,7 @@ function paneSettings(n, el) {
   <div class="actions" style="margin-top:16px"><button class="btn sm" id="sInst">npm install</button><button class="btn sm danger" id="sDel">Supprimer l’app</button></div>`;
   const drawNet = () => {
     const x = shareOf(n); const box = $('#appNet', el); const ip = netState.addresses[0]?.ip;
-    if (!a.port) { box.innerHTML = '<p>Définissez un port ci-dessus pour pouvoir partager l’app sur le Wi-Fi.</p>'; return; }
+    if (!a.port && !(a.ports || []).length) { box.innerHTML = '<p>Démarrez l’app : son port est détecté automatiquement, vous pourrez ensuite la partager sur le Wi-Fi.</p>'; return; }
     if (!x) {
       box.innerHTML = `<p>Rendez l’app accessible depuis les autres appareils du Wi-Fi (PC, tablette…).</p><button class="btn sm" id="nOn">Partager sur le réseau</button>`;
       $('#nOn', box).onclick = (e) => act(e.currentTarget, () => api('POST', '/api/network/shares', { app: n }), 'Partagée sur le réseau').then(() => setTimeout(drawNet, 300));
@@ -386,10 +391,10 @@ async function openAdd() {
       <div id="srcDir" hidden><input name="dir" placeholder="/chemin/vers/mon-projet"></div>
       <div id="branchRow" hidden><label class="f">Branche</label><select name="branch"></select></div>
       <div class="row"><div class="grow"><label class="f">Nom</label><input name="name" required pattern="[a-zA-Z0-9][a-zA-Z0-9._\\-]*" placeholder="mon-api"></div>
-        <div style="width:110px"><label class="f">Port</label><input name="port" type="number" inputmode="numeric" placeholder="3000"></div></div>
+        <div style="width:110px"><label class="f">Port</label><input name="port" type="number" inputmode="numeric" placeholder="auto"></div></div>
       <details><summary>Options avancées</summary>
         <label class="f">Commande de lancement</label><input name="script" placeholder="auto (npm start)">
-        <label class="f">Commande de build</label><input name="build" placeholder="npm run build">
+        <label class="f">Commande de build</label><input name="build" placeholder="auto">
         <label class="check"><input type="checkbox" name="install" checked>Installer les dépendances (npm install)</label>
         <label class="check"><input type="checkbox" name="autostart">Démarrer avec DroidNode</label>
       </details>
@@ -535,7 +540,7 @@ async function openNetwork() {
     try { netState = await api('GET', '/api/network'); } catch (e) { b.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return; }
     if (!dlg.open || $('#dlgT').textContent !== 'Réseau') return;
     const { addresses, shares } = netState; const ip = addresses[0]?.ip;
-    const free = apps.filter((a) => a.port && !shares.some((x) => x.app === a.name));
+    const free = apps.filter((a) => (a.port || (a.ports || []).length) && !shares.some((x) => x.app === a.name));
     const focus = document.activeElement?.id; // ne pas perturber la saisie pendant l’actualisation
     if (focus && ['nApp', 'nHost', 'nPort', 'nTPort'].includes(focus)) return;
     b.innerHTML = `

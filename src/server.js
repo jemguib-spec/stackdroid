@@ -14,7 +14,7 @@ const { Network } = require('./network');
 
 const cfg = loadConfig();
 const manager = new Manager();
-const network = new Network((name) => manager.apps[name] || null);
+const network = new Network((name) => (manager.apps[name] ? { ...manager.apps[name], ports: manager.ports(name) } : null));
 // auto-test (CI sur émulateur Android uniquement)
 const selftest = process.env.DROIDNODE_SELFTEST ? require('./android/selftest') : null;
 const pkg = require('../package.json');
