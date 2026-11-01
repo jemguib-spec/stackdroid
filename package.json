@@ -8,11 +8,19 @@
   "main": "src/manager.js",
   "scripts": {
     "start": "node src/server.js",
-    "test": "node test/smoke.js"
+    "test": "node test/smoke.js",
+    "release": "sh scripts/release.sh"
   },
   "engines": {
     "node": ">=18"
   },
-  "keywords": ["android", "termux", "nodejs", "process-manager", "git", "background"],
+  "keywords": [
+    "android",
+    "termux",
+    "nodejs",
+    "process-manager",
+    "git",
+    "background"
+  ],
   "license": "MIT"
 }
