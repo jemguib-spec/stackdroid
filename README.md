@@ -3,7 +3,7 @@
 Une app Android qui installe, fait tourner **en arrière-plan** et **met à jour via Git**
 vos serveurs Node.js — directement sur le téléphone, **sans Termux ni rien d'autre à installer**.
 
-- Un seul APK : Node.js 22+ (compilé pour Android par le projet [Termux](https://termux.dev), dont seuls
+- Un seul APK : Node.js 24 LTS (compilé pour Android par le projet [Termux](https://termux.dev), dont seuls
   les fichiers sont réutilisés : Termux n'est pas nécessaire), npm et Git (en JavaScript,
   [isomorphic-git](https://isomorphic-git.org)) sont embarqués dedans
 - Service permanent avec notification : les serveurs continuent quand l'app est fermée
@@ -77,13 +77,13 @@ connexions refusées, actions effectuées, erreurs. Filtres Tout / Infos / Alert
 | Serveurs Node.js : Express, Fastify, Hono, Koa, Socket.IO, bots Discord/Telegram… | Modules natifs à compiler sur place (node-gyp : `sqlite3`, `bcrypt`, `canvas`…) : utilisez les variantes en JS/WASM (`sql.js`, `bcryptjs`, PGlite…) |
 | `npm install`, `npm start`, `npm run build`, TypeScript via `tsx` | Paquets sans binaire pour Android (rare : esbuild, rolldown, lightningcss en ont un) |
 | Outils avec binaire précompilé pour Android : esbuild, Vite, rolldown… | Ports < 1024 (interdits par Android sans root) |
-| Node.js 22 LTS (`--env-file`, `node --run`…) | Accès Git en SSH |
+| Node.js 24 LTS (`--env-file`, `node --run`…) | Accès Git en SSH |
 
 ## Comment ça marche
 
 ```
 APK
-├── libnodeexe.so       Node.js 22 LTS pour Android (paquet Termux nodejs-lts)
+├── libnodeexe.so       Node.js 24 LTS pour Android (paquet Termux nodejs-lts)
 ├── lib*.so             ses bibliothèques (OpenSSL, ICU, libuv…), renommées par scripts/termux-node.py
 ├── libnodebin.so       petit lanceur « node » (android/app/src/main/cpp/nodebin.c)
 └── assets/nodejs-project.zip
