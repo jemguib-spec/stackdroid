@@ -176,12 +176,9 @@ async function followLogs(name, lines) {
 }
 
 function bootScript(on) {
-  const dir = path.join(require('os').homedir(), '.termux', 'boot');
-  const file = path.join(dir, 'droidnode');
-  if (!on) { fs.rmSync(file, { force: true }); console.log('Démarrage au boot désactivé'); return; }
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(file, `#!/data/data/com.termux/files/usr/bin/sh\ntermux-wake-lock\n"${process.execPath}" "${path.join(__dirname, 'cli.js')}" daemon start\n`, { mode: 0o755 });
-  console.log(`Script de boot créé : ${file}`);
+  const st = require('./system').setBoot(on);
+  if (!on) { console.log('Démarrage au boot désactivé'); return; }
+  console.log(`Script de boot créé : ${st.file}`);
   console.log(`${C.y}Installez l'app « Termux:Boot » (F-Droid) et ouvrez-la une fois.${C.x}`);
   console.log('Les apps marquées --autostart démarreront au démarrage du téléphone.');
 }

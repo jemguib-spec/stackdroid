@@ -16,13 +16,20 @@ const CLI = path.join(__dirname, '..', 'src', 'cli.js');
 const dn = (...a) => execFileSync(process.execPath, [CLI, ...a], { env, encoding: 'utf8' });
 const sh = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } });
 const get = (port) => new Promise((res, rej) => http.get(`http://127.0.0.1:${port}/`, (r) => { let b = ''; r.on('data', (c) => (b += c)); r.on('end', () => res(b)); }).on('error', rej));
+const apiCall = (method, p, body) => new Promise((res, rej) => {
+  const data = body ? JSON.stringify(body) : null;
+  const req = http.request({ host: '127.0.0.1', port: 18090, path: p, method, headers: { Authorization: 'Bearer testtoken', ...(data ? { 'Content-Type': 'application/json' } : {}) } }, (r) => {
+    let b = ''; r.on('data', (c) => (b += c)); r.on('end', () => { const j = JSON.parse(b || '{}'); r.statusCode >= 400 ? rej(new Error(j.error)) : res(j); });
+  });
+  req.on('error', rej); if (data) req.write(data); req.end();
+});
 const wait = async (fn, ms = 8000) => { const t = Date.now(); for (;;) { try { return await fn(); } catch (e) { if (Date.now() - t > ms) throw e; await new Promise((r) => setTimeout(r, 200)); } } };
 
 const src = path.join(tmp, 'src');
 fs.mkdirSync(src);
 const srv = (v) => `require('http').createServer((q,r)=>r.end('${v}')).listen(process.env.PORT);\n`;
 fs.writeFileSync(path.join(src, 'server.js'), srv('v1'));
-fs.writeFileSync(path.join(src, 'package.json'), JSON.stringify({ name: 'demo', scripts: { start: 'node server.js' } }));
+fs.writeFileSync(path.join(src, 'package.json'), JSON.stringify({ name: 'demo', scripts: { start: 'node server.js', hello: 'echo hello-from-npm' } }));
 sh(src, 'init', '-q', '-b', 'main'); sh(src, 'add', '.'); sh(src, 'commit', '-qm', 'v1');
 
 (async () => {
@@ -30,6 +37,24 @@ sh(src, 'init', '-q', '-b', 'main'); sh(src, 'add', '.'); sh(src, 'commit', '-qm
     console.log(dn('add', 'demo', 'file://' + src, '--port', '18091', '--start'));
     assert.strictEqual(await wait(() => get(18091)), 'v1');
     console.log(dn('ls'));
+
+    // API de l'interface : scripts npm, réseau, système, config, Git global
+    assert.deepStrictEqual(Object.keys((await apiCall('GET', '/api/apps/demo/scripts')).scripts), ['start', 'hello']);
+    await apiCall('POST', '/api/apps/demo/run', { script: 'hello' });
+    assert.match(dn('logs', 'demo', '-n', '20'), /hello-from-npm/);
+    await assert.rejects(apiCall('POST', '/api/apps/demo/run', { script: 'nope; rm -rf /' }), /inconnu/);
+    const net = await apiCall('GET', '/api/network');
+    assert.ok(net.interfaces.some((i) => i.kind === 'loopback'));
+    assert.ok(net.ports.list.some((p) => p.port === 18091 && p.app === 'demo') || !net.ports.available);
+    const probe = await apiCall('POST', '/api/network/probe', { host: '127.0.0.1', port: 18091 });
+    assert.strictEqual(probe.tcp.ok, true);
+    const sysInfo = await apiCall('GET', '/api/system');
+    assert.ok(sysInfo.memory.total > 0 && sysInfo.versions.node);
+    const conf = await apiCall('GET', '/api/config');
+    assert.strictEqual(conf.listening.port, 18090);
+    await assert.rejects(apiCall('PATCH', '/api/config', { host: '8.8.8.8' }), /invalide/);
+    assert.ok(Array.isArray((await apiCall('GET', '/api/git')).credentials));
+    console.log('✔ API interface (npm run, réseau, système, config, git)');
 
     fs.writeFileSync(path.join(src, 'server.js'), srv('v2'));
     sh(src, 'commit', '-qam', 'v2');

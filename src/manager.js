@@ -119,7 +119,7 @@ class Manager {
       target = path.join(APPS_DIR, name);
       if (fs.existsSync(target)) throw Object.assign(new Error(`Le dossier ${target} existe déjà`), { status: 409 });
     } else {
-      target = path.resolve(dir);
+      target = path.resolve(String(dir).replace(/^~(?=\/|$)/, require('os').homedir()));
       if (!fs.existsSync(target)) throw Object.assign(new Error(`Dossier introuvable : ${target}`), { status: 400 });
     }
 
@@ -170,6 +170,27 @@ class Manager {
       await this.exec(name, cmd, app.dir);
     };
     return inner ? run() : this.withBusy(name, 'npm install', run);
+  }
+
+  /** Scripts définis dans le package.json de l'app. */
+  scripts(name) {
+    const app = this.get(name);
+    try { return JSON.parse(fs.readFileSync(path.join(app.dir, 'package.json'), 'utf8')).scripts || {}; } catch (_) { return {}; }
+  }
+
+  /** Lance « npm run <script> » (tâche ponctuelle, sortie dans les logs de l'app). */
+  async runScript(name, script) {
+    const app = this.get(name);
+    if (!Object.prototype.hasOwnProperty.call(this.scripts(name), script)) {
+      throw Object.assign(new Error(`Script npm inconnu : ${script}`), { status: 400 });
+    }
+    const quoted = `'${String(script).replace(/'/g, `'\\''`)}'`;
+    return this.withBusy(name, `npm run ${script}`, async () => {
+      const t = Date.now();
+      await this.exec(name, `npm run ${quoted}`, app.dir, this.appEnv(app));
+      this.sys(name, `npm run ${script} terminé en ${((Date.now() - t) / 1000).toFixed(1)}s`);
+      return { ok: true, ms: Date.now() - t };
+    });
   }
 
   async remove(name, deleteFiles = false) {

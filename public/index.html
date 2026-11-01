@@ -1,233 +1,1160 @@
 <!doctype html>
-<html lang="fr">
+<html lang="fr" data-theme="auto">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0f172a">
+<meta name="theme-color" content="#0b0f14">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
 <title>DroidNode</title>
 <style>
-:root{--bg:#f4f5f7;--card:#fff;--fg:#111827;--mut:#6b7280;--bd:#e5e7eb;--acc:#16a34a;--red:#dc2626;--yel:#d97706;--blue:#2563eb;--code:#0f172a;--codefg:#e2e8f0}
-@media (prefers-color-scheme:dark){:root{--bg:#0b1120;--card:#111827;--fg:#e5e7eb;--mut:#9ca3af;--bd:#1f2937;--code:#020617}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,-apple-system,Roboto,sans-serif}
-header{position:sticky;top:0;z-index:5;background:var(--code);color:#fff;padding:12px 16px;display:flex;align-items:center;gap:10px}
-header h1{font-size:18px;margin:0;flex:1}
-header small{opacity:.6;font-weight:400}
-main{max-width:760px;margin:0 auto;padding:12px 16px 80px}
-button,select,input,textarea{font:inherit;color:inherit}
-button{border:1px solid var(--bd);background:var(--card);border-radius:10px;padding:8px 12px;cursor:pointer;min-height:40px}
-button.p{background:var(--acc);border-color:var(--acc);color:#fff}
-button.d{color:var(--red)}
-button:disabled{opacity:.5}
-header button{background:transparent;color:#fff;border-color:#334155}
-.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin:12px 0}
-.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.name{font-weight:600;font-size:16px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
-.meta{color:var(--mut);font-size:13px;margin:6px 0 10px;word-break:break-all}
-.badge{font-size:12px;padding:3px 9px;border-radius:99px;background:var(--bd);white-space:nowrap}
-.running{background:#dcfce7;color:#166534}.crashed{background:#fee2e2;color:#991b1b}.restarting{background:#fef3c7;color:#92400e}
-@media (prefers-color-scheme:dark){.running{background:#14532d;color:#bbf7d0}.crashed{background:#7f1d1d;color:#fecaca}.restarting{background:#78350f;color:#fde68a}}
-.actions{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px}
-label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
-input,select,textarea{width:100%;padding:9px 10px;border:1px solid var(--bd);border-radius:9px;background:var(--bg)}
-input[type=checkbox]{width:auto;margin-right:6px}
-.chk{display:flex;align-items:center;color:var(--fg);font-size:14px}
-pre{background:var(--code);color:var(--codefg);padding:10px;border-radius:10px;overflow:auto;font-size:12px;max-height:60vh;white-space:pre-wrap;word-break:break-all;margin:8px 0 0}
-dialog{border:none;border-radius:16px;padding:0;width:min(720px,100vw - 16px);max-height:92vh;background:var(--card);color:var(--fg)}
-dialog::backdrop{background:rgba(0,0,0,.5)}
-.dh{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--bd);position:sticky;top:0;background:var(--card)}
-.dh h2{flex:1;font-size:16px;margin:0}
-.db{padding:14px}
-.commit{padding:6px 0;border-bottom:1px solid var(--bd);font-size:13px}
-.commit code{color:var(--yel)}
-.toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--code);color:#fff;padding:10px 16px;border-radius:10px;max-width:calc(100vw - 32px);z-index:99;display:none}
-.toast.err{background:var(--red)}
-.empty{text-align:center;color:var(--mut);padding:30px 0}
-.upd{color:var(--yel);font-weight:600}
+/* ============================================================ tokens */
+:root{
+  --acc:#10b981;--acc-2:#34d399;
+  --bg:#f6f7f9;--bg-2:#eef0f3;--card:#ffffff;--fg:#0f172a;--mut:#64748b;--line:#e4e7ec;
+  --ok:#10b981;--warn:#f59e0b;--bad:#ef4444;--info:#3b82f6;
+  --code:#0b0f14;--code-fg:#d6dde6;
+  --shadow:0 1px 2px rgba(15,23,42,.04),0 8px 24px -12px rgba(15,23,42,.12);
+  --r:18px;--r-s:12px;--nav-h:68px;--rail:88px;
+  --ease:cubic-bezier(.2,.8,.2,1);--spring:cubic-bezier(.34,1.56,.64,1);
+  --sat:env(safe-area-inset-top);--sab:env(safe-area-inset-bottom);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0b0f14;--bg-2:#11161d;--card:#131920;--fg:#e6ebf1;--mut:#8b97a7;--line:#1f2731;--code:#070a0e;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 12px 32px -16px rgba(0,0,0,.6);color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0b0f14;--bg-2:#11161d;--card:#131920;--fg:#e6ebf1;--mut:#8b97a7;--line:#1f2731;--code:#070a0e;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 12px 32px -16px rgba(0,0,0,.6);color-scheme:dark}
+
+/* ============================================================ base */
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--acc);text-decoration:none}
+code,pre,.mono{font-family:ui-monospace,"SF Mono","JetBrains Mono",Menlo,Consolas,monospace;font-size:.88em}
+[hidden]{display:none!important}
+::selection{background:color-mix(in srgb,var(--acc) 30%,transparent)}
+
+/* ============================================================ layout : téléphone par défaut */
+.app{min-height:100%;display:flex;flex-direction:column}
+.nav{position:fixed;z-index:20;left:0;right:0;bottom:0;height:calc(var(--nav-h) + var(--sab));padding:0 6px var(--sab);
+  display:flex;align-items:stretch;justify-content:space-around;
+  background:color-mix(in srgb,var(--card) 82%,transparent);backdrop-filter:blur(18px) saturate(1.6);-webkit-backdrop-filter:blur(18px) saturate(1.6);
+  border-top:1px solid var(--line)}
+.brand{display:none}
+.nav-item{position:relative;flex:1;max-width:96px;border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+  color:var(--mut);font-size:11px;font-weight:600;letter-spacing:.01em;cursor:pointer;padding:6px 0}
+.nav-item .pill{position:relative;display:grid;place-items:center;width:56px;height:32px;border-radius:99px;transition:background .35s var(--ease)}
+.nav-item.active{color:var(--fg)}
+.nav-item.active .pill{background:color-mix(in srgb,var(--acc) 16%,transparent);color:var(--acc)}
+.nav-item .lbl{transition:transform .3s var(--ease)}
+.nav-item:active .pill{transform:scale(.92)}
+.nav-badge{position:absolute;top:2px;right:10px;min-width:16px;height:16px;padding:0 4px;border-radius:99px;background:var(--warn);color:#000;font-size:10px;line-height:16px;font-weight:700;animation:pop .4s var(--spring)}
+
+.main{flex:1;min-width:0;padding-bottom:calc(var(--nav-h) + var(--sab) + 12px)}
+.top{position:sticky;top:0;z-index:10;padding:calc(var(--sat) + 14px) 18px 12px;display:flex;align-items:center;gap:10px;
+  background:color-mix(in srgb,var(--bg) 85%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.top h1{margin:0;font-size:26px;font-weight:750;letter-spacing:-.02em;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top h1 small{display:block;font-size:12px;font-weight:500;color:var(--mut);letter-spacing:0}
+.content{padding:4px 16px 24px;max-width:1280px;margin:0 auto}
+.page{display:none}
+.page.active{display:block;animation:pageIn .45s var(--ease)}
+
+/* ============================================================ tablette / paysage */
+@media (min-width:840px),(orientation:landscape) and (min-width:640px){
+  .app{flex-direction:row}
+  .nav{top:0;right:auto;bottom:0;width:calc(var(--rail) + env(safe-area-inset-left));height:auto;flex-direction:column;justify-content:flex-start;gap:6px;
+    padding:calc(var(--sat) + 14px) 0 14px env(safe-area-inset-left);border-top:0;border-right:1px solid var(--line)}
+  .brand{display:grid;place-items:center;margin:0 auto 18px}
+  .nav-item{flex:0;max-width:none;padding:6px 0 8px}
+  .nav-item .pill{width:56px;height:34px}
+  .nav-spacer{flex:1}
+  .main{margin-left:calc(var(--rail) + env(safe-area-inset-left));padding-bottom:24px}
+  .top{padding:calc(var(--sat) + 20px) 28px 14px}
+  .content{padding:4px 28px 32px}
+  .fab{display:none!important}
+  .grid-apps{grid-template-columns:repeat(auto-fill,minmax(340px,1fr))!important}
+  .cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+  .cols>*{min-width:0}
+  .cols>.stack{display:flex;flex-direction:column;gap:16px}
+  .cols .card{margin:0}
+  .sheet{margin:0 0 0 auto!important;height:100%;max-height:none!important;width:min(520px,92vw)!important;border-radius:24px 0 0 24px!important}
+  .sheet[open]{animation:sheetSide .4s var(--ease)!important}
+  .sheet.closing{animation:sheetSideOut .25s ease forwards!important}
+  .top h1{font-size:30px}
+  .sheet .grab{display:none}
+  .sheet-h{padding-top:calc(var(--sat) + 16px)}
+}
+@media (min-width:1280px){
+  :root{--rail:232px}
+  .nav{padding-left:14px;padding-right:14px}
+  .brand{display:flex;align-items:center;gap:10px;margin:0 8px 22px;place-items:unset}
+  .brand b{display:block!important;font-size:17px;letter-spacing:-.01em}
+  .nav-item{flex-direction:row;justify-content:flex-start;gap:6px;font-size:14px;padding:2px 0}
+  .nav-item .pill{width:auto;padding:0 14px 0 12px;height:42px;gap:12px;display:flex;flex:1;justify-content:flex-start}
+  .nav-item .pill .lbl-in{display:inline!important}
+  .nav-item>.lbl{display:none}
+  .nav-badge{right:14px;top:14px}
+  .cols.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+.nav-item .pill .lbl-in{display:none;font-weight:600}
+.tab-only{display:none!important}
+@media (min-width:840px),(orientation:landscape) and (min-width:640px){.tab-only{display:inline-flex!important}}
+
+/* ============================================================ composants */
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin:0 0 14px;box-shadow:var(--shadow)}
+.card h3{margin:0 0 4px;font-size:15px;font-weight:700;display:flex;align-items:center;gap:10px}
+.card h3 .i{color:var(--acc)}
+.card .sub{color:var(--mut);font-size:13px;margin:0 0 12px}
+.enter{animation:rise .5s var(--ease) both;animation-delay:calc(var(--d,0) * 45ms)}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.grow{flex:1;min-width:0}
+.mut{color:var(--mut)}
+.small{font-size:12.5px}
+.sep{height:1px;background:var(--line);margin:14px 0}
+.ellip{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:0 14px;border-radius:12px;border:1px solid var(--line);
+  background:var(--card);cursor:pointer;font-weight:600;font-size:14px;white-space:nowrap;
+  transition:transform .15s var(--ease),background .2s,border-color .2s,box-shadow .2s,opacity .2s}
+.btn:hover{border-color:color-mix(in srgb,var(--acc) 40%,var(--line))}
+.btn:active{transform:scale(.96)}
+.btn:disabled{opacity:.55;pointer-events:none}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff;box-shadow:0 6px 18px -8px var(--acc)}
+.btn.pri:hover{filter:brightness(1.06)}
+.btn.soft{background:color-mix(in srgb,var(--acc) 12%,transparent);border-color:transparent;color:var(--acc)}
+.btn.ghost{background:transparent;border-color:transparent}
+.btn.ghost:hover{background:var(--bg-2)}
+.btn.danger{color:var(--bad)}
+.btn.danger:hover{border-color:color-mix(in srgb,var(--bad) 40%,var(--line));background:color-mix(in srgb,var(--bad) 8%,transparent)}
+.btn.warn{background:color-mix(in srgb,var(--warn) 15%,transparent);color:color-mix(in srgb,var(--warn) 70%,var(--fg));border-color:transparent}
+.btn.icon{width:42px;padding:0}
+.btn.sm{min-height:34px;padding:0 11px;font-size:13px;border-radius:10px}
+.btn.block{width:100%}
+.btn.grow{flex:1 1 auto;min-width:max-content}
+
+.field{display:block;margin:0 0 12px}
+.field>span{display:block;font-size:12.5px;font-weight:600;color:var(--mut);margin:0 0 6px}
+.input,select.input,textarea.input{width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);outline:none;transition:border-color .2s,box-shadow .2s}
+.input:focus{border-color:var(--acc);box-shadow:0 0 0 4px color-mix(in srgb,var(--acc) 18%,transparent)}
+textarea.input{resize:vertical;font-family:ui-monospace,Menlo,monospace;font-size:13px}
+.hint{font-size:12px;color:var(--mut);margin-top:6px}
+
+.seg{display:flex;padding:4px;gap:4px;background:var(--bg-2);border-radius:14px;position:relative;overflow-x:auto;scrollbar-width:none}
+.seg button{flex:1;min-height:36px;border:0;border-radius:10px;background:none;font-weight:600;font-size:13px;color:var(--mut);cursor:pointer;padding:0 12px;white-space:nowrap;transition:color .25s,background .25s,box-shadow .25s}
+.seg button.on{background:var(--card);color:var(--fg);box-shadow:0 1px 3px rgba(0,0,0,.08),0 4px 12px -6px rgba(0,0,0,.2)}
+
+.switch{position:relative;display:inline-block;width:48px;height:28px;flex:none}
+.switch input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer;z-index:1}
+.switch span{position:absolute;inset:0;border-radius:99px;background:var(--line);transition:background .25s}
+.switch span::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.25);transition:transform .35s var(--spring)}
+.switch input:checked+span{background:var(--acc)}
+.switch input:checked+span::after{transform:translateX(20px)}
+.switch input:focus-visible+span{box-shadow:0 0 0 4px color-mix(in srgb,var(--acc) 25%,transparent)}
+
+.list-row{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.list-row:last-child{border-bottom:0;padding-bottom:0}
+.list-row:first-child{padding-top:0}
+.list-row .t{font-weight:600;font-size:14px}
+.list-row .d{font-size:12.5px;color:var(--mut)}
+.ico-tile{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--acc) 12%,transparent);color:var(--acc)}
+.ico-tile.blue{background:color-mix(in srgb,var(--info) 12%,transparent);color:var(--info)}
+.ico-tile.warn{background:color-mix(in srgb,var(--warn) 14%,transparent);color:var(--warn)}
+.ico-tile.gray{background:var(--bg-2);color:var(--mut)}
+
+.chip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:99px;font-size:12px;font-weight:600;background:var(--bg-2);color:var(--mut);white-space:nowrap}
+.chip.ok{background:color-mix(in srgb,var(--ok) 14%,transparent);color:var(--ok)}
+.chip.bad{background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad)}
+.chip.warn{background:color-mix(in srgb,var(--warn) 16%,transparent);color:color-mix(in srgb,var(--warn) 75%,var(--fg))}
+.chip.info{background:color-mix(in srgb,var(--info) 14%,transparent);color:var(--info)}
+button.chip{border:0;cursor:pointer}
+
+.dot{position:relative;width:10px;height:10px;border-radius:50%;background:var(--mut);flex:none}
+.dot.running{background:var(--ok)}
+.dot.running::after{content:"";position:absolute;inset:0;border-radius:50%;background:var(--ok);animation:ping 1.8s var(--ease) infinite}
+.dot.crashed{background:var(--bad)}
+.dot.restarting,.dot.busy{background:var(--warn)}
+.dot.busy::after{content:"";position:absolute;inset:-3px;border-radius:50%;border:2px solid var(--warn);border-right-color:transparent;animation:spin 1s linear infinite}
+
+/* ---------- stats */
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 0 14px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;box-shadow:var(--shadow)}
+.stat b{display:block;font-size:24px;font-weight:750;letter-spacing:-.02em;line-height:1.2}
+.stat span{font-size:12px;color:var(--mut);font-weight:600}
+.stat.hl b{color:var(--acc)}
+
+/* ---------- cartes d'app */
+.grid-apps{display:grid;grid-template-columns:1fr;gap:14px}
+.app-card{position:relative;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px 16px 12px;box-shadow:var(--shadow);overflow:hidden;
+  transition:border-color .3s,transform .3s var(--ease)}
+.app-card.is-busy::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:linear-gradient(90deg,transparent,var(--warn),transparent);background-size:50% 100%;background-repeat:no-repeat;animation:shimmer 1.2s linear infinite}
+.app-card .hd{display:flex;align-items:center;gap:10px}
+.app-card .nm{font-weight:700;font-size:16.5px;letter-spacing:-.01em;flex:1;min-width:0}
+.app-card .meta{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 12px}
+.app-card .cmd{font-size:12px;color:var(--mut);margin:-4px 0 12px}
+.acts{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -4px;padding:2px 4px}
+.acts::-webkit-scrollbar{display:none}
+.acts .btn{flex:none}
+.acts .btn .t{display:none}
+@media (min-width:480px){.acts .btn .t{display:inline}}
+.acts .btn.icon-only .t{display:none}
+
+.empty{text-align:center;padding:48px 16px;color:var(--mut)}
+.empty .big{width:88px;height:88px;margin:0 auto 14px;border-radius:28px;display:grid;place-items:center;background:color-mix(in srgb,var(--acc) 12%,transparent);color:var(--acc)}
+.empty .big .i{width:44px;height:44px;stroke-width:1.4}
+.empty h2{color:var(--fg);margin:0 0 6px;font-size:18px}
+
+.fab{position:fixed;z-index:15;right:18px;bottom:calc(var(--nav-h) + var(--sab) + 16px);width:58px;height:58px;border-radius:20px;border:0;background:var(--acc);color:#fff;
+  display:grid;place-items:center;cursor:pointer;box-shadow:0 12px 28px -10px var(--acc),0 2px 6px rgba(0,0,0,.15);transition:transform .3s var(--spring)}
+.fab:active{transform:scale(.9) rotate(90deg)}
+.fab .i{width:26px;height:26px;stroke-width:2.2}
+
+/* ---------- logs */
+.term{background:var(--code);color:var(--code-fg);border-radius:14px;padding:12px 14px;font:12px/1.55 ui-monospace,Menlo,Consolas,monospace;
+  white-space:pre-wrap;word-break:break-word;overflow:auto;max-height:58vh;min-height:160px}
+.term .s{color:var(--acc-2);opacity:.85}
+.term .e{color:#fca5a5}
+.term .w{color:#fcd34d}
+
+/* ---------- jauges */
+.gauges{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:14px}
+@media (min-width:840px){.gauges{grid-template-columns:repeat(4,1fr)}}
+.gauge{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:16px 12px;text-align:center;box-shadow:var(--shadow)}
+.gauge>svg{width:100%;max-width:120px;aspect-ratio:1;display:block;margin:0 auto 6px}
+.gauge .track{stroke:var(--bg-2)}
+.gauge .val{stroke:var(--acc);transition:stroke-dashoffset 1s var(--ease),stroke .4s}
+.gauge text{fill:var(--fg);font-weight:750;font-size:20px;letter-spacing:-.02em}
+.gauge .lbl{font-weight:650;font-size:13px}
+.gauge .det{font-size:11.5px;color:var(--mut)}
+
+.kv{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;font-size:13.5px}
+.kv dt{color:var(--mut)}
+.kv dd{margin:0;text-align:right;font-weight:600;word-break:break-all}
+
+.copy-line{display:flex;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:6px 6px 6px 12px;font-size:13px}
+.copy-line code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.banner{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;background:color-mix(in srgb,var(--warn) 13%,transparent);margin:0 0 14px;font-size:13.5px}
+.banner .i{color:var(--warn)}
+
+.swatches{display:flex;gap:10px;flex-wrap:wrap}
+.swatch{width:36px;height:36px;border-radius:50%;border:3px solid var(--card);box-shadow:0 0 0 1px var(--line);cursor:pointer;transition:transform .3s var(--spring),box-shadow .2s}
+.swatch.on{box-shadow:0 0 0 2px var(--fg);transform:scale(1.08)}
+.swatch:active{transform:scale(.9)}
+
+.commit{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:13px}
+.commit:last-child{border:0}
+.commit code{color:var(--acc);flex:none}
+
+.repo{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line)}
+.repo:last-child{border:0}
+.repo .t{font-weight:650;font-size:14px}
+.repo .d{font-size:12.5px;color:var(--mut);margin:2px 0 6px}
+
+/* ---------- feuille (dialog) */
+.sheet{border:0;padding:0;margin:auto auto 0;width:100%;max-width:100%;max-height:92vh;border-radius:24px 24px 0 0;background:var(--card);color:var(--fg);
+  box-shadow:0 -12px 48px -12px rgba(0,0,0,.35);display:flex;flex-direction:column;overflow:hidden}
+.sheet:not([open]){display:none}
+.sheet[open]{animation:sheetUp .42s var(--ease)}
+.sheet.closing{animation:sheetDown .25s ease forwards}
+.sheet::backdrop{background:rgba(5,8,12,.45);backdrop-filter:blur(3px);animation:fade .3s}
+.sheet .grab{width:40px;height:5px;border-radius:99px;background:var(--line);margin:8px auto 0;flex:none}
+.sheet-h{display:flex;align-items:center;gap:12px;padding:12px 16px 12px 18px;border-bottom:1px solid var(--line);flex:none}
+.sheet-h h2{flex:1;margin:0;font-size:17px;font-weight:700;letter-spacing:-.01em;min-width:0}
+.sheet-h h2 small{display:block;font-size:12px;color:var(--mut);font-weight:500}
+.sheet-b{padding:16px 18px calc(18px + var(--sab));overflow:auto;flex:1}
+
+/* ---------- toasts */
+.toasts{border:0;padding:0;margin:0 auto;background:none;overflow:visible;inset:auto 0 auto 0;color:inherit}
+.toasts:empty{display:none}
+.toasts{position:fixed;z-index:100;left:50%;transform:translateX(-50%);top:calc(var(--sat) + 12px);display:flex;flex-direction:column;gap:8px;width:min(440px,calc(100vw - 24px));pointer-events:none}
+.toast{display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:14px;background:var(--fg);color:var(--bg);font-size:14px;font-weight:550;box-shadow:0 12px 32px -12px rgba(0,0,0,.45);
+  animation:toastIn .45s var(--spring);pointer-events:auto}
+.toast.err{background:var(--bad);color:#fff}
+.toast.out{animation:toastOut .3s ease forwards}
+
+.overlay{position:fixed;inset:0;z-index:90;display:grid;place-items:center;background:color-mix(in srgb,var(--bg) 80%,transparent);backdrop-filter:blur(8px);animation:fade .3s}
+.overlay .box{text-align:center;padding:24px}
+.loader{width:44px;height:44px;margin:0 auto 14px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--acc);animation:spin .8s linear infinite}
+.skel{height:14px;border-radius:7px;background:linear-gradient(90deg,var(--bg-2),var(--line),var(--bg-2));background-size:200% 100%;animation:skel 1.3s infinite;margin:8px 0}
+
+/* ============================================================ icônes */
+.i{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;overflow:visible}
+.i .f{fill:currentColor;stroke:none}
+.i *{transform-box:fill-box;transform-origin:center}
+.i.sm{width:18px;height:18px}
+.i.xs{width:15px;height:15px}
+/* tracé à l'activation */
+.nav-item.active .i [pathLength]{stroke-dasharray:1;animation:draw .8s var(--ease) both}
+.nav-item.active .i .f{animation:pop .5s var(--spring) .35s both}
+/* animations de vie par icône */
+.nav-item.active .i-gear .g,.btn:hover .i-gear .g{animation:turn 1.1s var(--ease)}
+.nav-item.active .i-wifi .a1{animation:wave 1.2s var(--ease) .15s both}
+.nav-item.active .i-wifi .a2{animation:wave 1.2s var(--ease) .3s both}
+.nav-item.active .i-wifi .a3{animation:wave 1.2s var(--ease) .45s both}
+.nav-item.active .i-branch circle{animation:pop .55s var(--spring) both}
+.nav-item.active .i-branch circle:nth-of-type(2){animation-delay:.12s}
+.nav-item.active .i-branch circle:nth-of-type(3){animation-delay:.24s}
+.nav-item.active .i-cpu .pins{animation:blink 1s ease 2}
+.nav-item.active .i-box,.btn:hover .i-box{animation:hop .7s var(--spring)}
+.btn:hover .i-restart,.btn:hover .i-refresh{animation:turn .7s var(--ease)}
+.btn:hover .i-play .f{animation:nudge .6s var(--spring)}
+.btn:hover .i-download .ar,.btn:hover .i-up .ar{animation:drop .7s var(--ease)}
+.btn:hover .i-trash .lid{animation:lid .5s var(--ease)}
+.btn:hover .i-term .cur,.term-ico .cur{animation:blink 1s steps(1) infinite}
+.btn:hover .i-plus{animation:turn .5s var(--ease)}
+.btn:hover .i-copy{animation:hop .5s var(--spring)}
+.btn:hover .i-search{animation:wiggle .6s var(--ease)}
+.btn:hover .i-power{animation:pop .5s var(--spring)}
+.i-radar .sweep{animation:turnC 2s linear infinite;transform-origin:12px 12px;transform-box:view-box}
+.spin .i,.busy .i{animation:spinA .9s linear infinite!important}
+
+@keyframes draw{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@keyframes pop{0%{transform:scale(.3);opacity:0}100%{transform:scale(1);opacity:1}}
+@keyframes turn{from{transform:rotate(0)}to{transform:rotate(180deg)}}
+@keyframes turnC{to{transform:rotate(360deg)}}
+@keyframes spinA{to{transform:rotate(360deg)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes wave{0%{opacity:0;transform:translateY(3px)}100%{opacity:1;transform:none}}
+@keyframes blink{50%{opacity:.15}}
+@keyframes hop{0%,100%{transform:none}40%{transform:translateY(-4px)}70%{transform:translateY(1px)}}
+@keyframes nudge{0%,100%{transform:none}50%{transform:translateX(3px) scale(1.1)}}
+@keyframes drop{0%{transform:translateY(-6px);opacity:0}100%{transform:none;opacity:1}}
+@keyframes lid{50%{transform:translateY(-2px) rotate(-12deg)}}
+@keyframes wiggle{25%{transform:rotate(-12deg)}75%{transform:rotate(10deg)}}
+@keyframes ping{0%{transform:scale(1);opacity:.6}80%,100%{transform:scale(2.6);opacity:0}}
+@keyframes rise{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes pageIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes sheetUp{from{transform:translateY(100%)}to{transform:none}}
+@keyframes sheetDown{to{transform:translateY(100%)}}
+@keyframes sheetSide{from{transform:translateX(100%)}to{transform:none}}
+@keyframes sheetSideOut{to{transform:translateX(100%)}}
+@keyframes fade{from{opacity:0}}
+@keyframes toastIn{from{opacity:0;transform:translateY(-16px) scale(.95)}}
+@keyframes toastOut{to{opacity:0;transform:translateY(-10px) scale(.97)}}
+@keyframes shimmer{from{background-position:-50% 0}to{background-position:150% 0}}
+@keyframes skel{to{background-position:-200% 0}}
+
+:root[data-motion="off"] *,:root[data-motion="off"] *::before,:root[data-motion="off"] *::after{animation:none!important;transition:none!important}
+@media (prefers-reduced-motion:reduce){:root:not([data-motion="on"]) *,:root:not([data-motion="on"]) *::before,:root:not([data-motion="on"]) *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 </style>
 </head>
 <body>
-<header>
-  <h1>DroidNode <small id="ver"></small></h1>
-  <button id="btnAdd">＋ App</button>
-  <button id="btnMenu">⋯</button>
-</header>
-<main>
-  <div id="login" class="card" hidden>
-    <b>Token requis</b>
-    <p class="meta">Lancez <code>droidnode ui</code> dans Termux pour ouvrir l'interface avec le token, ou collez-le ici (fichier <code>~/.droidnode/config.json</code>).</p>
-    <div class="row"><input id="tokIn" placeholder="token"><button class="p" id="tokBtn">OK</button></div>
+<div class="app">
+  <nav class="nav" id="nav" aria-label="Navigation"></nav>
+  <div class="main">
+    <header class="top">
+      <h1 id="title">Apps<small id="subtitle">&nbsp;</small></h1>
+      <span class="chip" id="daemonChip"><span class="dot"></span>…</span>
+      <button class="btn icon ghost" id="btnRefresh" title="Actualiser" aria-label="Actualiser"></button>
+    </header>
+    <div class="content">
+      <section class="page" data-page="apps"></section>
+      <section class="page" data-page="git"></section>
+      <section class="page" data-page="net"></section>
+      <section class="page" data-page="sys"></section>
+      <section class="page" data-page="set"></section>
+    </div>
   </div>
-  <div id="apps"></div>
-</main>
-
-<dialog id="dlg"><div class="dh"><h2 id="dlgT"></h2><button id="dlgX">✕</button></div><div class="db" id="dlgB"></div></dialog>
-<div class="toast" id="toast"></div>
+</div>
+<button class="fab" id="fab" aria-label="Ajouter une app" hidden></button>
+<dialog class="sheet" id="sheet"><div class="grab"></div><div class="sheet-h"><h2 id="sheetT"></h2><button class="btn icon ghost" id="sheetX" aria-label="Fermer"></button></div><div class="sheet-b" id="sheetB"></div></dialog>
+<div class="toasts" id="toasts" aria-live="polite" popover="manual"></div>
 
 <script>
+'use strict';
+/* ============================================================ utilitaires */
 const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-let token = '';
-try { token = localStorage.getItem('dn_token') || ''; } catch (_) {}
-const h = new URLSearchParams(location.hash.slice(1)).get('token');
-if (h) { token = h; try { localStorage.setItem('dn_token', h); } catch (_) {} history.replaceState(null, '', location.pathname); }
+const enc = encodeURIComponent;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const dur = (ms) => { const s = ms / 1000 | 0; return s < 60 ? s + ' s' : s < 3600 ? (s / 60 | 0) + ' min' : s < 86400 ? (s / 3600 | 0) + ' h ' + String((s % 3600) / 60 | 0).padStart(2, '0') : (s / 86400 | 0) + ' j ' + ((s % 86400) / 3600 | 0) + ' h'; };
+const bytes = (n) => { if (n == null) return '—'; const u = ['o', 'Ko', 'Mo', 'Go', 'To']; let i = 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } return (n >= 100 || i === 0 ? Math.round(n) : n.toFixed(1)) + ' ' + u[i]; };
+const ls = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (_) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} } };
 
+/* ============================================================ icônes (SVG inline, animables) */
+function gearPath(n = 8, ro = 10, ri = 7.6) {
+  const pts = []; const step = (Math.PI * 2) / n;
+  for (let i = 0; i < n; i++) {
+    const a = i * step;
+    for (const [r, o] of [[ri, -0.5], [ro, -0.28], [ro, 0.28], [ri, 0.5]]) pts.push([12 + r * Math.cos(a + o * step * 0.9), 12 + r * Math.sin(a + o * step * 0.9)]);
+  }
+  return 'M' + pts.map((p) => p.map((v) => v.toFixed(2)).join(' ')).join('L') + 'Z';
+}
+const ICONS = {
+  box: '<path d="M12 2.8l8.2 4.6v9.2L12 21.2l-8.2-4.6V7.4z"/><path d="M3.8 7.4L12 12l8.2-4.6"/><path d="M12 12v9.2"/>',
+  branch: '<circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="7" r="2.2"/><path d="M6 7.2v9.6"/><path d="M18 9.2c0 4.6-5.4 5.2-10.3 8.3"/>',
+  wifi: '<path class="a3" d="M2.5 9a14 14 0 0 1 19 0"/><path class="a2" d="M5.6 12.3a9.5 9.5 0 0 1 12.8 0"/><path class="a1" d="M8.7 15.6a5 5 0 0 1 6.6 0"/><circle class="f" cx="12" cy="19.2" r="1.3"/>',
+  cpu: '<rect x="6" y="6" width="12" height="12" rx="2.2"/><rect x="9.5" y="9.5" width="5" height="5" rx=".9"/><path class="pins" d="M9.5 2.8v3.2M14.5 2.8v3.2M9.5 18v3.2M14.5 18v3.2M2.8 9.5h3.2M2.8 14.5h3.2M18 9.5h3.2M18 14.5h3.2"/>',
+  gear: `<g class="g"><path d="${gearPath()}"/><circle cx="12" cy="12" r="3"/></g>`,
+  play: '<path class="f" d="M8 5.3v13.4c0 .8.9 1.3 1.6.9l10.6-6.7a1 1 0 0 0 0-1.8L9.6 4.4C8.9 4 8 4.5 8 5.3z"/>',
+  stop: '<rect class="f" x="6" y="6" width="12" height="12" rx="2.5"/>',
+  restart: '<path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20.2 3.8v4.6h-4.6"/>',
+  refresh: '<path d="M19.5 9A8 8 0 0 0 5 7.5"/><path d="M4.5 3.5V8H9"/><path d="M4.5 15A8 8 0 0 0 19 16.5"/><path d="M19.5 20.5V16H15"/>',
+  term: '<rect x="2.8" y="4.3" width="18.4" height="15.4" rx="2.8"/><path d="M7 9.5l3 2.5-3 2.5"/><path class="cur" d="M12.5 15h4.5"/>',
+  npm: '<path d="M4 7.5L12 3l8 4.5v9L12 21l-8-4.5z"/><path class="f" d="M10.2 9.4h3.6l-1 3.1h2.3l-4.4 4.6.9-3.3H9.3z"/>',
+  download: '<path d="M4.5 16v2.2c0 1 .8 1.8 1.8 1.8h11.4c1 0 1.8-.8 1.8-1.8V16"/><g class="ar"><path d="M12 4v11"/><path d="M7.5 10.8L12 15.3l4.5-4.5"/></g>',
+  up: '<circle cx="12" cy="12" r="8.8"/><g class="ar"><path d="M12 16.5V8"/><path d="M8.3 11.5L12 7.8l3.7 3.7"/></g>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  x: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+  copy: '<rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.4"/><path d="M15.5 8.5V6.4c0-1.3-1-2.4-2.4-2.4H6.4C5 4 4 5 4 6.4v6.7c0 1.3 1 2.4 2.4 2.4h2.1"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  trash: '<g class="lid"><path d="M4 7h16"/><path d="M9.5 7V4.8h5V7"/></g><path d="M6.3 7l1 12.2c.1.9.8 1.6 1.7 1.6h6c.9 0 1.6-.7 1.7-1.6l1-12.2"/>',
+  search: '<circle cx="11" cy="11" r="6.6"/><path d="M20 20l-4.3-4.3"/>',
+  key: '<circle cx="8" cy="15.5" r="4.2"/><path d="M11 12.5l8.5-8.5M16.5 7l2.4 2.4M14 9.5l2 2"/>',
+  user: '<circle cx="12" cy="8.3" r="3.9"/><path d="M4.4 20.2a7.6 7.6 0 0 1 15.2 0"/>',
+  link: '<path d="M14 4.5h5.5V10"/><path d="M19.5 4.5L11 13"/><path d="M18 14v4.2c0 1-.8 1.8-1.8 1.8H5.8c-1 0-1.8-.8-1.8-1.8V7.8C4 6.8 4.8 6 5.8 6H10"/>',
+  power: '<path d="M12 3.2v8.3"/><path d="M6.9 6.4a7.6 7.6 0 1 0 10.2 0"/>',
+  globe: '<circle cx="12" cy="12" r="8.8"/><path d="M3.2 12h17.6"/><path d="M12 3.2c2.6 2.9 3.7 5.8 3.7 8.8s-1.1 5.9-3.7 8.8c-2.6-2.9-3.7-5.8-3.7-8.8s1.1-5.9 3.7-8.8z"/>',
+  lock: '<rect x="4.8" y="10.5" width="14.4" height="10" rx="2.4"/><path d="M8.3 10.5V8a3.7 3.7 0 0 1 7.4 0v2.5"/>',
+  shield: '<path d="M12 3l7.6 3v5.6c0 4.4-3.2 8-7.6 9.4-4.4-1.4-7.6-5-7.6-9.4V6z"/><path d="M8.8 12l2.2 2.2 4.2-4.4"/>',
+  plug: '<rect x="4" y="9" width="16" height="10.5" rx="2.4"/><path d="M8 9V5h8v4M8.5 13v2.5M12 13v2.5M15.5 13v2.5"/>',
+  signal: '<path d="M5 19.5v-3M10 19.5v-6.5M15 19.5v-10M20 19.5V5"/>',
+  loop: '<circle cx="12" cy="12" r="3.2"/><path d="M12 3.5a8.5 8.5 0 1 1-8.5 8.5"/>',
+  hdd: '<rect x="3.3" y="13" width="17.4" height="7" rx="2.2"/><path d="M5.4 13l2.2-7.1c.3-.8 1-1.4 1.9-1.4h5c.9 0 1.6.6 1.9 1.4l2.2 7.1"/><path d="M7.5 16.5h.01M10.5 16.5h.01"/>',
+  ram: '<rect x="3" y="7" width="18" height="10" rx="1.8"/><path d="M7 10.5v3M11 10.5v3M15 10.5v3M6 17v2.6M10 17v2.6M14 17v2.6M18 17v2.6"/>',
+  battery: '<rect x="2.8" y="7.3" width="16" height="9.4" rx="2.2"/><path d="M21.4 10.5v3"/><rect class="f" x="5" y="9.5" width="7" height="5" rx="1"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.6v2M12 19.4v2M2.6 12h2M19.4 12h2M5.4 5.4l1.4 1.4M17.2 17.2l1.4 1.4M5.4 18.6l1.4-1.4M17.2 6.8l1.4-1.4"/>',
+  moon: '<path d="M20 14.6A8.2 8.2 0 1 1 9.4 4a6.6 6.6 0 0 0 10.6 10.6z"/>',
+  auto: '<circle cx="12" cy="12" r="8.8"/><path class="f" d="M12 3.2a8.8 8.8 0 0 1 0 17.6z"/>',
+  folder: '<path d="M3.5 7.4c0-1.1.9-2 2-2h4l2 2.5h7c1.1 0 2 .9 2 2v7.7c0 1.1-.9 2-2 2h-13c-1.1 0-2-.9-2-2z"/>',
+  cloud: '<path d="M7 18.8h10.2a4.1 4.1 0 0 0 .6-8.2 6.1 6.1 0 0 0-11.7-1.4A4.6 4.6 0 0 0 7 18.8z"/>',
+  bolt: '<path d="M13.2 2.8L5 13.5h6.3L10.6 21.2 19 10.4h-6.3z"/>',
+  pulse: '<path d="M2.8 12h4.3l2.5-6.3 4.8 12.6 2.5-6.3h4.3"/>',
+  info: '<circle cx="12" cy="12" r="8.8"/><path d="M12 11v5.2M12 7.8h.01"/>',
+  alert: '<path d="M10.3 4.2L2.9 17.5c-.8 1.3.2 3 1.7 3h14.8c1.5 0 2.5-1.7 1.7-3L13.7 4.2c-.8-1.3-2.6-1.3-3.4 0z"/><path d="M12 9.5v4M12 17h.01"/>',
+  chev: '<path d="M9 6l6 6-6 6"/>',
+  radar: '<circle cx="12" cy="12" r="8.8"/><circle cx="12" cy="12" r="4.6"/><path class="sweep" d="M12 12l6.2-6.2"/>',
+  commit: '<circle cx="12" cy="12" r="3.6"/><path d="M2.8 12h5.6M15.6 12h5.6"/>',
+  eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+  palette: '<path d="M12 3.2a8.8 8.8 0 0 0 0 17.6c1.2 0 1.8-.8 1.8-1.7 0-1.3-1-1.6-1-2.7 0-1 .8-1.6 1.8-1.6h2.2a4 4 0 0 0 4-4c0-4.3-3.9-7.6-8.8-7.6z"/><circle class="f" cx="7.7" cy="11" r="1.2"/><circle class="f" cx="10.5" cy="7.3" r="1.2"/><circle class="f" cx="15" cy="7.8" r="1.2"/>',
+  phone: '<rect x="6" y="2.8" width="12" height="18.4" rx="2.6"/><path d="M10.5 18h3"/>',
+  logo: '<path d="M12 2.6l8.2 4.7v9.4L12 21.4l-8.2-4.7V7.3z"/><circle class="f" cx="12" cy="12" r="2.8"/>',
+};
+function ico(name, cls = '') {
+  const body = (ICONS[name] || '').replace(/<(path|circle|rect|line|polyline)(?![^>]*class="f")/g, '<$1 pathLength="1"');
+  return `<svg class="i i-${name} ${cls}" viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
+}
+
+/* ============================================================ préférences */
+const ACCENTS = { emerald: ['#10b981', '#34d399'], blue: ['#3b82f6', '#93c5fd'], violet: ['#8b5cf6', '#c4b5fd'], amber: ['#f59e0b', '#fcd34d'], rose: ['#f43f5e', '#fda4af'], cyan: ['#06b6d4', '#67e8f9'] };
+const prefs = Object.assign({ theme: 'auto', accent: 'emerald', motion: 'auto', refresh: 3 }, ls.get('dn_prefs', {}));
+function applyPrefs() {
+  const r = document.documentElement;
+  r.dataset.theme = prefs.theme;
+  r.dataset.motion = prefs.motion;
+  const [a, b] = ACCENTS[prefs.accent] || ACCENTS.emerald;
+  r.style.setProperty('--acc', a); r.style.setProperty('--acc-2', b);
+  const dark = prefs.theme === 'dark' || (prefs.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  $('meta[name=theme-color]').content = dark ? '#0b0f14' : '#f6f7f9';
+}
+function savePrefs() { ls.set('dn_prefs', prefs); applyPrefs(); }
+applyPrefs();
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyPrefs);
+
+/* ============================================================ API */
+let token = ls.get('dn_token', '') || '';
+{ const h = new URLSearchParams(location.hash.slice(1)).get('token'); if (h) { token = h; ls.set('dn_token', h); history.replaceState(null, '', location.pathname); } }
+let online = true;
 async function api(method, path, body) {
-  const r = await fetch(path, { method, headers: { Authorization: 'Bearer ' + token, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  let r;
+  try {
+    r = await fetch(path, { method, headers: { Authorization: 'Bearer ' + token, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  } catch (e) { setOnline(false); throw new Error('Démon injoignable'); }
+  setOnline(true);
   const j = await r.json().catch(() => ({}));
-  if (r.status === 401) { $('#login').hidden = false; throw new Error('Token invalide'); }
+  if (r.status === 401) { showLogin(); throw new Error('Token invalide'); }
   if (!r.ok) throw new Error(j.error || 'Erreur ' + r.status);
   return j;
 }
-function toast(msg, err) {
-  const t = $('#toast'); t.textContent = msg; t.className = 'toast' + (err ? ' err' : ''); t.style.display = 'block';
-  clearTimeout(toast.t); toast.t = setTimeout(() => (t.style.display = 'none'), err ? 6000 : 2500);
+function setOnline(v) {
+  if (v === online && $('#daemonChip').dataset.s) return;
+  online = v; const c = $('#daemonChip'); c.dataset.s = 1;
+  c.className = 'chip ' + (v ? 'ok' : 'bad');
+  c.innerHTML = `<span class="dot ${v ? 'running' : 'crashed'}"></span>${v ? 'En ligne' : 'Hors ligne'}`;
 }
-async function act(btn, fn, okMsg) {
-  const old = btn && btn.textContent; if (btn) { btn.disabled = true; btn.textContent = '…'; }
-  try { const r = await fn(); if (okMsg) toast(typeof okMsg === 'function' ? okMsg(r) : okMsg); await refresh(); return r; }
-  catch (e) { toast(e.message, true); } finally { if (btn) { btn.disabled = false; btn.textContent = old; } }
-}
-const dur = (ms) => { const s = ms / 1000 | 0; return s < 60 ? s + 's' : s < 3600 ? (s / 60 | 0) + 'm' : s < 86400 ? (s / 3600 | 0) + 'h' + String((s % 3600) / 60 | 0).padStart(2, '0') : (s / 86400 | 0) + 'j'; };
 
-// ---------- liste ----------
-let apps = [];
-async function refresh() {
-  try { apps = await api('GET', '/api/apps'); $('#login').hidden = true; } catch (e) { return; }
-  const el = $('#apps');
-  if (!apps.length) { el.innerHTML = '<div class="empty">Aucune app pour l\'instant.<br><br><button class="p" onclick="openAdd()">＋ Ajouter une app depuis Git</button></div>'; return; }
-  el.innerHTML = apps.map((a) => `
-    <div class="card" data-n="${esc(a.name)}">
-      <div class="row"><span class="name">${esc(a.name)}</span>
-        ${a.updateAvailable ? '<span class="upd">⬆ maj dispo</span>' : ''}
-        <span class="badge ${esc(a.status)}">${a.busy ? esc(a.busy) + '…' : esc(a.status)}</span></div>
-      <div class="meta">${a.port ? `<a href="http://${location.hostname}:${a.port}" target="_blank">:${a.port}</a> · ` : ''}${a.pid ? 'pid ' + a.pid + ' · ' : ''}${a.status === 'running' ? '⏱ ' + dur(a.uptime) + ' · ' : ''}${a.branch ? '⎇ ' + esc(a.branch) + ' · ' : ''}<code>${esc(a.script)}</code>${a.autostart ? ' · autostart' : ''}${a.autoUpdate ? ' · auto-maj ' + a.autoUpdate + 'min' : ''}</div>
-      <div class="actions">
-        ${a.status === 'running' ? '<button data-a="stop">■ Stop</button><button data-a="restart">↻ Restart</button>' : '<button class="p" data-a="start">▶ Start</button>'}
-        <button data-a="logs">📜 Logs</button>
-        ${a.repo ? '<button data-a="update">⬇ Mettre à jour</button>' : ''}${a.git || a.repo ? '<button data-a="git">⎇ Git</button>' : ''}
-        <button data-a="settings">⚙ Réglages</button>
-      </div>
-    </div>`).join('');
+/* ============================================================ toasts, copie, actions */
+function toast(msg, err) {
+  const t = document.createElement('div'); t.className = 'toast' + (err ? ' err' : '');
+  t.innerHTML = ico(err ? 'alert' : 'check', 'sm') + `<span>${esc(msg)}</span>`;
+  const host = $('#toasts'); host.appendChild(t);
+  if (host.showPopover) { try { host.hidePopover(); } catch (_) {} try { host.showPopover(); } catch (_) {} }
+  setTimeout(() => { t.classList.add('out'); t.addEventListener('animationend', () => t.remove(), { once: true }); setTimeout(() => t.remove(), 600); }, err ? 6000 : 2600);
 }
-$('#apps').addEventListener('click', (e) => {
+async function copy(text, what = 'Copié') {
+  try { await navigator.clipboard.writeText(text); }
+  catch (_) { const ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
+  toast(what);
+}
+/** Exécute une action avec retour visuel sur le bouton (icône qui tourne). */
+async function act(btn, fn, okMsg, after = refreshCurrent) {
+  if (btn) { btn.disabled = true; btn.classList.add('busy'); }
+  try {
+    const r = await fn();
+    if (okMsg) toast(typeof okMsg === 'function' ? okMsg(r) : okMsg);
+    if (after) await after();
+    return r;
+  } catch (e) { toast(e.message, true); return undefined; }
+  finally { if (btn) { btn.disabled = false; btn.classList.remove('busy'); } }
+}
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-copy]'); if (b) copy(b.dataset.copy, b.dataset.copyMsg || 'Copié'); });
+
+/* ============================================================ feuille (dialog) */
+const sheet = $('#sheet'); let sheetTimer = null; let sheetOnClose = null; let closeSeq = 0;
+function openSheet(title, html, sub = '') {
+  clearInterval(sheetTimer); sheetTimer = null; sheetOnClose = null;
+  closeSeq++; sheet.classList.remove('closing'); // annule une fermeture en cours
+  $('#sheetT').innerHTML = esc(title) + (sub ? `<small>${esc(sub)}</small>` : '');
+  $('#sheetB').innerHTML = html; $('#sheetB').scrollTop = 0;
+  if (!sheet.open) { sheet.classList.remove('closing'); sheet.showModal(); }
+  return $('#sheetB');
+}
+function closeSheet() {
+  if (!sheet.open || sheet.classList.contains('closing')) return;
+  sheet.classList.add('closing');
+  const seq = ++closeSeq;
+  const done = () => { if (seq !== closeSeq) return; closeSeq++; sheet.classList.remove('closing'); if (sheet.open) sheet.close(); };
+  const onEnd = (e) => { if (e.target === sheet) { sheet.removeEventListener('animationend', onEnd); done(); } };
+  sheet.addEventListener('animationend', onEnd); setTimeout(done, 400);
+}
+$('#sheetX').innerHTML = ico('x');
+$('#sheetX').onclick = closeSheet;
+sheet.addEventListener('cancel', (e) => { e.preventDefault(); closeSheet(); });
+sheet.addEventListener('click', (e) => { if (e.target === sheet) closeSheet(); });
+sheet.addEventListener('close', () => { clearInterval(sheetTimer); sheetTimer = null; if (sheetOnClose) sheetOnClose(); sheetOnClose = null; });
+
+/* ============================================================ navigation */
+const PAGES = [
+  { id: 'apps', label: 'Apps', icon: 'box', title: 'Apps' },
+  { id: 'git', label: 'Git', icon: 'branch', title: 'Git' },
+  { id: 'net', label: 'Réseau', icon: 'wifi', title: 'Réseau' },
+  { id: 'sys', label: 'Système', icon: 'cpu', title: 'Système' },
+  { id: 'set', label: 'Réglages', icon: 'gear', title: 'Réglages' },
+];
+$('#nav').innerHTML = `<div class="brand">${ico('logo')}<b style="display:none">DroidNode</b></div>` + PAGES.map((p) =>
+  `<button class="nav-item" data-go="${p.id}" aria-label="${p.label}"><span class="pill">${ico(p.icon)}<span class="lbl-in">${p.label}</span></span><span class="lbl">${p.label}</span></button>`).join('');
+$('.brand .i').style.cssText = 'width:30px;height:30px;color:var(--acc)';
+let page = null;
+function go(id, push = true) {
+  if (!PAGES.some((p) => p.id === id)) id = 'apps';
+  if (page === id) return;
+  page = id;
+  $$('.nav-item').forEach((n) => n.classList.toggle('active', n.dataset.go === id));
+  $$('.page').forEach((s) => s.classList.toggle('active', s.dataset.page === id));
+  const p = PAGES.find((x) => x.id === id);
+  $('#title').firstChild.textContent = p.title;
+  $('#fab').hidden = id !== 'apps';
+  if (push) history.replaceState(null, '', '#' + id);
+  scrollTo({ top: 0 });
+  RENDER[id](true);
+}
+$('#nav').addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go); });
+$('#btnRefresh').innerHTML = ico('refresh');
+$('#btnRefresh').onclick = (e) => act(e.currentTarget, () => RENDER[page](false), null, null);
+$('#fab').innerHTML = ico('plus');
+$('#fab').onclick = () => openAdd();
+function setSub(t) { $('#subtitle').textContent = t || ' '; }
+function refreshCurrent() { return RENDER[page] ? RENDER[page](false) : null; }
+
+/* ============================================================ connexion (token) */
+function showLogin() {
+  if ($('#login')) return;
+  const o = document.createElement('div'); o.className = 'overlay'; o.id = 'login';
+  o.innerHTML = `<div class="card enter" style="width:min(420px,calc(100vw - 32px))">
+    <div class="ico-tile" style="margin-bottom:12px">${ico('lock')}</div>
+    <h3>Connexion au démon</h3>
+    <p class="sub">Lancez <code>droidnode ui</code> dans Termux pour ouvrir l'interface avec le token, ou collez-le ici (dans <code>~/.droidnode/config.json</code>).</p>
+    <form id="fLogin"><input class="input mono" id="tokIn" placeholder="token" autocomplete="off" required><br><br><button class="btn pri block">${ico('check', 'sm')}Se connecter</button></form></div>`;
+  document.body.appendChild(o);
+  $('#fLogin').onsubmit = (e) => { e.preventDefault(); token = $('#tokIn').value.trim(); ls.set('dn_token', token); o.remove(); boot(); };
+}
+
+/* ============================================================ PAGE : Apps */
+let apps = []; let appFilter = 'all';
+const STATUS_FR = { running: 'En ligne', stopped: 'Arrêtée', crashed: 'Plantée', restarting: 'Redémarre' };
+function appCard(a) {
+  const st = a.busy ? 'busy' : a.status;
+  const chipCls = a.busy ? 'warn' : a.status === 'running' ? 'ok' : a.status === 'crashed' ? 'bad' : a.status === 'restarting' ? 'warn' : '';
+  const u = location.hostname;
+  return `
+    <div class="hd"><span class="dot ${esc(st)}"></span><span class="nm ellip">${esc(a.name)}</span>
+      <span class="chip ${chipCls}">${a.busy ? esc(a.busy) + '…' : esc(STATUS_FR[a.status] || a.status)}</span></div>
+    <div class="meta">
+      ${a.port ? `<a class="chip info" href="http://${esc(u)}:${a.port}" target="_blank" rel="noopener">${ico('link', 'xs')}:${a.port}</a>` : ''}
+      ${a.branch ? `<span class="chip">${ico('branch', 'xs')}${esc(a.branch)}</span>` : ''}
+      ${a.status === 'running' ? `<span class="chip">${ico('pulse', 'xs')}${dur(a.uptime)}</span>` : ''}
+      ${a.updateAvailable ? `<span class="chip warn">${ico('up', 'xs')}Mise à jour</span>` : ''}
+      ${a.autostart ? `<span class="chip">${ico('power', 'xs')}Auto</span>` : ''}
+      ${a.autoUpdate ? `<span class="chip">${ico('refresh', 'xs')}${a.autoUpdate} min</span>` : ''}
+    </div>
+    <div class="cmd mono ellip">$ ${esc(a.script || '')}</div>
+    <div class="acts">
+      ${a.status === 'running' || a.status === 'restarting'
+        ? `<button class="btn sm" data-a="stop">${ico('stop', 'sm')}<span class="t">Stop</span></button><button class="btn sm" data-a="restart">${ico('restart', 'sm')}<span class="t">Relancer</span></button>`
+        : `<button class="btn sm pri" data-a="start">${ico('play', 'sm')}<span class="t">Démarrer</span></button>`}
+      <button class="btn sm" data-a="logs">${ico('term', 'sm')}<span class="t">Logs</span></button>
+      <button class="btn sm" data-a="npm">${ico('npm', 'sm')}<span class="t">npm</span></button>
+      ${a.repo || a.git ? `<button class="btn sm ${a.updateAvailable ? 'warn' : ''}" data-a="git">${ico('branch', 'sm')}<span class="t">Git</span></button>` : ''}
+      <button class="btn sm icon-only" data-a="settings" aria-label="Réglages">${ico('gear', 'sm')}<span class="t">Réglages</span></button>
+    </div>`;
+}
+function renderAppsShell() {
+  const el = $('[data-page=apps]');
+  if (el.dataset.ready) return;
+  el.dataset.ready = 1;
+  el.innerHTML = `
+    <div class="stats" id="aStats"></div>
+    <div class="row" style="margin:0 0 14px"><div class="seg grow" id="aFilter">
+      <button data-f="all" class="on">Toutes</button><button data-f="running">En ligne</button><button data-f="stopped">Arrêtées</button></div>
+      <button class="btn pri tab-only" id="aAdd">${ico('plus', 'sm')}Ajouter</button></div>
+    <div class="grid-apps" id="aList"></div>`;
+  $('#aAdd').onclick = () => openAdd();
+  $('#aFilter').onclick = (e) => { const b = e.target.closest('[data-f]'); if (!b) return; appFilter = b.dataset.f; $$('#aFilter button').forEach((x) => x.classList.toggle('on', x === b)); drawApps(); };
+  $('#aList').addEventListener('click', onAppAction);
+}
+function drawApps() {
+  const run = apps.filter((a) => a.status === 'running').length;
+  const upd = apps.filter((a) => a.updateAvailable).length;
+  $('#aStats').innerHTML = `<div class="stat hl"><b>${run}</b><span>En ligne</span></div><div class="stat"><b>${apps.length}</b><span>Apps</span></div><div class="stat"><b style="${upd ? 'color:var(--warn)' : ''}">${upd}</b><span>Mises à jour</span></div>`;
+  setSub(apps.length ? `${run} sur ${apps.length} en ligne` : '');
+  const nb = $('[data-go=git] .nav-badge'); if (upd && !nb) $('[data-go=git]').insertAdjacentHTML('beforeend', `<span class="nav-badge">${upd}</span>`); else if (nb) { if (upd) nb.textContent = upd; else nb.remove(); }
+  const list = $('#aList');
+  const shown = apps.filter((a) => appFilter === 'all' || (appFilter === 'running' ? a.status === 'running' : a.status !== 'running'));
+  if (!apps.length) {
+    list.innerHTML = `<div class="empty enter"><div class="big">${ico('box')}</div><h2>Aucune app pour l'instant</h2><p>Clonez un dépôt Git : DroidNode installe les dépendances npm<br>et lance votre serveur en arrière-plan.</p><br>
+      <button class="btn pri" onclick="openAdd()">${ico('plus', 'sm')}Ajouter une app</button> <button class="btn" onclick="go('git')">${ico('cloud', 'sm')}Mes dépôts GitHub</button></div>`;
+    return;
+  }
+  if (!shown.length) { list.innerHTML = '<div class="empty">Aucune app dans ce filtre.</div>'; return; }
+  if (list.querySelector('.empty')) list.innerHTML = '';
+  const keep = new Set(shown.map((a) => a.name));
+  $$('.app-card', list).forEach((c) => { if (!keep.has(c.dataset.n)) c.remove(); });
+  shown.forEach((a, i) => {
+    let c = list.querySelector(`.app-card[data-n="${CSS.escape(a.name)}"]`);
+    if (!c) { c = document.createElement('div'); c.className = 'app-card enter'; c.dataset.n = a.name; c.style.setProperty('--d', i); }
+    if (list.children[i] !== c) list.insertBefore(c, list.children[i] || null);
+    const html = appCard(a);
+    if (c._h !== html) { c._h = html; c.innerHTML = html; }
+    c.classList.toggle('is-busy', !!a.busy);
+  });
+}
+async function renderApps() {
+  renderAppsShell();
+  try { apps = await api('GET', '/api/apps'); } catch (_) { return; }
+  drawApps();
+}
+function onAppAction(e) {
   const b = e.target.closest('button[data-a]'); if (!b) return;
-  const n = b.closest('[data-n]').dataset.n; const a = b.dataset.a; const u = '/api/apps/' + encodeURIComponent(n);
-  if (a === 'start' || a === 'stop' || a === 'restart') act(b, () => api('POST', u + '/' + a), n + ' : ' + a);
-  else if (a === 'update') act(b, () => api('POST', u + '/update'), (r) => r.updated ? `Mis à jour ${r.from.slice(0, 7)} → ${r.to.slice(0, 7)}` : 'Déjà à jour');
+  const n = b.closest('[data-n]').dataset.n; const a = b.dataset.a; const u = '/api/apps/' + enc(n);
+  if (a === 'start' || a === 'stop' || a === 'restart') act(b, () => api('POST', u + '/' + a), { start: n + ' démarrée', stop: n + ' arrêtée', restart: n + ' relancée' }[a]);
   else if (a === 'logs') openLogs(n);
+  else if (a === 'npm') openNpm(n);
   else if (a === 'git') openGit(n);
   else if (a === 'settings') openSettings(n);
-});
+}
 
-// ---------- dialogues ----------
-const dlg = $('#dlg'); let dlgTimer;
-function openDlg(title, html) { clearInterval(dlgTimer); $('#dlgT').textContent = title; $('#dlgB').innerHTML = html; if (!dlg.open) dlg.showModal(); }
-$('#dlgX').onclick = () => dlg.close();
-dlg.addEventListener('close', () => clearInterval(dlgTimer));
-
-function openAdd() {
-  openDlg('Ajouter une app', `
+/* ---------- ajout d'une app */
+const nameFromRepo = (s) => (String(s).replace(/\/+$/, '').split(/[/:]/).pop() || '').replace(/\.git$/, '').replace(/[^a-zA-Z0-9._-]/g, '-').replace(/^[^a-zA-Z0-9]+/, '').slice(0, 64);
+function openAdd(pre = {}) {
+  const b = openSheet('Nouvelle app', `
+    <div class="seg" id="srcSeg" style="margin-bottom:16px"><button data-s="git" class="on">${''}URL Git</button><button data-s="gh">GitHub</button><button data-s="dir">Dossier local</button></div>
+    <div id="ghPick" hidden></div>
     <form id="fAdd">
-      <label>Nom</label><input name="name" required pattern="[a-zA-Z0-9][a-zA-Z0-9._-]*" placeholder="mon-api">
-      <label>URL du dépôt Git (ou dossier local)</label><input name="src" required placeholder="https://github.com/user/projet.git">
-      <label>Branche (optionnel)</label><input name="branch" placeholder="main">
-      <label>Port (variable PORT)</label><input name="port" type="number" placeholder="3000">
-      <label>Commande de lancement (vide = auto)</label><input name="script" placeholder="npm start">
-      <label>Commande de build (optionnel)</label><input name="build" placeholder="npm run build">
-      <label class="chk"><input type="checkbox" name="install" checked>npm install</label>
-      <label class="chk"><input type="checkbox" name="start" checked>Démarrer après l'installation</label>
-      <label class="chk"><input type="checkbox" name="autostart">Démarrer au lancement de DroidNode</label>
-      <br><button class="p" style="width:100%">Cloner et installer</button>
-      <p class="meta">Le clonage et <code>npm install</code> peuvent prendre quelques minutes sur téléphone.</p>
+      <label class="field" id="fSrc"><span>URL du dépôt Git</span><input class="input mono" name="src" required placeholder="https://github.com/moi/mon-api.git" value="${esc(pre.repo || '')}" autocomplete="off"></label>
+      <div class="row" style="align-items:flex-start">
+        <label class="field grow"><span>Nom</span><input class="input" name="name" required pattern="[a-zA-Z0-9][a-zA-Z0-9._\\-]*" placeholder="mon-api" value="${esc(pre.name || '')}"></label>
+        <label class="field" style="width:120px"><span>Port</span><input class="input" name="port" type="number" min="1" max="65535" placeholder="3000"></label>
+      </div>
+      <label class="field" id="fBranch"><span>Branche</span><input class="input" name="branch" placeholder="par défaut" value="${esc(pre.branch || '')}"></label>
+      <label class="field"><span>Commande de lancement</span><input class="input mono" name="script" placeholder="auto (npm start, node index.js…)"></label>
+      <label class="field"><span>Commande de build</span><input class="input mono" name="build" placeholder="optionnel — ex. npm run build"></label>
+      <div class="list-row"><div class="grow"><div class="t">npm install</div><div class="d">Installer les dépendances</div></div><label class="switch"><input type="checkbox" name="install" checked><span></span></label></div>
+      <div class="list-row"><div class="grow"><div class="t">Démarrer ensuite</div><div class="d">Lancer le serveur après l'installation</div></div><label class="switch"><input type="checkbox" name="start" checked><span></span></label></div>
+      <div class="list-row"><div class="grow"><div class="t">Démarrage automatique</div><div class="d">Au lancement de DroidNode / du téléphone</div></div><label class="switch"><input type="checkbox" name="autostart"><span></span></label></div>
+      <br><button class="btn pri block" style="min-height:48px">${ico('download', 'sm')}<span id="addLbl">Cloner et installer</span></button>
+      <p class="hint" style="text-align:center">Le clonage et <code>npm install</code> peuvent prendre quelques minutes sur téléphone.</p>
     </form>`);
-  $('#fAdd').onsubmit = async (e) => {
-    e.preventDefault(); const f = new FormData(e.target); const src = f.get('src').trim();
-    const body = { name: f.get('name').trim(), branch: f.get('branch').trim() || undefined, port: f.get('port') || undefined,
-      script: f.get('script').trim() || undefined, build: f.get('build').trim() || undefined,
-      install: !!f.get('install'), start: !!f.get('start'), autostart: !!f.get('autostart') };
-    if (src.startsWith('/') || src.startsWith('~')) body.dir = src; else body.repo = src;
-    setTimeout(refresh, 500);
-    const r = await act(e.submitter, () => api('POST', '/api/apps', body), `« ${body.name} » ajoutée`);
-    if (r) dlg.close(); else openLogs(body.name);
+  let mode = 'git';
+  const f = $('#fAdd', b);
+  f.src.addEventListener('input', () => { if (!f.name.dataset.touched) f.name.value = nameFromRepo(f.src.value); });
+  f.name.addEventListener('input', () => { f.name.dataset.touched = 1; });
+  const setMode = (m) => {
+    mode = m;
+    $$('#srcSeg button', b).forEach((x) => x.classList.toggle('on', x.dataset.s === m));
+    $('#ghPick', b).hidden = m !== 'gh'; f.hidden = m === 'gh';
+    $('#fSrc span', b).textContent = m === 'dir' ? 'Chemin du dossier sur le téléphone' : 'URL du dépôt Git';
+    f.src.placeholder = m === 'dir' ? '~/projets/mon-api' : 'https://github.com/moi/mon-api.git';
+    $('#fBranch', b).hidden = m === 'dir';
+    $('#addLbl', b).textContent = m === 'dir' ? 'Ajouter le dossier' : 'Cloner et installer';
+    if (m === 'gh') ghPicker($('#ghPick', b), (r) => { f.src.value = r.cloneUrl; f.name.value = nameFromRepo(r.name); f.branch.value = r.branch || ''; setMode('git'); });
+  };
+  $('#srcSeg', b).onclick = (e) => { const x = e.target.closest('[data-s]'); if (x) setMode(x.dataset.s); };
+  f.onsubmit = async (e) => {
+    e.preventDefault(); const d = new FormData(f); let src = d.get('src').trim();
+    const body = { name: d.get('name').trim(), port: d.get('port') || undefined, script: d.get('script').trim() || undefined, build: d.get('build').trim() || undefined,
+      install: !!d.get('install'), start: !!d.get('start'), autostart: !!d.get('autostart') };
+    if (mode === 'dir') body.dir = src;
+    else { if (/^[\w.-]+\/[\w.-]+$/.test(src)) src = `https://github.com/${src}.git`; body.repo = src; body.branch = d.get('branch').trim() || undefined; }
+    const btn = e.submitter; let pending = true;
+    // si l'installation dure, on affiche sa progression en direct
+    setTimeout(() => { if (pending && sheet.open) openLogs(body.name, true); }, 1200);
+    const r = await act(btn, () => api('POST', '/api/apps', body).finally(() => { pending = false; }), `« ${body.name} » est prête`, () => { go('apps'); return renderApps(); });
+    if (r && sheet.open && $('#sheetT').textContent.startsWith('Logs')) setTimeout(closeSheet, 1200);
   };
 }
-$('#btnAdd').onclick = openAdd;
 
-function openLogs(n) {
-  openDlg('Logs — ' + n, `<div class="row"><label class="chk" style="flex:1;margin:0"><input type="checkbox" id="lgAuto" checked>Auto-refresh</label><button id="lgClr" class="d">Vider</button></div><pre id="lg">…</pre>`);
-  const pre = $('#lg');
+/* ---------- logs */
+function colorLogs(txt) {
+  return txt.split('\n').map((l) => {
+    const e = esc(l);
+    if (l.startsWith('[droidnode')) return `<span class="s">${e}</span>`;
+    if (/\b(error|erreur|err!|failed|échec|exception)\b/i.test(l)) return `<span class="e">${e}</span>`;
+    if (/\b(warn|warning|deprecated)\b/i.test(l)) return `<span class="w">${e}</span>`;
+    return e;
+  }).join('\n');
+}
+function logPane(name, el, { lines = 300 } = {}) {
+  const pre = el; let last = '';
   const load = async () => {
-    try { const { logs } = await api('GET', '/api/apps/' + encodeURIComponent(n) + '/logs?lines=300');
-      const bottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 30; pre.textContent = logs || '(vide)'; if (bottom) pre.scrollTop = pre.scrollHeight; }
-    catch (e) { pre.textContent = e.message; }
+    try {
+      const { logs } = await api('GET', '/api/apps/' + enc(name) + '/logs?lines=' + lines);
+      if (logs === last) return; last = logs;
+      const bottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 40;
+      pre.innerHTML = logs ? colorLogs(logs) : '<span class="s">(aucun log)</span>';
+      if (bottom) pre.scrollTop = pre.scrollHeight;
+    } catch (e) { pre.textContent = e.message; }
   };
-  load(); pre.scrollTop = pre.scrollHeight;
-  dlgTimer = setInterval(() => $('#lgAuto')?.checked && load(), 1500);
-  $('#lgClr').onclick = () => api('DELETE', '/api/apps/' + encodeURIComponent(n) + '/logs').then(load);
+  return load;
+}
+function openLogs(n, installing) {
+  const b = openSheet('Logs', `
+    <div class="row" style="margin-bottom:12px"><label class="row grow small" style="gap:10px"><label class="switch"><input type="checkbox" id="lgAuto" checked><span></span></label>Suivi en direct</label>
+      <button class="btn sm" id="lgCopy">${ico('copy', 'sm')}Copier</button><button class="btn sm danger" id="lgClr">${ico('trash', 'sm')}Vider</button></div>
+    <pre class="term" id="lg" style="max-height:none;height:calc(92vh - 170px)"></pre>`, installing ? n + ' — installation en cours…' : n);
+  const pre = $('#lg', b); const load = logPane(n, pre);
+  load().then(() => (pre.scrollTop = pre.scrollHeight));
+  sheetTimer = setInterval(() => $('#lgAuto')?.checked && load(), 1200);
+  $('#lgCopy', b).onclick = () => copy(pre.textContent, 'Logs copiés');
+  $('#lgClr', b).onclick = (e) => act(e.currentTarget, () => api('DELETE', '/api/apps/' + enc(n) + '/logs'), null, load);
 }
 
+/* ---------- npm */
+async function openNpm(n) {
+  const u = '/api/apps/' + enc(n);
+  const b = openSheet('npm', '<div class="skel"></div><div class="skel" style="width:70%"></div>', n);
+  let scripts = {};
+  try { ({ scripts } = await api('GET', u + '/scripts')); } catch (e) { b.textContent = e.message; return; }
+  const names = Object.keys(scripts);
+  b.innerHTML = `
+    <div class="row" style="margin-bottom:14px">
+      <button class="btn soft grow" id="nInst">${ico('download', 'sm')}npm install</button>
+      <button class="btn grow" data-a="restart">${ico('restart', 'sm')}Relancer l'app</button></div>
+    <div class="card" style="padding:6px 14px;margin-bottom:14px">
+      ${names.length ? names.map((s, i) => `<div class="list-row enter" style="--d:${i}"><div class="ico-tile ${/build|compile/.test(s) ? 'blue' : /test|lint/.test(s) ? 'warn' : ''}">${ico(/test|lint/.test(s) ? 'check' : /build/.test(s) ? 'box' : /dev|watch/.test(s) ? 'eye' : 'bolt', 'sm')}</div>
+        <div class="grow" style="min-width:0"><div class="t">${esc(s)}</div><div class="d mono ellip">${esc(scripts[s])}</div></div>
+        <button class="btn sm pri" data-run="${esc(s)}">${ico('play', 'sm')}<span>Run</span></button></div>`).join('')
+        : '<div class="empty" style="padding:20px">Aucun script dans <code>package.json</code>.</div>'}
+    </div>
+    <div class="row small mut" style="margin-bottom:8px">${ico('term', 'sm term-ico')}Sortie (logs de l'app)</div>
+    <pre class="term" id="nOut" style="max-height:40vh"></pre>`;
+  const out = $('#nOut', b); const load = logPane(n, out, { lines: 120 });
+  load().then(() => (out.scrollTop = out.scrollHeight)); sheetTimer = setInterval(load, 1200);
+  $('#nInst', b).onclick = (e) => act(e.currentTarget, () => api('POST', u + '/install'), 'Dépendances installées');
+  b.querySelector('[data-a=restart]').onclick = (e) => act(e.currentTarget, () => api('POST', u + '/restart'), n + ' relancée');
+  $$('[data-run]', b).forEach((x) => (x.onclick = (e) => {
+    const s = x.dataset.run; out.scrollTop = out.scrollHeight;
+    act(e.currentTarget, () => api('POST', u + '/run', { script: s }), (r) => `npm run ${s} terminé (${(r.ms / 1000).toFixed(1)} s)`, load);
+  }));
+}
+
+/* ---------- git d'une app */
 async function openGit(n) {
-  const u = '/api/apps/' + encodeURIComponent(n);
-  openDlg('Git — ' + n, '<p class="meta">Chargement…</p>');
-  let g; try { g = await api('GET', u + '/git'); } catch (e) { $('#dlgB').textContent = e.message; return; }
-  if (!g.repo) { $('#dlgB').innerHTML = '<p>Pas un dépôt Git.</p>'; return; }
-  $('#dlgB').innerHTML = `
-    <div class="meta">${esc(g.remote)}<br>⎇ <b>${esc(g.branch)}</b> @ <code>${esc(g.head.slice(0, 7))}</code>
-      ${g.behind ? `<span class="upd"> · ${g.behind} commit(s) en retard</span>` : ''}${g.ahead ? ' · ' + g.ahead + ' en avance' : ''}
-      ${g.changes.length ? `<br>⚠ ${g.changes.length} fichier(s) modifié(s) localement` : ''}</div>
-    <div class="actions"><button id="gChk">🔍 Vérifier</button><button class="p" id="gUpd">⬇ Pull + restart</button></div>
-    <label>Changer de branche</label>
-    <div class="row"><select id="gBr" style="flex:1">${g.branches.map((b) => `<option ${b === g.branch ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select><button id="gCo">Checkout</button></div>
-    <label>Derniers commits</label>
-    ${g.log.map((c) => `<div class="commit"><code>${esc(c.hash)}</code> ${esc(c.subject)}<br><span class="meta">${esc(c.author)} · ${esc(c.date)}</span></div>`).join('')}`;
-  $('#gChk').onclick = (e) => act(e.target, () => api('POST', u + '/check'), (r) => r.behind ? r.behind + ' nouveau(x) commit(s)' : 'À jour').then(() => openGit(n));
-  $('#gUpd').onclick = (e) => act(e.target, () => api('POST', u + '/update'), (r) => r.updated ? 'Mis à jour' : 'Déjà à jour').then(() => openGit(n));
-  $('#gCo').onclick = (e) => act(e.target, () => api('POST', u + '/checkout', { branch: $('#gBr').value }), 'Branche changée').then(() => openGit(n));
+  const u = '/api/apps/' + enc(n);
+  const b = sheet.open && $('#sheetT').textContent.startsWith('Git') ? $('#sheetB') : openSheet('Git', '<div class="skel"></div><div class="skel"></div><div class="skel" style="width:60%"></div>', n);
+  let g; try { g = await api('GET', u + '/git'); } catch (e) { b.textContent = e.message; return; }
+  if (!g.repo) { b.innerHTML = '<div class="empty">Ce dossier n\'est pas un dépôt Git.</div>'; return; }
+  b.innerHTML = `
+    <div class="card enter" style="--d:0">
+      <div class="row"><div class="ico-tile">${ico('branch')}</div><div class="grow" style="min-width:0"><div class="t" style="font-weight:700">${esc(g.branch)} <code class="mut">@${esc(g.head.slice(0, 7))}</code></div>
+        <div class="small mut ellip">${esc(g.remote || 'pas de remote')}</div></div></div>
+      <div class="meta row" style="margin-top:12px;gap:6px">
+        ${g.behind ? `<span class="chip warn">${ico('download', 'xs')}${g.behind} en retard</span>` : '<span class="chip ok">' + ico('check', 'xs') + 'À jour</span>'}
+        ${g.ahead ? `<span class="chip info">${ico('up', 'xs')}${g.ahead} en avance</span>` : ''}
+        ${g.changes.length ? `<span class="chip warn">${ico('alert', 'xs')}${g.changes.length} modif. locale(s)</span>` : ''}</div>
+      <div class="row" style="margin-top:14px"><button class="btn grow" id="gChk">${ico('search', 'sm')}Vérifier</button><button class="btn pri grow" id="gUpd">${ico('download', 'sm')}Pull + relancer</button></div>
+    </div>
+    <div class="card enter" style="--d:1"><h3>${ico('branch', 'sm')}Branche</h3>
+      <div class="row"><select class="input grow" id="gBr">${g.branches.map((x) => `<option ${x === g.branch ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select><button class="btn" id="gCo">Checkout</button></div>
+      <p class="hint">Change de branche, réinstalle les dépendances et relance l'app.</p></div>
+    <div class="card enter" style="--d:2"><h3>${ico('commit', 'sm')}Derniers commits</h3>
+      ${g.log.map((c) => `<div class="commit"><code>${esc(c.hash)}</code><div class="grow" style="min-width:0"><div>${esc(c.subject)}</div><div class="small mut">${esc(c.author)} · ${esc(c.date)}</div></div></div>`).join('')}</div>
+    ${g.changes.length ? `<div class="card enter" style="--d:3"><h3>${ico('alert', 'sm')}Modifications locales</h3><pre class="term" style="min-height:0">${esc(g.changes.join('\n'))}</pre></div>` : ''}`;
+  const again = () => openGit(n);
+  $('#gChk', b).onclick = (e) => act(e.currentTarget, () => api('POST', u + '/check'), (r) => r.behind ? r.behind + ' nouveau(x) commit(s)' : 'Déjà à jour', again);
+  $('#gUpd', b).onclick = (e) => act(e.currentTarget, () => api('POST', u + '/update'), (r) => r.updated ? `Mis à jour ${r.from.slice(0, 7)} → ${r.to.slice(0, 7)}` : 'Déjà à jour', again);
+  $('#gCo', b).onclick = (e) => act(e.currentTarget, () => api('POST', u + '/checkout', { branch: $('#gBr').value }), 'Branche changée', again);
 }
 
+/* ---------- réglages d'une app */
 function openSettings(n) {
-  const a = apps.find((x) => x.name === n); const u = '/api/apps/' + encodeURIComponent(n);
-  openDlg('Réglages — ' + n, `
+  const a = apps.find((x) => x.name === n); if (!a) return;
+  const u = '/api/apps/' + enc(n);
+  const b = openSheet('Réglages', `
+    <div class="copy-line" style="margin-bottom:16px">${ico('folder', 'sm')}<code>${esc(a.dir)}</code><button class="btn sm ghost" data-copy="${esc(a.dir)}">${ico('copy', 'sm')}</button></div>
     <form id="fSet">
-      <p class="meta">📁 ${esc(a.dir)}</p>
-      <label>Commande de lancement</label><input name="script" value="${esc(a.script)}">
-      <label>Commande de build (après install/maj)</label><input name="build" value="${esc(a.build || '')}">
-      <label>Port</label><input name="port" type="number" value="${esc(a.port || '')}">
-      <label>Variables d'environnement (CLE=valeur, une par ligne)</label>
-      <textarea name="env" rows="4">${esc(Object.entries(a.env || {}).map(([k, v]) => k + '=' + v).join('\n'))}</textarea>
-      <label>Vérifier les mises à jour Git toutes les … minutes (0 = jamais)</label><input name="autoUpdate" type="number" min="0" value="${a.autoUpdate || 0}">
-      <label class="chk"><input type="checkbox" name="autostart" ${a.autostart ? 'checked' : ''}>Démarrer au lancement de DroidNode</label>
-      <label class="chk"><input type="checkbox" name="autorestart" ${a.autorestart ? 'checked' : ''}>Redémarrer automatiquement en cas de crash</label>
-      <br><button class="p" style="width:100%">Enregistrer</button>
+      <label class="field"><span>Commande de lancement</span><input class="input mono" name="script" value="${esc(a.script)}"></label>
+      <label class="field"><span>Commande de build (après install / mise à jour)</span><input class="input mono" name="build" value="${esc(a.build || '')}" placeholder="aucune"></label>
+      <div class="row" style="align-items:flex-start"><label class="field grow"><span>Port</span><input class="input" name="port" type="number" value="${esc(a.port || '')}"></label>
+        <label class="field grow"><span>Vérifier Git toutes les (min)</span><input class="input" name="autoUpdate" type="number" min="0" value="${a.autoUpdate || 0}"></label></div>
+      <label class="field"><span>Variables d'environnement (CLE=valeur, une par ligne)</span><textarea class="input" name="env" rows="4" placeholder="NODE_ENV=production">${esc(Object.entries(a.env || {}).map(([k, v]) => k + '=' + v).join('\n'))}</textarea></label>
+      <div class="list-row"><div class="grow"><div class="t">Démarrage automatique</div><div class="d">Au lancement de DroidNode</div></div><label class="switch"><input type="checkbox" name="autostart" ${a.autostart ? 'checked' : ''}><span></span></label></div>
+      <div class="list-row"><div class="grow"><div class="t">Relance après crash</div><div class="d">Délai progressif de 1 s à 30 s</div></div><label class="switch"><input type="checkbox" name="autorestart" ${a.autorestart ? 'checked' : ''}><span></span></label></div>
+      <br><button class="btn pri block" style="min-height:48px">${ico('check', 'sm')}Enregistrer</button>
     </form>
-    <br><div class="actions"><button id="sInst">📦 npm install</button><button class="d" id="sDel">🗑 Supprimer</button></div>`);
-  $('#fSet').onsubmit = (e) => {
+    <div class="sep"></div>
+    <div class="row"><button class="btn danger grow" id="sDel">${ico('trash', 'sm')}Supprimer l'app</button></div>`, n);
+  $('#fSet', b).onsubmit = async (e) => {
     e.preventDefault(); const f = new FormData(e.target); const env = {};
     for (const l of f.get('env').split('\n')) { const i = l.indexOf('='); if (i > 0) env[l.slice(0, i).trim()] = l.slice(i + 1).trim(); }
-    act(e.submitter, () => api('PATCH', u, { script: f.get('script'), build: f.get('build') || null, port: f.get('port'), env,
-      autoUpdate: f.get('autoUpdate'), autostart: !!f.get('autostart'), autorestart: !!f.get('autorestart') }), 'Enregistré — redémarrez l\'app pour appliquer').then(() => dlg.close());
+    const r = await act(e.submitter, () => api('PATCH', u, { script: f.get('script'), build: f.get('build') || null, port: f.get('port'), env,
+      autoUpdate: f.get('autoUpdate'), autostart: !!f.get('autostart'), autorestart: !!f.get('autorestart') }), 'Enregistré — relancez l\'app pour appliquer');
+    if (r) closeSheet();
   };
-  $('#sInst').onclick = (e) => act(e.target, () => api('POST', u + '/install'), 'Dépendances installées');
-  $('#sDel').onclick = (e) => {
+  $('#sDel', b).onclick = async (e) => {
     if (!confirm(`Supprimer « ${n} » ?`)) return;
     const files = a.dir.includes('/.droidnode/apps/') && confirm('Effacer aussi les fichiers clonés ?');
-    act(e.target, () => api('DELETE', u + (files ? '?files=1' : '')), 'Supprimée').then(() => dlg.close());
+    const r = await act(e.currentTarget, () => api('DELETE', u + (files ? '?files=1' : '')), 'App supprimée');
+    if (r) closeSheet();
   };
 }
 
-$('#btnMenu').onclick = async () => {
-  let info = {}; try { info = await api('GET', '/api/info'); } catch (_) {}
-  openDlg('DroidNode', `<p class="meta">v${esc(info.version)} · Node ${esc(info.node)} · démon pid ${esc(info.pid)} · uptime ${dur((info.uptime || 0) * 1000)}</p>
-    <div class="actions"><button id="mAll">⬇ Mettre à jour toutes les apps</button><button id="mSelf">🔄 Mettre à jour DroidNode</button><button class="d" id="mOut">Oublier le token</button></div>`);
-  $('#mAll').onclick = (e) => act(e.target, () => api('POST', '/api/update-all'), (r) => Object.entries(r).map(([k, v]) => k + ': ' + (v.error || (v.updated ? 'maj' : 'ok'))).join(' · ') || 'Aucune app Git');
-  $('#mSelf').onclick = (e) => act(e.target, () => api('POST', '/api/self-update'), (r) => r.updated ? 'DroidNode mis à jour — lancez « droidnode daemon restart »' : 'Déjà à jour');
-  $('#mOut').onclick = () => { try { localStorage.removeItem('dn_token'); } catch (_) {} location.reload(); };
-};
+/* ============================================================ PAGE : Git */
+let gitGlobal = null;
+function ghPicker(el, onPick) {
+  el.innerHTML = `
+    <div class="row" style="margin-bottom:12px"><input class="input grow" id="ghUser" placeholder="utilisateur GitHub (vide = mes dépôts)" autocomplete="off" value="${esc(ls.get('dn_ghuser', ''))}">
+      <button class="btn pri icon" id="ghGo" aria-label="Chercher">${ico('search', 'sm')}</button></div>
+    <input class="input" id="ghFilter" placeholder="Filtrer…" style="margin-bottom:6px" hidden>
+    <div id="ghList"></div>`;
+  let repos = [];
+  const cache = ghPicker.cache || (ghPicker.cache = {});
+  const draw = () => {
+    const q = $('#ghFilter', el).value.toLowerCase();
+    const inst = new Set(apps.map((a) => (a.repo || '').toLowerCase().replace(/\.git$/, '')));
+    const rs = repos.filter((r) => !q || r.fullName.toLowerCase().includes(q) || (r.description || '').toLowerCase().includes(q));
+    $('#ghList', el).innerHTML = rs.length ? rs.map((r, i) => `<div class="repo ${i < 12 ? 'enter' : ''}" style="--d:${i}">
+      <div class="ico-tile ${r.private ? 'warn' : 'gray'}">${ico(r.private ? 'lock' : 'branch', 'sm')}</div>
+      <div class="grow" style="min-width:0"><div class="t ellip">${esc(r.fullName)}</div>${r.description ? `<div class="d">${esc(r.description)}</div>` : ''}
+        <div class="row" style="gap:6px">${r.language ? `<span class="chip">${esc(r.language)}</span>` : ''}<span class="chip">${ico('branch', 'xs')}${esc(r.branch)}</span>${r.stars ? `<span class="chip">★ ${r.stars}</span>` : ''}</div></div>
+      ${inst.has(r.cloneUrl.toLowerCase().replace(/\.git$/, '')) ? `<span class="chip ok">${ico('check', 'xs')}Installé</span>` : `<button class="btn sm pri" data-pick="${esc(r.fullName)}">${ico('download', 'sm')}Installer</button>`}</div>`).join('')
+      : '<div class="empty" style="padding:20px">Aucun dépôt.</div>';
+  };
+  const load = async (btn) => {
+    const user = $('#ghUser', el).value.trim(); ls.set('dn_ghuser', user);
+    if (!user) {
+      const g = gitGlobal || (gitGlobal = await api('GET', '/api/git').catch(() => null));
+      if (g && !g.credentials.some((c) => c.host === 'github.com')) {
+        $('#ghList', el).innerHTML = `<div class="empty" style="padding:18px"><div class="big" style="width:56px;height:56px;border-radius:18px">${ico('cloud')}</div>Entrez un nom d'utilisateur GitHub pour voir ses dépôts publics,<br>ou ajoutez un token dans <b>Git → Identifiants HTTPS</b> pour lister vos dépôts privés.</div>`;
+        return;
+      }
+    }
+    if (!btn.forced && cache[user]) { repos = cache[user]; $('#ghFilter', el).hidden = repos.length < 6; draw(); return; }
+    $('#ghList', el).innerHTML = '<div class="skel"></div><div class="skel" style="width:80%"></div><div class="skel" style="width:60%"></div>';
+    const r = await act(btn, () => api('GET', '/api/github/repos' + (user ? '?user=' + enc(user) : '')), null, null);
+    if (!r) { $('#ghList', el).innerHTML = '<div class="empty" style="padding:20px">Impossible de charger les dépôts.</div>'; return; }
+    repos = cache[user] = r; $('#ghFilter', el).hidden = repos.length < 6; draw();
+  };
+  const force = () => { const b = $('#ghGo', el); b.forced = true; load(b).finally(() => { b.forced = false; }); };
+  $('#ghGo', el).onclick = force;
+  $('#ghUser', el).onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); force(); } };
+  $('#ghFilter', el).oninput = draw;
+  $('#ghList', el).onclick = (e) => { const b = e.target.closest('[data-pick]'); if (b) onPick(repos.find((r) => r.fullName === b.dataset.pick)); };
+  load($('#ghGo', el));
+}
+async function renderGit(first) {
+  const el = $('[data-page=git]');
+  if (first || !gitGlobal) {
+    try { [gitGlobal, apps] = await Promise.all([api('GET', '/api/git'), api('GET', '/api/apps')]); } catch (_) { return; }
+  } else { try { apps = await api('GET', '/api/apps'); } catch (_) { return; } }
+  const g = gitGlobal; const repos = apps.filter((a) => a.repo || a.git);
+  setSub(`${repos.length} dépôt(s) installé(s)`);
+  const reposHtml = repos.length ? repos.map((a) => `<div class="list-row" data-n="${esc(a.name)}"><div class="ico-tile ${a.updateAvailable ? 'warn' : ''}">${ico(a.updateAvailable ? 'up' : 'branch', 'sm')}</div>
+      <div class="grow" style="min-width:0"><div class="t">${esc(a.name)} <span class="chip" style="height:22px">${esc(a.branch || '?')}</span></div><div class="d ellip mono">${esc(a.repo || a.dir)}</div></div>
+      <button class="btn sm ghost icon" data-a="git" aria-label="Détails">${ico('chev', 'sm')}</button>
+      <button class="btn sm ${a.updateAvailable ? 'warn' : ''}" data-gu="${esc(a.name)}">${ico('download', 'sm')}${a.updateAvailable ? 'MàJ' : 'Pull'}</button></div>`).join('')
+    : '<div class="empty" style="padding:16px">Aucun dépôt installé.</div>';
+  if (!first && el.dataset.ready) { $('#gRepos').innerHTML = reposHtml; return; }
+  el.dataset.ready = 1;
+  el.innerHTML = `<div class="cols">
+    <div class="stack">
+      <div class="card enter" style="--d:0"><div class="row" style="margin-bottom:10px"><h3 class="grow" style="margin:0">${ico('download', 'sm')}Dépôts installés</h3>
+        <button class="btn sm" id="gChkAll">${ico('search', 'sm')}Tout vérifier</button><button class="btn sm pri" id="gUpdAll">${ico('download', 'sm')}Tout mettre à jour</button></div>
+        <div id="gRepos">${reposHtml}</div></div>
+      <div class="card enter" style="--d:1"><h3>${ico('cloud', 'sm')}Explorer GitHub</h3><p class="sub">Installez un dépôt sur le téléphone en un geste.</p><div id="gGh"></div></div>
+    </div>
+    <div class="stack">
+      <div class="card enter" style="--d:2"><h3>${ico('user', 'sm')}Identité Git</h3><p class="sub">Utilisée pour les commits faits sur le téléphone.</p>
+        <form id="fId"><label class="field"><span>Nom</span><input class="input" name="name" value="${esc(g.name)}" placeholder="Prénom Nom"></label>
+        <label class="field"><span>E-mail</span><input class="input" name="email" type="email" value="${esc(g.email)}" placeholder="moi@exemple.com"></label>
+        <button class="btn soft block">${ico('check', 'sm')}Enregistrer</button></form></div>
+      <div class="card enter" style="--d:3"><h3>${ico('key', 'sm')}Identifiants HTTPS</h3><p class="sub">Tokens d'accès pour cloner et mettre à jour des dépôts privés.</p>
+        <div id="gCreds">${credsHtml(g)}</div>
+        <details style="margin-top:12px"><summary class="btn sm soft" style="list-style:none;display:inline-flex">${ico('plus', 'sm')}Ajouter un token</summary>
+          <form id="fCred" style="margin-top:12px"><div class="row" style="align-items:flex-start"><label class="field grow"><span>Hôte</span><input class="input" name="host" value="github.com" required></label>
+          <label class="field grow"><span>Utilisateur</span><input class="input" name="username" placeholder="x-access-token"></label></div>
+          <label class="field"><span>Token (Personal Access Token)</span><input class="input mono" name="token" type="password" required autocomplete="off"></label>
+          <p class="hint">GitHub → Settings → Developer settings → Personal access tokens. Droit « Contents : read » suffisant pour cloner.</p>
+          <button class="btn pri block">${ico('lock', 'sm')}Enregistrer le token</button></form></details></div>
+      <div class="card enter" style="--d:4"><h3>${ico('shield', 'sm')}Clé SSH</h3><div id="gSsh">${sshHtml(g)}</div></div>
+    </div></div>`;
+  ghPicker($('#gGh'), (r) => openAdd({ repo: r.cloneUrl, name: nameFromRepo(r.name), branch: r.branch }));
+  $('#fId').onsubmit = (e) => { e.preventDefault(); const f = new FormData(e.target); act(e.submitter, async () => { gitGlobal = await api('PATCH', '/api/git/identity', { name: f.get('name'), email: f.get('email') }); }, 'Identité enregistrée', null); };
+  $('#fCred').onsubmit = (e) => { e.preventDefault(); const f = new FormData(e.target);
+    act(e.submitter, async () => { gitGlobal = await api('POST', '/api/git/credentials', Object.fromEntries(f)); }, 'Token enregistré', () => { $('#gCreds').innerHTML = credsHtml(gitGlobal); e.target.reset(); e.target.host.value = 'github.com'; e.target.closest('details').open = false; }); };
+  $('#gCreds').onclick = (e) => { const b = e.target.closest('[data-del]'); if (!b || !confirm('Supprimer le token pour ' + b.dataset.del + ' ?')) return;
+    act(b, async () => { gitGlobal = await api('DELETE', '/api/git/credentials/' + enc(b.dataset.del)); }, 'Token supprimé', () => { $('#gCreds').innerHTML = credsHtml(gitGlobal); }); };
+  $('#gSsh').onclick = (e) => { const b = e.target.closest('#sshGen'); if (b) act(b, async () => { gitGlobal = await api('POST', '/api/git/ssh', {}); }, 'Clé SSH créée', () => { $('#gSsh').innerHTML = sshHtml(gitGlobal); }); };
+  $('#gRepos').onclick = (e) => {
+    const u = e.target.closest('[data-gu]'); if (u) return act(u, () => api('POST', '/api/apps/' + enc(u.dataset.gu) + '/update'), (r) => r.updated ? `${u.dataset.gu} : ${r.from.slice(0, 7)} → ${r.to.slice(0, 7)}` : `${u.dataset.gu} : déjà à jour`);
+    const d = e.target.closest('[data-a=git]'); if (d) openGit(d.closest('[data-n]').dataset.n);
+  };
+  $('#gChkAll').onclick = (e) => act(e.currentTarget, async () => { let n = 0; for (const a of repos) { try { const r = await api('POST', '/api/apps/' + enc(a.name) + '/check'); if (r.behind) n++; } catch (_) {} } return n; }, (n) => n ? `${n} dépôt(s) à mettre à jour` : 'Tout est à jour');
+  $('#gUpdAll').onclick = (e) => act(e.currentTarget, () => api('POST', '/api/update-all'), (r) => Object.entries(r).map(([k, v]) => k + ' : ' + (v.error ? 'erreur' : v.updated ? 'mis à jour' : 'à jour')).join(' · ') || 'Aucun dépôt');
+}
+function credsHtml(g) {
+  return g.credentials.length ? g.credentials.map((c) => `<div class="list-row"><div class="ico-tile blue">${ico('key', 'sm')}</div><div class="grow"><div class="t">${esc(c.host)}</div><div class="d mono">${esc(c.username)} · ${esc(c.token)}</div></div>
+    <button class="btn sm danger icon" data-del="${esc(c.host)}" aria-label="Supprimer">${ico('trash', 'sm')}</button></div>`).join('') : '<p class="small mut" style="margin:0">Aucun token enregistré.</p>';
+}
+function sshHtml(g) {
+  return g.ssh ? `<p class="sub">Ajoutez cette clé publique sur GitHub (Settings → SSH keys) pour utiliser les URL <code>git@…</code>.</p>
+    <div class="copy-line"><code>${esc(g.ssh.key)}</code><button class="btn sm pri" data-copy="${esc(g.ssh.key)}" data-copy-msg="Clé publique copiée">${ico('copy', 'sm')}Copier</button></div>`
+    : `<p class="sub">Aucune clé SSH sur ce téléphone.</p><button class="btn soft" id="sshGen">${ico('key', 'sm')}Générer une clé ed25519</button>`;
+}
 
-$('#tokBtn').onclick = () => { token = $('#tokIn').value.trim(); try { localStorage.setItem('dn_token', token); } catch (_) {} refresh(); };
-api('GET', '/api/info').then((i) => ($('#ver').textContent = 'v' + i.version)).catch(() => {});
-refresh(); setInterval(() => { if (!dlg.open && !document.hidden) refresh(); }, 3000);
+/* ============================================================ PAGE : Réseau */
+const KIND = { wifi: ['wifi', 'Wi-Fi', ''], ethernet: ['plug', 'Ethernet / USB', 'blue'], mobile: ['signal', 'Données mobiles', 'warn'], vpn: ['shield', 'VPN', 'blue'], loopback: ['loop', 'Boucle locale', 'gray'], other: ['globe', 'Autre', 'gray'] };
+let netCfg = null;
+async function renderNet(first) {
+  const el = $('[data-page=net]');
+  let n, c; try { [n, c] = await Promise.all([api('GET', '/api/network'), api('GET', '/api/config')]); } catch (_) { return; }
+  netCfg = c;
+  const ext = n.interfaces.filter((i) => !i.internal);
+  setSub(`${ext.length} interface(s) active(s) · ${n.hostname}`);
+  const w = n.wifi;
+  const wifiHtml = w && w.ip !== '0.0.0.0' && w.supplicant_state === 'COMPLETED'
+    ? `<div class="row"><div class="ico-tile" style="width:52px;height:52px;border-radius:16px">${ico('wifi')}</div><div class="grow"><div style="font-weight:750;font-size:18px">${esc(String(w.ssid || '').replace(/^"|"$/g, ''))}</div>
+       <div class="small mut">${esc(w.ip)} · ${w.rssi} dBm · ${w.link_speed_mbps} Mb/s · ${w.frequency_mhz >= 5000 ? '5 GHz' : '2,4 GHz'}</div></div></div>`
+    : w ? `<div class="row"><div class="ico-tile gray" style="width:52px;height:52px;border-radius:16px">${ico('wifi')}</div><div class="grow"><div style="font-weight:700">Wi-Fi non connecté</div><div class="small mut">${esc(w.supplicant_state || '')}</div></div></div>`
+    : `<div class="row"><div class="ico-tile gray" style="width:52px;height:52px;border-radius:16px">${ico('wifi')}</div><div class="grow"><div style="font-weight:700">Détails Wi-Fi indisponibles</div>
+       <div class="small mut">Installez <code>pkg install termux-api</code> et l'app Termux:API pour voir le SSID, le signal et piloter le Wi-Fi.</div></div></div>`;
+  const ifHtml = n.interfaces.map((i, k) => { const [ic, lbl, cl] = KIND[i.kind] || KIND.other; return `<div class="list-row ${first ? 'enter' : ''}" style="--d:${k}"><div class="ico-tile ${cl}">${ico(ic, 'sm')}</div>
+    <div class="grow" style="min-width:0"><div class="t">${esc(i.name)} <span class="chip" style="height:22px">${lbl}</span></div>
+      ${i.addresses.map((a) => `<div class="d mono row" style="gap:6px">${esc(a.cidr || a.address)} <button class="btn sm ghost" style="min-height:24px;padding:0 6px" data-copy="${esc(a.address)}" aria-label="Copier">${ico('copy', 'xs')}</button></div>`).join('')}
+      ${i.mac ? `<div class="d mono">MAC ${esc(i.mac)}</div>` : ''}</div></div>`; }).join('');
+  const lanIps = ext.flatMap((i) => i.addresses.filter((a) => a.family === 'IPv4').map((a) => ({ ip: a.address, iface: i.name })));
+  const mode = c.host === '127.0.0.1' || c.host === 'localhost' ? 'local' : c.host === '0.0.0.0' ? 'all' : 'one';
+  const portsHtml = n.ports.list.length ? `<div style="overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">
+      <tr class="mut" style="text-align:left"><th style="padding:6px 0">Port</th><th>Adresse</th><th>App</th></tr>
+      ${n.ports.list.map((p) => `<tr style="border-top:1px solid var(--line)"><td style="padding:8px 0" class="mono"><b>${p.port}</b></td><td class="mono mut">${esc(p.address)}</td><td>${p.app ? `<span class="chip ok">${esc(p.app)}</span>` : '<span class="mut">—</span>'}</td></tr>`).join('')}</table></div>`
+    : `<p class="small mut" style="margin:0">${n.ports.available ? 'Aucun port en écoute.' : 'Android ne permet pas de lister les ports sur cet appareil.'}</p>`;
+
+  if (!first && el.dataset.ready) {
+    $('#nWifi').innerHTML = wifiHtml; $('#nIfs').innerHTML = ifHtml; $('#nPorts').innerHTML = portsHtml; $('#nUrls').innerHTML = urlsHtml(c); $('#nRestart').hidden = !c.needsRestart; return;
+  }
+  el.dataset.ready = 1;
+  el.innerHTML = `
+    <div class="banner" id="nRestart" ${c.needsRestart ? '' : 'hidden'}>${ico('alert')}<div class="grow">Nouveaux réglages d'écoute enregistrés. Redémarrez le démon pour les appliquer.</div><button class="btn sm pri" data-restart>${ico('restart', 'sm')}Redémarrer</button></div>
+    <div class="cols">
+    <div class="stack">
+      <div class="card enter" style="--d:0"><div id="nWifi">${wifiHtml}</div>
+        ${n.termuxApi ? `<div class="row" style="margin-top:14px"><button class="btn grow" id="wScan">${ico('radar', 'sm')}Scanner</button><button class="btn grow" id="wOn">${ico('wifi', 'sm')}Activer</button><button class="btn grow danger" id="wOff">${ico('power', 'sm')}Couper</button></div>` : ''}</div>
+      <div class="card enter" style="--d:1"><h3>${ico('globe', 'sm')}Interfaces réseau</h3><p class="sub">Adresses de ce téléphone sur chaque réseau.</p><div id="nIfs">${ifHtml}</div></div>
+      <div class="card enter" style="--d:2"><h3>${ico('pulse', 'sm')}Diagnostic</h3><p class="sub">Résolution DNS et connexion TCP, avec latence.</p>
+        <form id="fProbe" class="row" style="align-items:stretch"><input class="input grow" name="host" placeholder="github.com" value="github.com" style="min-width:140px"><input class="input" name="port" type="number" value="443" style="width:90px"><button class="btn pri">${ico('bolt', 'sm')}Tester</button></form>
+        <div class="row" style="gap:6px;margin-top:10px">${[['github.com', 443], ['registry.npmjs.org', 443], ['1.1.1.1', 53], ['127.0.0.1', c.listening.port]].map(([h, p]) => `<button class="chip" data-probe="${h}:${p}">${h}:${p}</button>`).join('')}</div>
+        <div id="probeOut" style="margin-top:12px"></div></div>
+    </div>
+    <div class="stack">
+      <div class="card enter" style="--d:3"><h3>${ico('lock', 'sm')}Accès à l'interface</h3><p class="sub">Choisissez qui peut ouvrir ce panneau. Le token reste exigé.</p>
+        <div class="seg" id="lMode" style="margin-bottom:12px"><button data-m="local" class="${mode === 'local' ? 'on' : ''}">Téléphone</button><button data-m="all" class="${mode === 'all' ? 'on' : ''}">Tout le réseau</button><button data-m="one" class="${mode === 'one' ? 'on' : ''}">Interface</button></div>
+        <div id="lOne" ${mode === 'one' ? '' : 'hidden'}><label class="field"><span>Interface</span><select class="input" id="lIp">${lanIps.map((x) => `<option value="${esc(x.ip)}" ${x.ip === c.host ? 'selected' : ''}>${esc(x.ip)} (${esc(x.iface)})</option>`).join('') || '<option value="">aucune</option>'}</select></label></div>
+        <label class="field"><span>Port du panneau</span><input class="input" id="lPort" type="number" min="1024" max="65535" value="${c.port}"></label>
+        <p class="hint" id="lWarn" ${mode === 'local' ? 'hidden' : ''}>${ico('alert', 'xs')} L'API permet d'exécuter des commandes : n'ouvrez l'accès que sur un réseau de confiance.</p>
+        <div class="row"><button class="btn pri grow" id="lSave">${ico('check', 'sm')}Enregistrer</button><button class="btn grow" data-restart>${ico('restart', 'sm')}Redémarrer le démon</button></div>
+        <div class="sep"></div><div class="small mut" style="margin-bottom:8px;font-weight:600">Adresses du panneau</div><div id="nUrls">${urlsHtml(c)}</div></div>
+      <div class="card enter" style="--d:4"><h3>${ico('plug', 'sm')}Ports en écoute</h3><div id="nPorts">${portsHtml}</div></div>
+    </div></div>`;
+  let lm = mode;
+  $('#lMode').onclick = (e) => { const b = e.target.closest('[data-m]'); if (!b) return; lm = b.dataset.m; $$('#lMode button').forEach((x) => x.classList.toggle('on', x === b)); $('#lOne').hidden = lm !== 'one'; $('#lWarn').hidden = lm === 'local'; };
+  $('#lSave').onclick = (e) => { const host = lm === 'local' ? '127.0.0.1' : lm === 'all' ? '0.0.0.0' : $('#lIp').value;
+    act(e.currentTarget, () => api('PATCH', '/api/config', { host, port: Number($('#lPort').value) }), 'Enregistré — redémarrez le démon pour appliquer', () => renderNet(false)); };
+  el.onclick = (e) => {
+    if (e.target.closest('[data-restart]')) return restartDaemon();
+    const p = e.target.closest('[data-probe]'); if (p) { const [h, port] = p.dataset.probe.split(':'); const f = $('#fProbe'); f.host.value = h; f.port.value = port; f.requestSubmit(); }
+  };
+  $('#fProbe').onsubmit = async (e) => {
+    e.preventDefault(); const f = new FormData(e.target); const out = $('#probeOut');
+    const r = await act(e.submitter, () => api('POST', '/api/network/probe', { host: f.get('host').trim(), port: Number(f.get('port')) }), null, null);
+    if (!r) return;
+    const step = (lbl, s) => s ? `<div class="list-row enter"><div class="ico-tile ${s.ok ? '' : 'warn'}">${ico(s.ok ? 'check' : 'x', 'sm')}</div><div class="grow"><div class="t">${lbl}</div><div class="d">${s.ok ? (s.address ? esc(s.address) + ' · ' : '') + 'OK' : esc(s.error)}</div></div><b class="${s.ok ? '' : 'mut'}">${s.ms} ms</b></div>` : '';
+    out.innerHTML = step('DNS', r.dns) + step(`TCP ${esc(r.host)}:${r.port}`, r.tcp);
+  };
+  if (n.termuxApi) {
+    $('#wOn').onclick = (e) => act(e.currentTarget, () => api('POST', '/api/network/wifi', { enabled: true }), 'Wi-Fi activé', () => sleep(2500).then(() => renderNet(false)));
+    $('#wOff').onclick = (e) => { if (confirm('Couper le Wi-Fi ? Si vous pilotez depuis un autre appareil, vous perdrez l\'accès.')) act(e.currentTarget, () => api('POST', '/api/network/wifi', { enabled: false }), 'Wi-Fi coupé', () => renderNet(false)); };
+    $('#wScan').onclick = (e) => act(e.currentTarget, () => api('GET', '/api/network/wifi/scan'), null, null).then((list) => {
+      if (!list) return;
+      openSheet('Réseaux Wi-Fi', list.map((x, i) => `<div class="list-row enter" style="--d:${i}"><div class="ico-tile ${x.rssi > -60 ? '' : x.rssi > -75 ? 'warn' : 'gray'}">${ico('wifi', 'sm')}</div>
+        <div class="grow"><div class="t">${esc(x.ssid || '(masqué)')}</div><div class="d">${x.frequency >= 5000 ? '5 GHz' : '2,4 GHz'} · ${/WPA|WEP/.test(x.security || '') ? 'sécurisé' : 'ouvert'}</div></div><b class="small">${x.rssi} dBm</b></div>`).join('') || '<div class="empty">Aucun réseau.</div>', `${list.length} réseau(x)`);
+    });
+  }
+}
+function urlsHtml(c) {
+  return c.urls.map((u) => `<div class="copy-line" style="margin-bottom:8px"><code title="${esc(u.label)}">${esc(u.url)}</code><span class="small mut ellip" style="max-width:35%">${esc(u.label)}</span>
+    <button class="btn sm ghost" data-copy="${esc(u.url + '/#token=' + token)}" data-copy-msg="Lien avec token copié" aria-label="Copier">${ico('copy', 'sm')}</button></div>`).join('')
+    + (c.listening.host === '127.0.0.1' ? '<p class="hint">Passez en « Tout le réseau » pour piloter le téléphone depuis une tablette ou un PC sur le même Wi-Fi.</p>' : '');
+}
+async function restartDaemon() {
+  let c = netCfg; try { c = await api('GET', '/api/config'); } catch (_) {}
+  if (!confirm('Redémarrer le démon ? Les apps en « démarrage automatique » seront relancées, les autres arrêtées.')) return;
+  const o = document.createElement('div'); o.className = 'overlay'; o.innerHTML = '<div class="box"><div class="loader"></div><b>Redémarrage du démon…</b><p class="small mut" id="rsMsg">Arrêt des apps</p></div>';
+  document.body.appendChild(o);
+  try { await api('POST', '/api/daemon/restart'); } catch (_) {}
+  const local = ['localhost', '127.0.0.1'].includes(location.hostname);
+  const host = c && c.host !== '0.0.0.0' && c.host !== '127.0.0.1' ? c.host : location.hostname;
+  if (c && c.host === '127.0.0.1' && !local) { $('#rsMsg').textContent = 'Accès limité à ce téléphone : cet appareil ne pourra plus se connecter.'; return; }
+  const base = c ? `${location.protocol}//${host}:${c.port}` : location.origin;
+  await sleep(1200);
+  for (let i = 0; i < 60; i++) {
+    try { const r = await fetch(base + '/api/info', { headers: { Authorization: 'Bearer ' + token }, mode: base === location.origin ? 'same-origin' : 'no-cors' }); if (r.ok || r.type === 'opaque') break; } catch (_) {}
+    $('#rsMsg').textContent = 'Attente du démon… ' + (i + 1); await sleep(700);
+  }
+  if (base !== location.origin) location.href = base + '/#token=' + token; else location.reload();
+}
+
+/* ============================================================ PAGE : Système */
+function gauge(label, frac, txt, det, icon) {
+  const R = 44; const C = 2 * Math.PI * R; const f = frac == null ? 0 : Math.max(0, Math.min(1, frac));
+  const col = f > 0.9 ? 'var(--bad)' : f > 0.75 ? 'var(--warn)' : 'var(--acc)';
+  return `<div class="gauge" data-g="${label}"><svg viewBox="0 0 100 100"><circle class="track" cx="50" cy="50" r="${R}" fill="none" stroke-width="8"/>
+    <circle class="val" cx="50" cy="50" r="${R}" fill="none" stroke-width="8" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C}" data-off="${C * (1 - f)}" style="stroke:${col}" transform="rotate(-90 50 50)"/>
+    <text x="50" y="57" text-anchor="middle">${esc(txt)}</text></svg><div class="lbl row" style="justify-content:center;gap:6px">${ico(icon, 'xs')}${esc(label)}</div><div class="det">${esc(det)}</div></div>`;
+}
+async function renderSys(first) {
+  const el = $('[data-page=sys]');
+  let s; try { s = await api('GET', '/api/system'); } catch (_) { return; }
+  setSub(`${s.hostname} · ${s.termux ? 'Android / Termux' : s.platform}`);
+  const memUsed = s.memory.total - s.memory.free;
+  const st = s.storage; const bat = s.battery;
+  const cpu = s.cpu.usage != null ? s.cpu.usage : Math.min(1, s.cpu.load[0] / s.cpu.cores);
+  const gauges = gauge('CPU', cpu, Math.round(cpu * 100) + '%', `${s.cpu.cores} cœurs · charge ${s.cpu.load[0].toFixed(2)}`, 'cpu')
+    + gauge('Mémoire', memUsed / s.memory.total, Math.round(memUsed / s.memory.total * 100) + '%', `${bytes(memUsed)} / ${bytes(s.memory.total)}`, 'ram')
+    + (st ? gauge('Stockage', 1 - st.free / st.total, Math.round((1 - st.free / st.total) * 100) + '%', `${bytes(st.free)} libres`, 'hdd') : gauge('Stockage', null, '—', 'indisponible', 'hdd'))
+    + (bat ? gauge('Batterie', bat.percentage / 100, bat.percentage + '%', `${bat.status === 'CHARGING' ? 'En charge' : bat.status === 'FULL' ? 'Pleine' : 'Sur batterie'} · ${bat.temperature?.toFixed?.(0) ?? '?'} °C`, 'battery')
+      : gauge('Batterie', null, '—', s.termux ? 'termux-api requis' : 'indisponible', 'battery'));
+  const kv = (o) => `<dl class="kv">${o.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
+  const info = kv([['Appareil', s.hostname], ['Système', `${s.termux ? 'Android (Termux)' : s.platform} · ${s.arch}`], ['Noyau', s.release], ['Processeur', s.cpu.model], ['Allumé depuis', dur(s.uptime * 1000)]]);
+  const vers = kv([['Node.js', s.versions.node], ['npm', s.versions.npm || 'absent'], ['Git', s.versions.git || 'absent'], ['DroidNode', 'v' + s.daemon.version]]);
+  const dmn = kv([['PID', s.daemon.pid], ['Actif depuis', dur(s.daemon.uptime * 1000)], ['Mémoire', bytes(s.daemon.memory)], ['Données', s.data ? bytes(s.data.free) + ' libres' : '—']]);
+  if (!first && el.dataset.ready) {
+    $('#sGauges').innerHTML = gauges; $('#sInfo').innerHTML = info; $('#sDmn').innerHTML = dmn;
+  } else {
+    el.dataset.ready = 1;
+    el.innerHTML = `<div class="gauges" id="sGauges">${gauges}</div>
+      <div class="cols three">
+        <div class="card enter" style="--d:1"><h3>${ico('phone', 'sm')}Appareil</h3><div id="sInfo">${info}</div></div>
+        <div class="card enter" style="--d:2"><h3>${ico('npm', 'sm')}Versions</h3>${vers}</div>
+        <div class="card enter" style="--d:3"><h3>${ico('pulse', 'sm')}Démon DroidNode</h3><div id="sDmn">${dmn}</div>
+          <div class="row" style="margin-top:14px"><button class="btn sm grow" id="sLogs">${ico('term', 'sm')}Journal</button><button class="btn sm grow" id="sRst">${ico('restart', 'sm')}Redémarrer</button></div></div>
+      </div>`;
+    $('#sLogs').onclick = openDaemonLogs; $('#sRst').onclick = restartDaemon;
+  }
+  requestAnimationFrame(() => requestAnimationFrame(() => $$('#sGauges .val').forEach((c) => (c.style.strokeDashoffset = c.dataset.off))));
+  // conserver l'animation en partant de la valeur précédente
+  $$('#sGauges .val').forEach((c) => { const prev = renderSys.prev?.[c.closest('[data-g]').dataset.g]; if (prev != null) c.style.strokeDashoffset = prev; });
+  renderSys.prev = Object.fromEntries($$('#sGauges .val').map((c) => [c.closest('[data-g]').dataset.g, c.dataset.off]));
+}
+function openDaemonLogs() {
+  const b = openSheet('Journal du démon', '<pre class="term" id="dLg" style="max-height:none;height:calc(92vh - 120px)"></pre>');
+  const pre = $('#dLg', b);
+  const load = async () => { try { const { logs } = await api('GET', '/api/daemon/logs?lines=300'); pre.innerHTML = colorLogs(logs || '(vide)'); pre.scrollTop = pre.scrollHeight; } catch (e) { pre.textContent = e.message; } };
+  load(); sheetTimer = setInterval(load, 3000);
+}
+
+/* ============================================================ PAGE : Réglages */
+async function renderSet(first) {
+  const el = $('[data-page=set]');
+  let info = {}, cfg = null;
+  try { [info, cfg] = await Promise.all([api('GET', '/api/info'), api('GET', '/api/config')]); } catch (_) { return; }
+  setSub('DroidNode v' + info.version);
+  if (!first && el.dataset.ready) { $('#bootSw').checked = cfg.boot.enabled; return; }
+  el.dataset.ready = 1;
+  const seg = (id, opts, cur) => `<div class="seg" id="${id}">${opts.map(([v, l, i]) => `<button data-v="${v}" class="${String(cur) === String(v) ? 'on' : ''}">${i ? ico(i, 'xs') + ' ' : ''}${l}</button>`).join('')}</div>`;
+  el.innerHTML = `<div class="cols">
+    <div class="stack">
+      <div class="card enter" style="--d:0"><h3>${ico('palette', 'sm')}Apparence</h3><p class="sub">Thème, couleur et animations de l'interface.</p>
+        <div class="field"><span class="small mut" style="font-weight:600;display:block;margin-bottom:6px">Thème</span>${seg('pTheme', [['auto', 'Auto', 'auto'], ['light', 'Clair', 'sun'], ['dark', 'Sombre', 'moon']], prefs.theme)}</div>
+        <div class="field"><span class="small mut" style="font-weight:600;display:block;margin-bottom:8px">Couleur d'accent</span><div class="swatches" id="pAcc">${Object.entries(ACCENTS).map(([k, [c]]) => `<button class="swatch ${prefs.accent === k ? 'on' : ''}" data-v="${k}" style="background:${c}" aria-label="${k}"></button>`).join('')}</div></div>
+        <div class="field"><span class="small mut" style="font-weight:600;display:block;margin-bottom:6px">Animations</span>${seg('pMotion', [['auto', 'Système'], ['on', 'Activées'], ['off', 'Désactivées']], prefs.motion)}</div>
+        <div class="field" style="margin:0"><span class="small mut" style="font-weight:600;display:block;margin-bottom:6px">Actualisation automatique</span>${seg('pRefresh', [[1, '1 s'], [3, '3 s'], [10, '10 s'], [0, 'Manuelle']], prefs.refresh)}</div></div>
+      <div class="card enter" style="--d:1"><h3>${ico('power', 'sm')}Démarrage</h3>
+        <div class="list-row"><div class="grow"><div class="t">Lancer au démarrage du téléphone</div><div class="d">${cfg.boot.termux ? 'Nécessite l\'app Termux:Boot (F-Droid), ouverte une fois.' : 'Disponible uniquement dans Termux.'}</div></div>
+          <label class="switch"><input type="checkbox" id="bootSw" ${cfg.boot.enabled ? 'checked' : ''}><span></span></label></div>
+        <div class="list-row"><div class="grow"><div class="t">Démon</div><div class="d">pid ${info.pid} · actif depuis ${dur(info.uptime * 1000)}</div></div>
+          <button class="btn sm" id="dRst">${ico('restart', 'sm')}Redémarrer</button><button class="btn sm danger icon" id="dStop" aria-label="Arrêter">${ico('power', 'sm')}</button></div></div>
+    </div>
+    <div class="stack">
+      <div class="card enter" style="--d:2"><h3>${ico('lock', 'sm')}Sécurité</h3><p class="sub">Le token protège l'accès à l'API et au panneau.</p>
+        <div class="copy-line" style="margin-bottom:10px"><code id="tokView">••••••••••••${esc(token.slice(-4))}</code>
+          <button class="btn sm ghost icon" id="tokEye" aria-label="Afficher">${ico('eye', 'sm')}</button><button class="btn sm ghost icon" data-copy="${esc(token)}" data-copy-msg="Token copié" aria-label="Copier">${ico('copy', 'sm')}</button></div>
+        <div class="row"><button class="btn grow" id="tokNew">${ico('refresh', 'sm')}Nouveau token</button><button class="btn grow danger" id="tokOut">${ico('x', 'sm')}Se déconnecter</button></div>
+        <p class="hint">Après un nouveau token, les autres appareils connectés devront se reconnecter.</p></div>
+      <div class="card enter" style="--d:3"><h3>${ico('up', 'sm')}Mises à jour</h3>
+        <div class="list-row"><div class="ico-tile">${ico('logo', 'sm')}</div><div class="grow"><div class="t">DroidNode v${esc(info.version)}</div><div class="d">Node ${esc(info.node)} · ${esc(info.platform)}</div></div>
+          <button class="btn sm pri" id="selfUpd">${ico('download', 'sm')}Mettre à jour</button></div>
+        <div class="list-row"><div class="ico-tile blue">${ico('branch', 'sm')}</div><div class="grow"><div class="t">Toutes les apps</div><div class="d">git pull + npm install + relance</div></div>
+          <button class="btn sm" id="updAll">${ico('download', 'sm')}Tout mettre à jour</button></div></div>
+      <div class="card enter" style="--d:4"><h3>${ico('info', 'sm')}À propos</h3><p class="sub" style="margin:0">DroidNode installe, lance en arrière-plan et met à jour vos serveurs Node.js depuis Git, directement sur Android. Astuce : « Ajouter à l'écran d'accueil » dans le navigateur pour l'utiliser comme une app.</p></div>
+    </div></div>`;
+  const bindSeg = (id, key, conv = (x) => x) => { $('#' + id).onclick = (e) => { const b = e.target.closest('[data-v]'); if (!b) return; prefs[key] = conv(b.dataset.v); savePrefs(); $$('#' + id + ' button').forEach((x) => x.classList.toggle('on', x === b)); if (key === 'refresh') startPolling(); }; };
+  bindSeg('pTheme', 'theme'); bindSeg('pMotion', 'motion'); bindSeg('pRefresh', 'refresh', Number);
+  $('#pAcc').onclick = (e) => { const b = e.target.closest('[data-v]'); if (!b) return; prefs.accent = b.dataset.v; savePrefs(); $$('#pAcc .swatch').forEach((x) => x.classList.toggle('on', x === b)); };
+  $('#bootSw').onchange = (e) => act(null, () => api('POST', '/api/boot', { enabled: e.target.checked }), e.target.checked ? 'Démarrage au boot activé' : 'Démarrage au boot désactivé');
+  $('#dRst').onclick = restartDaemon;
+  $('#dStop').onclick = (e) => { if (confirm('Arrêter le démon et toutes les apps ? Il faudra le relancer depuis Termux (droidnode daemon start).')) act(e.currentTarget, () => api('POST', '/api/shutdown'), 'Démon arrêté', null); };
+  let shown = false;
+  $('#tokEye').onclick = () => { shown = !shown; $('#tokView').textContent = shown ? token : '••••••••••••' + token.slice(-4); };
+  $('#tokNew').onclick = (e) => { if (!confirm('Générer un nouveau token ?')) return; act(e.currentTarget, async () => { const r = await api('POST', '/api/config/token'); token = r.token; ls.set('dn_token', token); }, 'Nouveau token actif', () => { el.dataset.ready = ''; return renderSet(true); }); };
+  $('#tokOut').onclick = () => { ls.set('dn_token', ''); location.reload(); };
+  $('#selfUpd').onclick = (e) => act(e.currentTarget, () => api('POST', '/api/self-update'), (r) => r.updated ? 'DroidNode mis à jour — redémarrez le démon' : 'DroidNode est déjà à jour');
+  $('#updAll').onclick = (e) => act(e.currentTarget, () => api('POST', '/api/update-all'), (r) => Object.entries(r).map(([k, v]) => k + ' : ' + (v.error ? 'erreur' : v.updated ? 'mis à jour' : 'à jour')).join(' · ') || 'Aucune app Git');
+}
+
+/* ============================================================ boucle */
+const RENDER = { apps: renderApps, git: renderGit, net: renderNet, sys: renderSys, set: renderSet };
+const SLOW = { git: 4, net: 3, set: 10 }; // multiplicateur de l'intervalle selon la page
+let pollTimer = null; let tick = 0;
+function startPolling() {
+  clearInterval(pollTimer);
+  if (!prefs.refresh) return;
+  pollTimer = setInterval(() => {
+    if (document.hidden || (sheet.open && page !== 'sys') || $('#login')) return;
+    tick++; if (tick % (SLOW[page] || 1)) return;
+    const a = document.activeElement; if (a && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && page !== 'apps') return;
+    refreshCurrent();
+  }, prefs.refresh * 1000);
+}
+function boot() {
+  api('GET', '/api/info').then(() => { const id = location.hash.slice(1); page = null; go(id || 'apps', false); }).catch(() => { if (!$('#login')) go('apps', false); });
+}
+addEventListener('hashchange', () => go(location.hash.slice(1), false));
+document.addEventListener('visibilitychange', () => { if (!document.hidden && page) refreshCurrent(); });
+boot(); startPolling();
 </script>
 </body>
 </html>

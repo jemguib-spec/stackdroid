@@ -4,7 +4,8 @@ Installer, lancer **en arrière-plan** et **mettre à jour via Git** des serveur
 directement depuis un téléphone Android (avec [Termux](https://f-droid.org/packages/com.termux/)).
 
 - Zéro dépendance npm, Node.js ≥ 18
-- Une **CLI** (`droidnode`) et une **interface web** adaptée au mobile
+- Une **CLI** (`droidnode`) et une **interface web** moderne, animée, pensée pour
+  **téléphone** (barre d'onglets en bas) **et tablette** (rail latéral, grilles, panneaux)
 - Supervision : redémarrage auto en cas de crash, logs par app, démarrage au boot du téléphone
 - **Git** : clone, `pull` + `npm install` + build + restart en une commande, changement de branche,
   vérification des nouveaux commits, mise à jour automatique périodique
@@ -98,6 +99,21 @@ droidnode boot on    # crée ~/.termux/boot/droidnode
 Ouvrez une fois l'app **Termux:Boot**. Au démarrage du téléphone, le démon se lance et
 démarre toutes les apps marquées `autostart`.
 
+## Interface web
+
+`droidnode ui` ouvre le panneau. Astuce : « Ajouter à l'écran d'accueil » dans le navigateur
+pour l'utiliser comme une app. Cinq onglets :
+
+| Onglet       | Contenu |
+|--------------|---------|
+| **Apps**     | état en direct, démarrer / arrêter / relancer, logs, **scripts npm** (`npm run …`, `npm install`), Git, réglages, ajout d'une app (URL Git, dépôts GitHub, dossier local) |
+| **Git**      | dépôts installés (vérifier / tout mettre à jour), **explorateur GitHub** pour installer un dépôt en un geste, identité Git, tokens HTTPS (dépôts privés), clé SSH |
+| **Réseau**   | interfaces (Wi-Fi, données mobiles, VPN, USB…) et adresses IP, infos Wi-Fi / scan / activer-couper (avec Termux:API), **adresse d'écoute du panneau** (téléphone seul, tout le réseau ou une interface), ports en écoute, test DNS + TCP |
+| **Système**  | jauges CPU, mémoire, stockage, batterie ; versions Node / npm / Git ; journal du démon |
+| **Réglages** | thème clair / sombre / auto, couleur d'accent, animations, fréquence d'actualisation, démarrage au boot, token, redémarrage du démon, mises à jour |
+
+Les infos Wi-Fi et batterie utilisent `pkg install termux-api` + l'app **Termux:API** (F-Droid).
+
 ## Interface web et sécurité
 
 Le démon écoute sur `127.0.0.1:8090`. Toutes les routes `/api` exigent un token généré au
@@ -134,6 +150,19 @@ Attention : l'API permet d'exécuter des commandes, ne l'exposez que sur un rés
 | POST    | `/api/apps/:nom/checkout`      | `{branch}`                      |
 | GET     | `/api/apps/:nom/git`           | infos Git                       |
 | GET     | `/api/apps/:nom/logs?lines=200`| logs                            |
+| GET     | `/api/apps/:nom/scripts`       | scripts npm du package.json     |
+| POST    | `/api/apps/:nom/run`           | `{script}` → `npm run <script>` |
+| GET/PATCH | `/api/config`                | adresse / port d'écoute, URL du panneau |
+| POST    | `/api/config/token`            | génère un nouveau token         |
+| POST    | `/api/daemon/restart`, `/api/boot` | redémarrer le démon ; `{enabled}` démarrage au boot |
+| GET     | `/api/system`, `/api/network`, `/api/daemon/logs` | infos système / réseau / journal |
+| POST    | `/api/network/probe`, `/api/network/wifi` | `{host, port}` test ; `{enabled}` Wi-Fi |
+| GET     | `/api/network/wifi/scan`       | réseaux Wi-Fi visibles          |
+| GET     | `/api/git`                     | identité, tokens (masqués), clé SSH |
+| PATCH   | `/api/git/identity`            | `{name, email}`                 |
+| POST/DELETE | `/api/git/credentials[/:hôte]` | `{host, username, token}`   |
+| POST    | `/api/git/ssh`                 | génère une clé ed25519          |
+| GET     | `/api/github/repos?user=`      | dépôts GitHub (token ou utilisateur public) |
 | POST    | `/api/update-all`, `/api/self-update`, `/api/shutdown` |         |
 
 ## Développement

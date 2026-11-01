@@ -31,9 +31,16 @@ function loadConfig() {
   return cfg;
 }
 
+function saveConfig(cfg) {
+  ensureDirs();
+  const tmp = CONFIG_FILE + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(cfg, null, 2), { mode: 0o600 });
+  fs.renameSync(tmp, CONFIG_FILE);
+}
+
 const isTermux = !!process.env.PREFIX && process.env.PREFIX.includes('com.termux');
 
 module.exports = {
   HOME, APPS_DIR, LOGS_DIR, DB_FILE, CONFIG_FILE, PID_FILE, DAEMON_LOG, ROOT,
-  ensureDirs, loadConfig, isTermux,
+  ensureDirs, loadConfig, saveConfig, isTermux,
 };
