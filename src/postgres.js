@@ -75,7 +75,7 @@ class Postgres {
   }
 
   version() {
-    try { return execFileSync(path.join(this.bin, 'postgres'), ['--version'], { encoding: 'utf8', env: this.env() }).trim().replace(/^postgres \(PostgreSQL\) /, ''); } catch (_) { return null; }
+    try { return execFileSync(path.join(this.bin, 'postgres'), ['--version'], { encoding: 'utf8', env: this.env() }).match(/\d+(\.\d+)*/)[0]; } catch (_) { return null; }
   }
 
   async init() {

@@ -47,6 +47,16 @@ un, et démarre l'app, comme sur un ordinateur. Les ports ouverts par l'app sont
 neuf, `data/` n'étant pas dans Git) est créé avec lui. Le champ **Port** reste disponible pour imposer
 `PORT`. Touchez une app pour ses **Logs**, son onglet **Git** et ses **Réglages**.
 
+## Base de données PostgreSQL
+
+DroidNode embarque un vrai PostgreSQL (paquet Termux, comme Node.js). Une app qui utilise un pilote
+PostgreSQL (`pg`, `postgres`, Prisma…) et n'a pas sa propre `DATABASE_URL` reçoit automatiquement sa
+base et un rôle non superutilisateur : `DATABASE_URL`, `DATABASE_SSL=0` et `PG*` dans son environnement
+et dans son Terminal (`psql` y fonctionne). Menu **Bases de données** : état, bases et tailles, adresse à
+copier ; **Réglages** d'une app : activer/désactiver sa base. PostgreSQL écoute sur 127.0.0.1:5432
+(superutilisateur à mot de passe aléatoire), démarre avec la première app qui en a besoin et est relancé
+s'il s'arrête. Supprimer une app « avec ses fichiers » supprime aussi sa base.
+
 ## Terminal et logs
 
 Onglet **Terminal** d'une app : lance une commande dans son dossier, comme dans un terminal sur
