@@ -1,6 +1,7 @@
 'use strict';
 // Cœur de DroidNode : registre des apps, supervision des processus, mises à jour Git.
 const fs = require('fs');
+const crypto = require('crypto');
 const path = require('path');
 const { spawn } = require('child_process');
 const git = require('./git');
@@ -17,6 +18,7 @@ const COMPAT = isAndroid || process.env.DROIDNODE_COMPAT === '1';
 const SHELL = process.env.DROIDNODE_SHELL || 'sh';
 const NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;
 const MAX_LOG = 5 * 1024 * 1024; // rotation à 5 Mo
+const MAX_JOB_OUT = 1024 * 1024; // sortie gardée par commande du terminal
 const EDITABLE = ['script', 'build', 'port', 'env', 'autostart', 'autorestart', 'autoUpdate', 'branch'];
 
 class Manager {
@@ -257,6 +259,72 @@ class Manager {
     return this.view(name);
   }
 
+  // ---------- terminal : commandes lancées à la main dans le dossier de l'app ----------
+  /** Lance une commande (npm run admin -- …, npx …) ; sortie lue par morceaux avec jobOutput. */
+  runCommand(name, command) {
+    const app = this.get(name);
+    command = String(command || '').trim();
+    if (!command) throw Object.assign(new Error('Commande vide'), { status: 400 });
+    if (!fs.existsSync(app.dir)) throw Object.assign(new Error(`Dossier introuvable : ${app.dir}`), { status: 400 });
+    this.jobs = this.jobs || {};
+    const id = crypto.randomBytes(6).toString('hex');
+    const job = { id, app: name, command, out: '', dropped: 0, done: false, code: null, startedAt: Date.now() };
+    const p = spawn(SHELL, ['-c', command], { cwd: app.dir, env: { ...this.appEnv(app), FORCE_COLOR: '0' }, detached: true });
+    job.child = p;
+    const add = (d) => {
+      job.out += d.toString();
+      if (job.out.length > MAX_JOB_OUT) { job.dropped += job.out.length - MAX_JOB_OUT; job.out = job.out.slice(-MAX_JOB_OUT); }
+    };
+    p.stdout.on('data', add);
+    p.stderr.on('data', add);
+    p.on('error', (e) => { add(`\n${e.message}\n`); });
+    p.on('close', (code, signal) => {
+      job.done = true; job.code = code ?? (signal ? `signal ${signal}` : null); job.child = null;
+      // gardé 30 min pour pouvoir relire / copier le résultat
+      setTimeout(() => { delete this.jobs[id]; }, 30 * 60_000).unref();
+    });
+    this.jobs[id] = job;
+    // historique (10 dernières commandes distinctes)
+    app.history = [command, ...(app.history || []).filter((c) => c !== command)].slice(0, 10);
+    this.save();
+    this.sys(name, `$ ${command} (terminal)`);
+    return { id };
+  }
+  /** Scripts npm du projet et dernières commandes, pour les raccourcis du terminal. */
+  terminalInfo(name) {
+    const app = this.get(name);
+    let scripts = {};
+    try { scripts = JSON.parse(fs.readFileSync(path.join(app.dir, 'package.json'), 'utf8')).scripts || {}; } catch (_) { /* pas de package.json */ }
+    const running = Object.values(this.jobs || {}).filter((j) => j.app === name)
+      .map((j) => ({ id: j.id, command: j.command, done: j.done, code: j.code, startedAt: j.startedAt }));
+    return { scripts, history: app.history || [], jobs: running };
+  }
+  job(name, id) {
+    const j = this.jobs && this.jobs[id];
+    if (!j || j.app !== name) throw Object.assign(new Error('Commande inconnue ou expirée'), { status: 404 });
+    return j;
+  }
+  /** Sortie à partir de la position « from » (positions absolues, même si le début a été tronqué). */
+  jobOutput(name, id, from = 0) {
+    const j = this.job(name, id);
+    const total = j.dropped + j.out.length;
+    const start = Math.max(0, Number(from) - j.dropped);
+    return { id, command: j.command, out: j.out.slice(start), next: total, done: j.done, code: j.code };
+  }
+  /** Envoie du texte à la commande ; eof = fin de saisie (Ctrl-D). */
+  jobInput(name, id, data, eof = false) {
+    const j = this.job(name, id);
+    if (!j.child) throw Object.assign(new Error('La commande est terminée'), { status: 409 });
+    if (data) j.child.stdin.write(String(data));
+    if (eof) j.child.stdin.end();
+    return { ok: true };
+  }
+  jobKill(name, id) {
+    const j = this.job(name, id);
+    if (j.child) { try { process.kill(-j.child.pid, 'SIGTERM'); } catch (_) { try { j.child.kill('SIGTERM'); } catch (_) { /* ignore */ } } }
+    return { ok: true };
+  }
+
   // ---------- processus ----------
   appEnv(app) {
     const env = { ...process.env, ...(app.env || {}) };
@@ -444,6 +512,7 @@ class Manager {
     }
   }
   async shutdown() {
+    for (const j of Object.values(this.jobs || {})) if (j.child) { try { process.kill(-j.child.pid, 'SIGTERM'); } catch (_) { /* ignore */ } }
     await Promise.all(Object.keys(this.apps).map((n) => this.stop(n).catch(() => {})));
   }
 }

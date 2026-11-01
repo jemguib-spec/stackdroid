@@ -225,6 +225,13 @@ const STATUS = { running: 'en ligne', stopped: 'arrêtée', crashed: 'plantée',
 let apps = []; let gitState = { accounts: [] }; let info = {};
 const APP = window.DroidNodeApp || null; // pont fourni par l'app Android
 const RELEASES = 'https://github.com/jemguib-spec/npm/releases/latest';
+/** Partage un texte (app Android : choix de l'app ; navigateur : partage du système, sinon copie). */
+async function shareText(title, text) {
+  text = String(text || '').slice(-200000); // limite d'Android pour un partage
+  if (APP && APP.share) return APP.share(title, text);
+  if (navigator.share) { try { await navigator.share({ title, text }); return; } catch (_) { return; } }
+  copy(text, 'Copié (partage indisponible ici)');
+}
 async function copy(text, msg) {
   try { if (APP) APP.copy(text); else await navigator.clipboard.writeText(text); toast(msg || 'Copié'); }
   catch (_) { prompt('Copiez :', text); }
@@ -287,7 +294,7 @@ function openApp(n, tab = 'logs') {
       ${a.repo ? `<button class="btn" id="aPull">${ic('pull')}Mettre à jour</button>` : ''}
     </div>
     ${a.ports && a.ports.length ? `<p class="hint" style="margin:0 0 12px">Ouvert sur :<br>${portLinks(a)}</p>` : ''}
-    <div class="tabs"><button data-t="logs">Logs</button>${a.git || a.repo ? '<button data-t="git">Git</button>' : ''}<button data-t="settings">Réglages</button></div>
+    <div class="tabs"><button data-t="logs">Logs</button>${a.git || a.repo ? '<button data-t="git">Git</button>' : ''}<button data-t="term">Terminal</button><button data-t="settings">Réglages</button></div>
     <div id="pane"></div>`);
   $('#aRun', b).onclick = (e) => act(e.currentTarget, () => api('POST', `${u}/${on ? 'stop' : 'start'}`)).then(() => setTimeout(() => openApp(n, cur), 150));
   $('#aRetry', b) && ($('#aRetry', b).onclick = (e) => act(e.currentTarget, () => api('POST', u + '/reinstall'), 'Installation réussie').then(async () => { apps = await api('GET', '/api/apps').catch(() => apps); openApp(n, 'logs'); }));
@@ -297,14 +304,18 @@ function openApp(n, tab = 'logs') {
   const show = (t) => {
     cur = t; clearInterval(dlgTimer);
     b.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x.dataset.t === t));
-    ({ logs: paneLogs, git: paneGit, settings: paneSettings })[t](n, $('#pane', b));
+    ({ logs: paneLogs, git: paneGit, term: paneTerm, settings: paneSettings })[t](n, $('#pane', b));
   };
   b.querySelector('.tabs').onclick = (e) => e.target.dataset.t && show(e.target.dataset.t);
   show(tab);
 }
 
 function paneLogs(n, el) {
-  el.innerHTML = `<pre id="lg"></pre><div class="row" style="margin-top:10px"><span class="hint grow">Actualisé automatiquement</span><button class="btn sm ghost" id="lgClr">Vider</button></div>`;
+  el.innerHTML = `<pre id="lg"></pre><div class="row" style="margin-top:10px"><span class="grow"></span>
+    <button class="btn sm ghost" id="lgCp">${ic('copy')}Copier</button><button class="btn sm ghost" id="lgSh">Partager</button><button class="btn sm ghost" id="lgClr">Vider</button></div>`;
+  const fullLogs = async () => (await api('GET', `/api/apps/${enc(n)}/logs?lines=5000`)).logs;
+  $('#lgCp', el).onclick = async () => copy(await fullLogs().catch((e) => e.message), 'Logs copiés');
+  $('#lgSh', el).onclick = async () => shareText(`Logs ${n}`, await fullLogs().catch((e) => e.message));
   const pre = $('#lg', el); let first = true;
   const load = async () => {
     try {
@@ -316,6 +327,74 @@ function paneLogs(n, el) {
   };
   load(); dlgTimer = setInterval(load, 1500);
   $('#lgClr', el).onclick = () => api('DELETE', `/api/apps/${enc(n)}/logs`).then(load);
+}
+
+// ---------- terminal : commandes npm / npx / node dans le dossier de l'app ----------
+const termState = {}; // app -> { id, text, next, done, code, command }
+async function paneTerm(n, el) {
+  const u = '/api/apps/' + enc(n);
+  el.innerHTML = `
+    <form id="tF" class="row" style="margin:0 0 8px"><input id="tCmd" class="grow" style="font-family:var(--mono)" placeholder="npm run admin -- liste" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="go">
+      <button class="btn primary" id="tRun">${ic('play')}Lancer</button></form>
+    <div id="tChips" style="display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:6px;scrollbar-width:none"></div>
+    <pre id="tOut" style="height:44vh">Lancez une commande dans le dossier de l’app : npm run …, npm install …, npx …, node …</pre>
+    <form id="tIn" class="row" style="margin-top:8px" hidden><input id="tStdin" class="grow" placeholder="Réponse à la commande" autocapitalize="off" autocomplete="off" spellcheck="false" enterkeyhint="send"><button class="btn sm">Envoyer</button><button type="button" class="btn sm ghost" id="tEof" title="Fin de saisie (Ctrl-D)">Fin</button></form>
+    <div class="row" style="margin-top:10px"><span class="hint grow" id="tState"></span>
+      <button class="btn sm ghost" id="tStop" hidden>Arrêter</button><button class="btn sm ghost" id="tCp">${ic('copy')}Copier</button><button class="btn sm ghost" id="tSh">Partager</button></div>`;
+  const out = $('#tOut', el); const cmd = $('#tCmd', el);
+  const chip = (c, label) => `<button type="button" class="btn sm" data-c="${esc(c)}" style="font-family:var(--mono);white-space:nowrap;flex:none">${esc(label || c)}</button>`;
+  api('GET', u + '/exec').then((info) => {
+    const scripts = Object.keys(info.scripts || {}).filter((k) => !/^(pre|post)/.test(k)).map((k) => chip(`npm run ${k}${k === 'admin' ? ' -- ' : ''}`, `npm run ${k}`));
+    const hist = (info.history || []).map((c) => chip(c));
+    // dernières commandes d'abord, puis les scripts du projet, sur une ligne qui défile
+    $('#tChips', el).innerHTML = [...hist, ...scripts].join('');
+  }).catch(() => {});
+  $('#tChips', el).onclick = (e) => { const b = e.target.closest('[data-c]'); if (b) { cmd.value = b.dataset.c; cmd.focus(); } };
+
+  const render = () => {
+    const st = termState[n];
+    $('#tStop', el).hidden = !st || st.done;
+    $('#tIn', el).hidden = !st || st.done;
+    $('#tRun', el).disabled = !!(st && !st.done);
+    if (!st) return;
+    const atBottom = out.scrollTop + out.clientHeight >= out.scrollHeight - 40;
+    out.textContent = `$ ${st.command}\n${st.text}`;
+    if (atBottom) out.scrollTop = out.scrollHeight;
+    $('#tState', el).textContent = st.done ? (st.code === 0 ? 'Terminée ✓' : `Terminée (code ${st.code})`) : 'En cours…';
+  };
+  const poll = async () => {
+    const st = termState[n]; if (!st || st.done) return;
+    try {
+      const r = await api('GET', `${u}/exec/${st.id}?from=${st.next}`);
+      st.text += r.out; st.next = r.next; st.done = r.done; st.code = r.code;
+    } catch (e) { st.done = true; st.text += `\n${e.message}\n`; }
+    render();
+    if (st.done) { clearInterval(dlgTimer); if (st.code !== 0) toast(`« ${st.command} » a échoué`, true); }
+  };
+  const follow = () => { clearInterval(dlgTimer); dlgTimer = setInterval(poll, 700); poll(); };
+
+  $('#tF', el).onsubmit = async (e) => {
+    e.preventDefault();
+    const c = cmd.value.trim(); if (!c) return;
+    if (termState[n] && !termState[n].done) return toast('Une commande est déjà en cours', true);
+    try {
+      const { id } = await api('POST', u + '/exec', { command: c });
+      termState[n] = { id, command: c, text: '', next: 0, done: false, code: null };
+      out.scrollTop = 0; render(); follow();
+    } catch (err) { toast(err.message, true); }
+  };
+  $('#tIn', el).onsubmit = async (e) => {
+    e.preventDefault();
+    const st = termState[n]; const v = $('#tStdin', el).value;
+    try { await api('POST', `${u}/exec/${st.id}/input`, { data: v + '\n' }); $('#tStdin', el).value = ''; } catch (err) { toast(err.message, true); }
+  };
+  $('#tEof', el).onclick = () => { const st = termState[n]; if (st) api('POST', `${u}/exec/${st.id}/input`, { data: '', eof: true }).catch((err) => toast(err.message, true)); };
+  $('#tStop', el).onclick = () => { const st = termState[n]; if (st) api('POST', `${u}/exec/${st.id}/kill`).catch(() => {}); };
+  const text = () => out.textContent;
+  $('#tCp', el).onclick = () => copy(text(), 'Sortie copiée');
+  $('#tSh', el).onclick = () => shareText(`${n} : terminal`, text());
+  render();
+  if (termState[n] && !termState[n].done) follow();
 }
 
 async function paneGit(n, el) {
@@ -509,7 +588,9 @@ function openJournal() {
     <div class="tabs" id="jLv"><button data-l="debug">Tout</button><button data-l="info">Infos</button><button data-l="warn">Alertes</button><button data-l="error">Erreurs</button></div>
     <input id="jQ" placeholder="Filtrer (nom d’app, réseau, api…)" style="margin-bottom:10px">
     <pre id="jl"></pre>
-    <div class="row" style="margin-top:10px"><span class="hint grow" id="jInfo"></span><button class="btn sm ghost" id="jClr">Vider</button></div>`);
+    <div class="row" style="margin-top:10px"><span class="hint grow" id="jInfo"></span><button class="btn sm ghost" id="jCp">${ic('copy')}Copier</button><button class="btn sm ghost" id="jSh">Partager</button><button class="btn sm ghost" id="jClr">Vider</button></div>`);
+  $('#jCp', b).onclick = () => copy($('#jl', b).innerText, 'Journal copié');
+  $('#jSh', b).onclick = () => shareText('Journal DroidNode', $('#jl', b).innerText);
   let level = 'info'; const pre = $('#jl', b); let first = true; let last = '';
   const load = async () => {
     try {

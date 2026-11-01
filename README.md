@@ -47,6 +47,14 @@ un, et démarre l'app, comme sur un ordinateur. Les ports ouverts par l'app sont
 neuf, `data/` n'étant pas dans Git) est créé avec lui. Le champ **Port** reste disponible pour imposer
 `PORT`. Touchez une app pour ses **Logs**, son onglet **Git** et ses **Réglages**.
 
+## Terminal et logs
+
+Onglet **Terminal** d'une app : lance une commande dans son dossier, comme dans un terminal sur
+ordinateur (`npm run admin -- ajouter vous@exemple.fr`, `npm install paquet`, `npx …`, `node …`). Les
+scripts du projet et les dernières commandes sont proposés en raccourcis ; si la commande pose une
+question, répondez dans le champ du bas (**Fin** = Ctrl-D). Logs, terminal et journal du démon ont des
+boutons **Copier** et **Partager** (messagerie, e-mail, Drive…).
+
 ## Git
 
 - **Mettre à jour** : récupère les nouveaux commits (fast-forward), relance `npm install` si
@@ -158,6 +166,8 @@ npm test                  # bout en bout : apps, Git (serveur HTTP local avec to
 | GET/PATCH/DELETE | `/api/apps/:nom` | détail / réglages / supprimer (`?files=1`) |
 | POST | `/api/apps/:nom/start\|stop\|restart\|install\|update\|check\|checkout` | actions (`checkout` : `{branch}`) |
 | GET | `/api/apps/:nom/git`, `/api/apps/:nom/logs?lines=` | infos Git, logs |
+| GET/POST | `/api/apps/:nom/exec` | terminal : scripts et historique / lancer `{command}` → `{id}` |
+| GET/POST | `/api/apps/:nom/exec/:id?from=`, `…/input`, `…/kill` | sortie (par morceaux), réponse `{data, eof}`, arrêt |
 | POST | `/api/update-all`, `/api/shutdown` | |
 | GET/POST/DELETE | `/api/git/accounts[/:hôte]` | comptes Git (tokens masqués) |
 | GET | `/api/git/repos` | dépôts GitHub du compte connecté |

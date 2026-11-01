@@ -132,6 +132,12 @@ class MainActivity : Activity() {
         @JavascriptInterface fun copy(text: String) {
             getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("DroidNode", text))
         }
+        /** Partage un texte (logs…) vers une autre app : messagerie, e-mail, Drive… */
+        @JavascriptInterface fun share(title: String, text: String) = runOnUiThread {
+            val send = Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_SUBJECT, title).putExtra(Intent.EXTRA_TEXT, text)
+            runCatching { startActivity(Intent.createChooser(send, title)) }
+        }
         @JavascriptInterface fun isBootEnabled() = Prefs.bootEnabled(this@MainActivity)
         @JavascriptInterface fun setBootEnabled(on: Boolean) = Prefs.setBootEnabled(this@MainActivity, on)
         @JavascriptInterface fun isBatteryOptimized() =
