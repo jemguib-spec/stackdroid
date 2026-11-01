@@ -39,6 +39,14 @@ ${C.B}Apps${C.x}
                                                 autorestart, autoUpdate, env.CLE=val)
   droidnode rm <nom> [--files]                  Supprimer (--files : efface le clone)
 
+${C.B}Connexion Git${C.x}
+  droidnode login [token] [--host github.com]   Enregistrer un token (dépôts privés en HTTPS)
+  droidnode logout [hôte]                       Oublier le token
+  droidnode accounts                            Comptes et clé SSH configurés
+  droidnode ssh-key                             Créer/afficher la clé SSH (+ test GitHub)
+  droidnode repos                               Lister vos dépôts GitHub
+  droidnode probe <url>                         Tester l'accès à un dépôt et voir ses branches
+
 ${C.B}Git${C.x}
   droidnode git <nom>                           Branche, état, derniers commits
   droidnode check <nom>                         Y a-t-il des commits distants ?
@@ -145,6 +153,7 @@ function parseArgs(argv) {
       case 'files': opt.files = true; break;
       case 'f': case 'follow': opt.follow = true; break;
       case 'all': opt.all = true; break;
+      case 'host': opt.host = next(); break;
       case 'h': case 'help': opt.help = true; break;
       default: throw new Error(`Option inconnue : ${a}`);
     }
@@ -154,8 +163,12 @@ function parseArgs(argv) {
 
 function need(v, what) { if (!v) throw new Error(`Argument manquant : ${what}\n(droidnode help)`); return v; }
 
-function looksLikeGit(s) {
-  return /^(https?:\/\/|git@|ssh:\/\/|git:\/\/|file:\/\/)/.test(s) || /\.git$/.test(s) || /^[\w.-]+\/[\w.-]+$/.test(s) && !fs.existsSync(s);
+// un chemin existant = dossier local ; sinon le démon normalise l'URL (user/repo, github.com/…, https, ssh)
+const looksLikeGit = (s) => /^(https?|ssh|git|file):\/\/|^git@/.test(s) || !fs.existsSync(s);
+
+function ask(question) {
+  const rl = require('readline').createInterface({ input: process.stdin, output: process.stdout });
+  return new Promise((resolve) => rl.question(question, (a) => { rl.close(); resolve(a.trim()); }));
 }
 
 async function followLogs(name, lines) {
@@ -228,12 +241,51 @@ async function main() {
       if (await alive()) { console.log('Redémarrage du démon…'); await daemonStop(); await daemonStart(); }
       return;
     }
+    case 'login': {
+      const host = opt.host || 'github.com';
+      if (host === 'github.com' && !a1) {
+        console.log(`Créez un token : ${C.b}https://github.com/settings/tokens/new?scopes=repo&description=DroidNode${C.x}`);
+        console.log(`${C.d}(scope « repo » pour les dépôts privés ; ou un token fine-grained avec « Contents: read »)${C.x}`);
+      }
+      const token = a1 || await ask('Token : ');
+      const a = await api('POST', '/api/git/accounts', { host, token });
+      console.log(`${C.g}✔${C.x} Connecté à ${a.host} en tant que ${C.B}${a.login}${C.x}`);
+      return;
+    }
+    case 'logout': await api('DELETE', `/api/git/accounts/${enc(a1 || opt.host || 'github.com')}`); console.log('✔ Token supprimé'); return;
+    case 'accounts': {
+      const { accounts, ssh } = await api('GET', '/api/git/accounts');
+      if (!accounts.length) console.log(`Aucun token. ${C.d}droidnode login${C.x}`);
+      for (const a of accounts) console.log(`${C.g}●${C.x} ${a.host}  ${C.B}${a.login}${C.x}  ${C.d}${a.token}${C.x}`);
+      console.log(ssh.exists ? `${C.g}●${C.x} Clé SSH  ${C.d}${ssh.path}${C.x}` : `${C.d}○ Pas de clé SSH (droidnode ssh-key)${C.x}`);
+      return;
+    }
+    case 'ssh-key': {
+      const k = await api('POST', '/api/git/ssh-key');
+      console.log(`${C.B}Clé publique${C.x} (${k.path}) :\n\n${k.publicKey}\n`);
+      console.log(`Ajoutez-la sur ${C.b}https://github.com/settings/ssh/new${C.x}`);
+      const t = await api('POST', '/api/git/ssh-test', { host: opt.host || 'github.com' });
+      console.log(t.ok ? `${C.g}✔${C.x} SSH fonctionne : ${C.B}${t.login}${C.x}` : `${C.y}○ Pas encore autorisée${C.x} ${C.d}(${t.message.split('\n').pop()})${C.x}`);
+      return;
+    }
+    case 'repos': {
+      const repos = await api('GET', '/api/git/repos');
+      for (const r of repos) console.log(`${r.private ? C.y + '🔒' : '  '}${C.x} ${C.B}${r.fullName}${C.x} ${C.d}${r.defaultBranch}${r.description ? ' — ' + r.description : ''}${C.x}`);
+      console.log(`${C.d}\ndroidnode add <nom> <propriétaire/dépôt>${C.x}`);
+      return;
+    }
+    case 'probe': {
+      const r = await api('POST', '/api/git/probe', { url: need(a1, 'url') });
+      console.log(`${C.g}✔${C.x} Accès OK — ${r.url}`);
+      console.log(r.empty ? 'Dépôt vide' : `Branches : ${r.branches.map((b) => (b === r.defaultBranch ? C.B + b + C.x : b)).join(', ')}`);
+      return;
+    }
     case 'ls': case 'list': case 'ps': return printApps(await api('GET', '/api/apps'));
     case 'add': {
       const name = need(a1, 'nom'); const src = need(a2, 'url git ou dossier');
       const body = { name, ...opt };
       delete body.files; delete body.follow; delete body.all; delete body.lines;
-      if (looksLikeGit(src)) body.repo = /^[\w.-]+\/[\w.-]+$/.test(src) ? `https://github.com/${src}.git` : src;
+      if (looksLikeGit(src)) body.repo = src;
       else body.dir = path.resolve(src);
       console.log(`${C.b}→${C.x} Ajout de « ${name} » (${body.repo ? 'git clone' : 'dossier local'}${body.install === false ? '' : ' + npm install'})…`);
       console.log(`${C.d}  suivre la progression : droidnode logs ${name} -f${C.x}`);

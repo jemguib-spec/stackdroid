@@ -109,7 +109,8 @@ class Manager {
   }
 
   async add(opts) {
-    const { name, repo, dir, branch } = opts;
+    const { name, dir, branch } = opts;
+    const repo = opts.repo ? git.normalizeUrl(opts.repo) : null;
     if (!NAME_RE.test(name || '')) throw Object.assign(new Error('Nom invalide (lettres, chiffres, . _ -)'), { status: 400 });
     if (this.apps[name]) throw Object.assign(new Error(`L'app « ${name} » existe déjà`), { status: 409 });
     if (!repo && !dir) throw Object.assign(new Error('Il faut une URL Git (repo) ou un dossier (dir)'), { status: 400 });

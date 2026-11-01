@@ -8,6 +8,7 @@ const crypto = require('crypto');
 const { Manager } = require('./manager');
 const { loadConfig, PID_FILE, ROOT } = require('./paths');
 const git = require('./git');
+const credentials = require('./credentials');
 
 const cfg = loadConfig();
 const manager = new Manager();
@@ -64,6 +65,14 @@ const routes = [
   }],
   ['POST', /^\/api\/self-update$/, async () => selfUpdate()],
   ['POST', /^\/api\/shutdown$/, async () => { setTimeout(() => shutdown('API'), 100); return { ok: true }; }],
+  // --- connexion Git ---
+  ['GET', /^\/api\/git\/accounts$/, async () => ({ accounts: credentials.publicAccounts(), ssh: credentials.sshInfo() })],
+  ['POST', /^\/api\/git\/accounts$/, async (m, b) => credentials.addAccount(b)],
+  ['DELETE', /^\/api\/git\/accounts\/([^/]+)$/, async (m) => { credentials.removeAccount(m[1]); return { ok: true }; }],
+  ['POST', /^\/api\/git\/ssh-key$/, async () => credentials.sshGenerate()],
+  ['POST', /^\/api\/git\/ssh-test$/, async (m, b) => credentials.sshTest(b.host || 'github.com')],
+  ['GET', /^\/api\/git\/repos$/, async () => credentials.githubRepos()],
+  ['POST', /^\/api\/git\/probe$/, async (m, b) => git.probe(b.url)],
   ['GET', /^\/api\/apps\/([^/]+)$/, async (m) => manager.view(m[1])],
   ['PATCH', /^\/api\/apps\/([^/]+)$/, async (m, b) => manager.update_config(m[1], b)],
   ['DELETE', /^\/api\/apps\/([^/]+)$/, async (m, b, url) => { await manager.remove(m[1], url.searchParams.get('files') === '1'); return { ok: true }; }],

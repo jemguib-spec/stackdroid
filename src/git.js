@@ -2,12 +2,12 @@
 // Petites fonctions Git. Toujours execFile + tableau d'arguments (pas de shell),
 // et GIT_TERMINAL_PROMPT=0 pour ne jamais rester bloqué sur une demande de mot de passe.
 const { execFile } = require('child_process');
-
-const ENV = { ...process.env, GIT_TERMINAL_PROMPT: '0' };
+const credentials = require('./credentials');
 
 function git(cwd, args, { timeout = 120000 } = {}) {
   return new Promise((resolve, reject) => {
-    execFile('git', args, { cwd, env: ENV, timeout, maxBuffer: 10 * 1024 * 1024 }, (err, stdout, stderr) => {
+    const env = { ...process.env, ...credentials.gitEnv() };
+    execFile('git', args, { cwd, env, timeout, maxBuffer: 10 * 1024 * 1024 }, (err, stdout, stderr) => {
       if (err) {
         const e = new Error((stderr || err.message || '').trim() || 'git a échoué');
         e.code = err.code;
@@ -21,6 +21,53 @@ function git(cwd, args, { timeout = 120000 } = {}) {
 function checkUrl(url) {
   if (typeof url !== 'string' || !url || url.startsWith('-')) throw new Error('URL de dépôt invalide');
 }
+/**
+ * Accepte « user/repo », « github.com/user/repo », une URL https/ssh/git/file.
+ * Utilise SSH pour GitHub si une clé existe et qu'aucun token GitHub n'est enregistré.
+ */
+function normalizeUrl(input) {
+  let s = String(input || '').trim().replace(/\/+$/, '');
+  if (!s) throw new Error('URL de dépôt manquante');
+  if (/^[\w.-]+\/[\w.-]+$/.test(s)) s = `github.com/${s}`;
+  if (/^[a-z0-9.-]+\.[a-z]{2,}(:\d+)?\/[\w.-]+\/[\w.\/-]+$/i.test(s)) {
+    const host = s.split('/')[0];
+    const pathPart = s.slice(host.length + 1).replace(/\.git$/, '');
+    const useSsh = host === 'github.com' && !credentials.getAccount(host) && credentials.sshInfo().exists;
+    s = useSsh ? `git@${host}:${pathPart}.git` : `https://${host}/${pathPart}.git`;
+  }
+  checkUrl(s);
+  return s;
+}
+
+/** Interroge un dépôt distant sans le cloner : branches + branche par défaut. Sert aussi de test d'accès. */
+async function probe(url) {
+  url = normalizeUrl(url);
+  let out;
+  try {
+    out = await git(process.cwd(), ['ls-remote', '--symref', '--', url, 'HEAD', 'refs/heads/*'], { timeout: 30000 });
+  } catch (e) {
+    const msg = e.message;
+    if (/Authentication failed|could not read Username|terminal prompts disabled|403/i.test(msg)) {
+      throw Object.assign(new Error('Accès refusé : dépôt privé ? Connectez un compte Git (token) ou utilisez une clé SSH.'), { status: 400 });
+    }
+    if (/Permission denied \(publickey\)/i.test(msg)) {
+      throw Object.assign(new Error('Clé SSH refusée : ajoutez votre clé publique dans les réglages du serveur Git.'), { status: 400 });
+    }
+    if (/not found|does not exist|Repository not found/i.test(msg)) {
+      throw Object.assign(new Error('Dépôt introuvable (ou privé sans accès).'), { status: 400 });
+    }
+    throw Object.assign(new Error(msg), { status: 400 });
+  }
+  const branches = []; let defaultBranch = null;
+  for (const line of out.split('\n')) {
+    const sym = line.match(/^ref: refs\/heads\/(\S+)\s+HEAD$/);
+    if (sym) { defaultBranch = sym[1]; continue; }
+    const h = line.match(/\trefs\/heads\/(.+)$/);
+    if (h) branches.push(h[1]);
+  }
+  return { url, branches: branches.sort(), defaultBranch: defaultBranch || branches[0] || null, empty: !branches.length };
+}
+
 function checkRef(ref) {
   if (typeof ref !== 'string' || !ref || ref.startsWith('-') || /[\s~^:?*\[\\]/.test(ref)) {
     throw new Error('Nom de branche invalide');
@@ -99,6 +146,6 @@ async function checkout(dir, branch) {
 }
 
 module.exports = {
-  git, clone, isRepo, head, currentBranch, fetch, pull, remoteUrl, upstreamHead,
+  git, normalizeUrl, probe, clone, isRepo, head, currentBranch, fetch, pull, remoteUrl, upstreamHead,
   aheadBehind, changedFiles, status, log, branches, checkout,
 };

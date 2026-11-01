@@ -62,11 +62,32 @@ droidnode self-update                 # met à jour DroidNode lui-même (git pul
 
 Tout cela est aussi disponible dans l'interface web (bouton **⎇ Git** sur chaque app).
 
-**Dépôts privés** : utilisez SSH (`ssh-keygen -t ed25519`, ajoutez `~/.ssh/id_ed25519.pub`
-dans GitHub → *Settings → SSH keys*, puis `git@github.com:moi/projet.git`),
-ou une URL HTTPS avec un *personal access token*. Git ne demande jamais de mot de passe
-de manière interactive (le démon tourne en arrière-plan) : l'authentification doit être
-configurée à l'avance.
+## Connexion Git (dépôts privés)
+
+Dans l'interface web, touchez **Connecter Git** en haut à droite. En ligne de commande :
+
+```sh
+droidnode login              # GitHub : ouvre le lien de création de token puis le demande
+droidnode repos              # liste vos dépôts (privés compris)
+droidnode add api moi/api-privee --start
+
+droidnode ssh-key            # alternative : crée une clé SSH, l'affiche et teste GitHub
+droidnode login <token> --host gitlab.com   # GitLab, Gitea, Bitbucket…
+droidnode probe moi/projet   # tester l'accès et voir les branches avant de cloner
+droidnode accounts           # ce qui est configuré
+droidnode logout
+```
+
+- **Token HTTPS** : créez-le sur <https://github.com/settings/tokens/new?scopes=repo&description=DroidNode>.
+  Il est stocké dans `~/.droidnode/credentials.json` (lisible par vous seul) et transmis à Git
+  via `GIT_ASKPASS` : il n'apparaît jamais dans les URLs, dans `.git/config` ni dans l'API.
+  Une fois GitHub connecté, l'écran d'ajout propose la liste de vos dépôts.
+- **Clé SSH** : générée dans `~/.ssh/id_ed25519`, à ajouter sur <https://github.com/settings/ssh/new>.
+  Si une clé existe et qu'aucun token GitHub n'est enregistré, `moi/projet` est cloné en SSH.
+- Formats d'adresse acceptés : `moi/projet`, `github.com/moi/projet`, `https://…`, `git@…:…`.
+- Quand vous collez une adresse, DroidNode vérifie l'accès et propose les branches
+  avant de cloner. Git ne demande jamais de mot de passe en arrière-plan : en cas
+  de refus, le message explique quoi faire.
 
 ## Réglages d'une app
 
@@ -135,9 +156,14 @@ Attention : l'API permet d'exécuter des commandes, ne l'exposez que sur un rés
 | GET     | `/api/apps/:nom/git`           | infos Git                       |
 | GET     | `/api/apps/:nom/logs?lines=200`| logs                            |
 | POST    | `/api/update-all`, `/api/self-update`, `/api/shutdown` |         |
+| GET/POST| `/api/git/accounts`            | comptes Git (tokens masqués) / ajouter `{host, token, username}` |
+| DELETE  | `/api/git/accounts/:hôte`      | retirer un compte               |
+| GET     | `/api/git/repos`               | dépôts GitHub du compte connecté |
+| POST    | `/api/git/probe`               | `{url}` → branches, branche par défaut |
+| POST    | `/api/git/ssh-key`, `/api/git/ssh-test` | créer / tester la clé SSH |
 
 ## Développement
 
 ```sh
-npm test    # test de bout en bout : dépôt Git local, ajout, update, checkout, crash, arrêt
+npm test    # bout en bout (ajout, update, checkout, crash) + authentification Git par token
 ```
