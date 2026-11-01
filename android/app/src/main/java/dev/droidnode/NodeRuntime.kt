@@ -83,6 +83,23 @@ object NodeRuntime {
         )
     }
 
+    /** Port réellement utilisé par le démon (il en prend un autre si 8090 est occupé par un autre programme). */
+    fun uiPort(ctx: Context): Int = try {
+        JSONObject(File(homeDir(ctx), "ui.json").readText()).optInt("port", PORT)
+    } catch (_: Exception) { PORT }
+
+    /**
+     * Vrai si c'est bien NOTRE démon qui répond sur ce port (il accepte notre token).
+     * Évite d'afficher l'interface d'un autre programme qui occuperait le port (ancienne version Termux…).
+     */
+    fun isOurDaemon(port: Int, token: String): Boolean = try {
+        val c = java.net.URL("http://127.0.0.1:$port/api/info").openConnection() as java.net.HttpURLConnection
+        c.connectTimeout = 800
+        c.readTimeout = 2000
+        c.setRequestProperty("Authorization", "Bearer $token")
+        try { c.responseCode == 200 } finally { c.disconnect() }
+    } catch (_: Exception) { false }
+
     /** Token d'accès à l'API, créé par le démon au premier démarrage. */
     fun token(ctx: Context): String? = try {
         JSONObject(File(homeDir(ctx), "config.json").readText()).optString("token").ifEmpty { null }

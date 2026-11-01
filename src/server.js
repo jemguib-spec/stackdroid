@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { Manager } = require('./manager');
-const { loadConfig, PID_FILE, ROOT } = require('./paths');
+const { loadConfig, PID_FILE, ROOT, HOME, isAndroid } = require('./paths');
 const git = require('./git');
 const credentials = require('./credentials');
 const log = require('./logger');
@@ -47,7 +47,7 @@ function authorized(req, url) {
 
 const routes = [
   ['GET', /^\/api\/info$/, async () => ({
-    name: 'droidnode', version: pkg.version, port: cfg.port, android: !!process.env.DROIDNODE_ANDROID, node: process.version, pid: process.pid,
+    name: 'droidnode', version: pkg.version, port, android: !!process.env.DROIDNODE_ANDROID, node: process.version, pid: process.pid,
     uptime: Math.round(process.uptime()), platform: process.platform, apps: Object.keys(manager.apps).length,
   })],
   ['GET', /^\/api\/apps$/, async () => manager.list()],
@@ -139,15 +139,27 @@ process.on('SIGHUP', () => {}); // survivre à la fermeture de la session Termux
 process.on('uncaughtException', (e) => log.error('démon', `Exception non gérée : ${e.stack || e.message}`));
 process.on('unhandledRejection', (e) => log.error('démon', `Promesse rejetée : ${e && (e.stack || e.message || e)}`));
 
+// Dans l'app Android, un autre programme (ancienne version Termux, autre build de DroidNode…) peut
+// déjà occuper le port : on prend le suivant libre et on l'écrit dans ui.json pour que l'app le trouve.
+const UI_FILE = path.join(HOME, 'ui.json');
+let port = cfg.port;
+const maxPort = isAndroid ? cfg.port + 20 : cfg.port;
 server.on('error', (err) => {
-  log.error('démon', `Impossible d'écouter sur ${cfg.host}:${cfg.port} : ${err.message}`);
+  if (err.code === 'EADDRINUSE' && port < maxPort) {
+    log.warn('démon', `Port ${port} déjà utilisé par un autre programme, essai sur ${port + 1}`);
+    port += 1;
+    return setTimeout(() => server.listen(port, cfg.host), 50);
+  }
+  log.error('démon', `Impossible d'écouter sur ${cfg.host}:${port} : ${err.message}`);
   process.exit(1);
 });
 
-server.listen(cfg.port, cfg.host, async () => {
+server.once('listening', async () => {
   fs.writeFileSync(PID_FILE, String(process.pid));
-  log.info('démon', `v${pkg.version} démarré (pid ${process.pid}, node ${process.version}) sur http://${cfg.host}:${cfg.port}`);
+  try { fs.writeFileSync(UI_FILE, JSON.stringify({ host: cfg.host, port, pid: process.pid }), { mode: 0o600 }); } catch (_) { /* ignore */ }
+  log.info('démon', `v${pkg.version} démarré (pid ${process.pid}, node ${process.version}) sur http://${cfg.host}:${port}`);
   await manager.boot();
   await network.boot();
   if (selftest) selftest.start(manager);
 });
+server.listen(port, cfg.host);

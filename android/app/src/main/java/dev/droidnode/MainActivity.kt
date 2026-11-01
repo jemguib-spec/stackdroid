@@ -20,14 +20,14 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import java.io.File
-import java.net.InetSocketAddress
-import java.net.Socket
 import kotlin.concurrent.thread
 
 /** Écran unique : l'interface web de DroidNode dans une WebView, servie par le démon local. */
 class MainActivity : Activity() {
     private lateinit var web: WebView
     @Volatile private var waiting = false
+    /** Port de l'interface trouvé au démarrage (8090, ou un suivant si 8090 était occupé). */
+    @Volatile private var uiPort = NodeRuntime.PORT
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -48,7 +48,7 @@ class MainActivity : Activity() {
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val u = request.url
-                    if (u.host == "127.0.0.1" && u.port == NodeRuntime.PORT) return false
+                    if (u.host == "127.0.0.1" && u.port == uiPort) return false
                     // tout le reste (GitHub, apps partagées, liens externes) s'ouvre dans le navigateur
                     runCatching { startActivity(Intent(Intent.ACTION_VIEW, u)) }
                     return true
@@ -97,19 +97,21 @@ class MainActivity : Activity() {
 
     private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
-    /** Attend que le démon réponde sur 127.0.0.1:8090 puis charge l'interface avec le token. */
+    /** Attend que NOTRE démon réponde (il doit accepter notre token) puis charge l'interface. */
     private fun waitForServer() {
         waiting = true
         thread(name = "droidnode-wait", isDaemon = true) {
             val deadline = System.currentTimeMillis() + 90_000 // la 1re extraction peut prendre un moment
             while (System.currentTimeMillis() < deadline) {
-                val up = runCatching { Socket().use { it.connect(InetSocketAddress("127.0.0.1", NodeRuntime.PORT), 500) } }.isSuccess
                 val token = NodeRuntime.token(this)
-                if (up && token != null) {
-                    runOnUiThread { web.loadUrl("http://127.0.0.1:${NodeRuntime.PORT}/#token=$token") }
+                val port = NodeRuntime.uiPort(this)
+                if (token != null && NodeRuntime.isOurDaemon(port, token)) {
+                    uiPort = port
+                    runOnUiThread { web.loadUrl("http://127.0.0.1:$port/#token=$token") }
                     waiting = false
                     return@thread
                 }
+                if (!NodeService.running) NodeService.start(this)
                 Thread.sleep(400)
             }
             val log = runCatching { NodeRuntime.stdoutLog(this).readText().takeLast(4000) }.getOrDefault("")
@@ -144,6 +146,12 @@ class MainActivity : Activity() {
             NodeService.stop(this@MainActivity)
             splash("DroidNode est arrêté.", "")
             finishAndRemoveTask()
+        }
+        /** Token de l'API : l'interface n'a jamais besoin de le demander à l'utilisateur. */
+        @JavascriptInterface fun token(): String = NodeRuntime.token(this@MainActivity) ?: ""
+        /** Démon injoignable ou token refusé : on recherche le démon et on recharge l'interface. */
+        @JavascriptInterface fun reconnect() = runOnUiThread {
+            if (!waiting) { splash("Reconnexion au moteur Node.js…"); waitForServer() }
         }
         @JavascriptInterface fun appVersion(): String = packageManager.getPackageInfo(packageName, 0).versionName ?: ""
         @JavascriptInterface fun stdoutLog(): String =

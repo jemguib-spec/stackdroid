@@ -19,6 +19,9 @@ vos serveurs Node.js — directement sur le téléphone, **sans Termux ni rien d
 3. Ouvrez le fichier et autorisez l'installation (« sources inconnues »).
 4. Lancez **DroidNode** et acceptez les notifications.
 
+> Si vous aviez installé une version précédente (via Termux, ou l'APK de la release
+> `android-latest`), désinstallez-la ou arrêtez-la : elle n'est plus nécessaire.
+
 La première ouverture prend quelques secondes (extraction du moteur Node.js).
 Pour une nouvelle version : menu **⋯ → Nouvelle version de DroidNode**, installez l'APK
 par-dessus (vos apps et réglages sont conservés si la clé de signature est configurée, voir
@@ -91,7 +94,10 @@ Android n'autorise l'exécution que des fichiers installés avec l'APK. L'app cr
 `node`, `npm`, `npx` et `dnsh` vers `libnodebin.so`, qui choisit son rôle selon le nom utilisé.
 `dnsh` (`src/android/sh.js`) permet d'utiliser les commandes de `node_modules/.bin` en les faisant
 lancer par node. Un service au premier plan (notification) lance `node src/server.js` et le relance
-s'il s'arrête ; l'interface est une WebView sur `http://127.0.0.1:8090`.
+s'il s'arrête ; l'interface est une WebView sur `http://127.0.0.1:8090`. Si ce port est déjà pris
+par un autre programme (ancienne version Termux de DroidNode, autre build…), le démon prend le suivant
+et l'écrit dans `ui.json` ; l'app vérifie que c'est bien son démon (il doit accepter son token) avant
+d'afficher l'interface, et lui transmet le token directement : aucun token n'est jamais demandé.
 
 Les données vivent dans le stockage privé de l'app : `files/droidnode/` (apps clonées, logs,
 réglages, tokens).

@@ -165,7 +165,8 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
     <div class="section">Accès</div>
     <div class="card">
       <h3>Token requis</h3>
-      <p>Lancez <code>droidnode ui</code> dans Termux, ou collez le token de <code>~/.droidnode/config.json</code>.</p>
+      <p>Ouvrez plutôt l'app DroidNode sur le téléphone (aucun token à saisir), ou copiez le lien avec token depuis
+        <b>Wi-Fi → Piloter DroidNode depuis un autre appareil</b>.</p>
       <div class="row"><input id="tokIn" class="grow" placeholder="token" autocomplete="off"><button class="btn primary" id="tokBtn">Valider</button></div>
     </div>
   </div>
@@ -180,15 +181,25 @@ const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ic = (n, cls = '') => `<svg class="${cls}"><use href="#i-${n}"/></svg>`;
 const enc = encodeURIComponent;
+// Dans l'app Android, le token vient directement de l'app : rien à saisir, jamais.
+const appToken = () => { try { return (window.DroidNodeApp && window.DroidNodeApp.token()) || ''; } catch (_) { return ''; } };
 let token = '';
 try { token = localStorage.getItem('dn_token') || ''; } catch (_) {}
 const h = new URLSearchParams(location.hash.slice(1)).get('token');
 if (h) { token = h; try { localStorage.setItem('dn_token', h); } catch (_) {} history.replaceState(null, '', location.pathname); }
+if (appToken()) token = appToken();
 
 async function api(method, path, body) {
-  const r = await fetch(path, { method, headers: { Authorization: 'Bearer ' + token, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const call = () => fetch(path, { method, headers: { Authorization: 'Bearer ' + token, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  let r = await call();
+  if (r.status === 401 && appToken() && appToken() !== token) { token = appToken(); r = await call(); }
   const j = await r.json().catch(() => ({}));
-  if (r.status === 401) { $('#login').hidden = false; throw new Error('Token invalide'); }
+  if (r.status === 401) {
+    // dans l'app : ce n'est pas notre démon qui a répondu, l'app le retrouve toute seule
+    if (window.DroidNodeApp && window.DroidNodeApp.reconnect) window.DroidNodeApp.reconnect();
+    else $('#login').hidden = false;
+    throw new Error('Token invalide');
+  }
   if (!r.ok) throw new Error(j.error || 'Erreur ' + r.status);
   return j;
 }
@@ -368,7 +379,7 @@ async function openAdd() {
     <form id="fAdd" autocomplete="off">
       <div id="srcRepos" hidden><input id="q" placeholder="Rechercher un dépôt…"><div class="repos" id="repoList"><p class="hint" style="padding:10px">Chargement…</p></div></div>
       <div id="srcUrl" hidden><input name="url" placeholder="utilisateur/projet ou https://…" inputmode="url"><p class="hint" id="probe">${gh || gitState.accounts.length ? 'Collez l’adresse du dépôt, public ou privé.' : 'Dépôt privé ? <a href="#" id="lnkGit">Connectez Git</a> d’abord.'}</p></div>
-      <div id="srcDir" hidden><input name="dir" placeholder="/data/data/com.termux/files/home/mon-projet"></div>
+      <div id="srcDir" hidden><input name="dir" placeholder="/chemin/vers/mon-projet"></div>
       <div id="branchRow" hidden><label class="f">Branche</label><select name="branch"></select></div>
       <div class="row"><div class="grow"><label class="f">Nom</label><input name="name" required pattern="[a-zA-Z0-9][a-zA-Z0-9._\\-]*" placeholder="mon-api"></div>
         <div style="width:110px"><label class="f">Port</label><input name="port" type="number" inputmode="numeric" placeholder="3000"></div></div>
