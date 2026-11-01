@@ -45,6 +45,21 @@ async function run(manager) {
   await step('node -v (via dnsh)', async () => {
     const r = await sh('node -v', tmp); if (r.code !== 0 || !/^v\d+/.test(r.out)) throw new Error(r.out); return r.out;
   });
+  await step('Node.js ≥ 22', async () => {
+    const major = Number(process.versions.node.split('.')[0]);
+    if (major < 22) throw new Error(process.version); return process.version;
+  });
+  await step('child_process.exec (shell)', async () => {
+    const out = require('child_process').execSync('echo shell-ok', { encoding: 'utf8' }).trim();
+    if (out !== 'shell-ok') throw new Error(out); return out;
+  });
+  await step('binaire natif dans les données de l\'app', async () => {
+    // ce qu'esbuild, rolldown… font après npm install
+    const bin = path.join(tmp, 'toybox');
+    fs.copyFileSync('/system/bin/toybox', bin); fs.chmodSync(bin, 0o755);
+    const out = require('child_process').execFileSync(bin, ['echo', 'exec-ok'], { encoding: 'utf8' }).trim();
+    if (out !== 'exec-ok') throw new Error(out); return out;
+  });
   await step('npm -v', async () => {
     const r = await sh('npm -v', tmp); if (r.code !== 0 || !/^\d+\./.test(r.out)) throw new Error(r.out); return r.out;
   });
@@ -77,6 +92,16 @@ async function run(manager) {
     fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'npmi', version: '1.0.0', dependencies: { ms: '2.1.3' } }));
     const r = await sh('npm install --no-package-lock && node -e "console.log(require(\'ms\')(60000))"', dir, 240000);
     if (r.code !== 0 || !/1m$/.test(r.out)) throw new Error(r.out.slice(-800)); return r.out.split('\n').pop();
+  });
+  await step('TypeScript via tsx (esbuild) + --env-file-if-exists', async () => {
+    const dir = path.join(tmp, 'tsx');
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'tsxt', version: '1.0.0', type: 'module',
+      scripts: { start: 'node --env-file-if-exists=.env --import tsx main.ts' }, dependencies: { tsx: '^4' } }));
+    fs.writeFileSync(path.join(dir, '.env'), 'MSG=tsx-ok\n');
+    fs.writeFileSync(path.join(dir, 'main.ts'), 'const m: string = process.env.MSG ?? "absent";\nconsole.log(m);\n');
+    const r = await sh('npm install --no-package-lock && npm start --silent', dir, 400000);
+    if (r.code !== 0 || !/tsx-ok$/.test(r.out)) throw new Error(r.out.slice(-1500)); return 'tsx-ok';
   });
   await step('Git : probe + clone (isomorphic-git)', async () => {
     const url = 'https://github.com/octocat/Hello-World.git';

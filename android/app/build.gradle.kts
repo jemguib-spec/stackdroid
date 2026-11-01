@@ -7,8 +7,8 @@ plugins {
 
 // Racine du dépôt : le code Node.js de DroidNode (src/, public/, node_modules/) est embarqué tel quel.
 val repoRoot: File = rootProject.projectDir.parentFile
-// nodejs-mobile extrait ici par la CI (bin/<abi>/libnode.so + include/) — voir .github/workflows/android.yml
-val libnodeDir: File = file("libnode")
+// Node.js pour Android (paquets Termux) préparé par scripts/termux-node.py : termux/<abi>/libnodeexe.so + lib*.so
+val termuxDir: File = file("termux")
 val abis = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
 val genJniDir: File = layout.buildDirectory.dir("generated/droidnode/jniLibs").get().asFile
 val genAssetsDir: File = layout.buildDirectory.dir("generated/droidnode/assets").get().asFile
@@ -23,7 +23,9 @@ android {
     defaultConfig {
         applicationId = "dev.droidnode"
         minSdk = 26
-        targetSdk = 34
+        // 28 : dernière cible où Android autorise l'exécution de binaires placés dans les données de l'app
+        // (esbuild, rolldown… installés par npm dans node_modules). Même choix que Termux.
+        targetSdk = 28
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
         versionName = pkgVersion
     }
@@ -49,7 +51,12 @@ android {
         }
     }
 
-    // Un APK par architecture (libnode.so pèse ~60 Mo par ABI)
+    lint {
+        disable += "ExpiredTargetSdkVersion"
+        checkReleaseBuilds = false
+    }
+
+    // Un APK par architecture (Node.js et ses bibliothèques pèsent ~60 Mo par ABI)
     splits {
         abi {
             isEnable = true
@@ -74,15 +81,15 @@ android {
     kotlinOptions { jvmTarget = "17" }
 }
 
-/** Compile l'exécutable « node » (libnodebin.so) avec le NDK et place libnode.so + libc++_shared.so à côté. */
+/** Compile le lanceur « node » (libnodebin.so) avec le NDK et place à côté Node.js et ses bibliothèques. */
 val buildNodeBin by tasks.registering {
     val src = file("src/main/cpp/nodebin.c")
     inputs.file(src)
-    inputs.dir(libnodeDir)
+    inputs.dir(termuxDir)
     outputs.dir(genJniDir)
     doLast {
-        check(File(libnodeDir, "bin").isDirectory) {
-            "nodejs-mobile introuvable dans ${libnodeDir} : téléchargez nodejs-mobile-v18.20.4-android.zip et extrayez-le ici."
+        for (abi in abis) check(File(termuxDir, "$abi/libnodeexe.so").isFile) {
+            "Node.js introuvable dans ${termuxDir}/$abi : lancez scripts/termux-node.py (voir README)."
         }
         // NDK : variable d'environnement (préinstallé sur GitHub Actions), sinon celui du SDK
         val ndk = listOf("ANDROID_NDK_HOME", "ANDROID_NDK_LATEST_HOME", "ANDROID_NDK_ROOT")
@@ -94,28 +101,17 @@ val buildNodeBin by tasks.registering {
             os.contains("win") -> "windows-x86_64"
             else -> "linux-x86_64"
         }
-        val toolchain = File(ndk, "toolchains/llvm/prebuilt/$host")
-        val clang = File(toolchain, "bin/clang" + if (os.contains("win")) ".exe" else "")
+        val clang = File(ndk, "toolchains/llvm/prebuilt/$host/bin/clang" + if (os.contains("win")) ".exe" else "")
         val target = mapOf(
             "arm64-v8a" to "aarch64-linux-android26",
             "armeabi-v7a" to "armv7a-linux-androideabi26",
             "x86_64" to "x86_64-linux-android26",
         )
-        val sysroot = mapOf(
-            "arm64-v8a" to "aarch64-linux-android",
-            "armeabi-v7a" to "arm-linux-androideabi",
-            "x86_64" to "x86_64-linux-android",
-        )
         for (abi in abis) {
-            val out = File(genJniDir, abi).apply { mkdirs() }
-            File(libnodeDir, "bin/$abi/libnode.so").copyTo(File(out, "libnode.so"), overwrite = true)
-            File(toolchain, "sysroot/usr/lib/${sysroot[abi]}/libc++_shared.so").copyTo(File(out, "libc++_shared.so"), overwrite = true)
-            val cmd = listOf(
-                clang.path, "--target=${target[abi]}", "-O2", "-fPIE", "-pie",
-                src.path, "-L", out.path, "-lnode",
-                "-Wl,--allow-shlib-undefined", "-Wl,-rpath,\$ORIGIN",
-                "-o", File(out, "libnodebin.so").path,
-            )
+            val out = File(genJniDir, abi).apply { deleteRecursively(); mkdirs() }
+            File(termuxDir, abi).listFiles()!!.filter { it.name.endsWith(".so") }
+                .forEach { it.copyTo(File(out, it.name), overwrite = true) }
+            val cmd = listOf(clang.path, "--target=${target[abi]}", "-O2", "-fPIE", "-pie", src.path, "-o", File(out, "libnodebin.so").path)
             val p = ProcessBuilder(cmd).redirectErrorStream(true).start()
             val log = p.inputStream.bufferedReader().readText()
             check(p.waitFor() == 0) { "Compilation de nodebin ($abi) échouée :\n$log" }
@@ -131,6 +127,8 @@ val packNodeProject by tasks.registering(Zip::class) {
         include("package.json", "src/**", "public/**", "node_modules/**")
         exclude("**/.git/**", "**/*.md", "**/test/**", "**/tests/**", "**/.github/**")
     }
+    // certificats racine pour HTTPS (npm, fetch…), identiques pour toutes les architectures
+    from(File(termuxDir, "arm64-v8a/cacert.pem")) { into("etc") }
     isPreserveFileTimestamps = false
     isReproducibleFileOrder = true
     doLast {

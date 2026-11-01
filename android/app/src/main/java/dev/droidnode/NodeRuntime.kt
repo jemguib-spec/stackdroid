@@ -68,6 +68,9 @@ object NodeRuntime {
             "LD_LIBRARY_PATH" to ctx.applicationInfo.nativeLibraryDir,
             "SHELL" to "/system/bin/sh",
             "LANG" to "C.UTF-8",
+            // Node.js de Termux : certificats racine embarqués (pas de /data/data/com.termux ici)
+            "SSL_CERT_FILE" to "$project/etc/cacert.pem",
+            "NODE_EXTRA_CA_CERTS" to "$project/etc/cacert.pem",
             "DROIDNODE_ANDROID" to "1",
             "DROIDNODE_HOME" to homeDir(ctx).path,
             "DROIDNODE_SHELL" to "$bin/dnsh",
