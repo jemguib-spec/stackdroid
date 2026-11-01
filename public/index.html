@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<title>DroidNode</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--fg:#111827;--mut:#6b7280;--bd:#e5e7eb;--acc:#16a34a;--red:#dc2626;--yel:#d97706;--blue:#2563eb;--code:#0f172a;--codefg:#e2e8f0}
+@media (prefers-color-scheme:dark){:root{--bg:#0b1120;--card:#111827;--fg:#e5e7eb;--mut:#9ca3af;--bd:#1f2937;--code:#020617}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,-apple-system,Roboto,sans-serif}
+header{position:sticky;top:0;z-index:5;background:var(--code);color:#fff;padding:12px 16px;display:flex;align-items:center;gap:10px}
+header h1{font-size:18px;margin:0;flex:1}
+header small{opacity:.6;font-weight:400}
+main{max-width:760px;margin:0 auto;padding:12px 16px 80px}
+button,select,input,textarea{font:inherit;color:inherit}
+button{border:1px solid var(--bd);background:var(--card);border-radius:10px;padding:8px 12px;cursor:pointer;min-height:40px}
+button.p{background:var(--acc);border-color:var(--acc);color:#fff}
+button.d{color:var(--red)}
+button:disabled{opacity:.5}
+header button{background:transparent;color:#fff;border-color:#334155}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin:12px 0}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.name{font-weight:600;font-size:16px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.meta{color:var(--mut);font-size:13px;margin:6px 0 10px;word-break:break-all}
+.badge{font-size:12px;padding:3px 9px;border-radius:99px;background:var(--bd);white-space:nowrap}
+.running{background:#dcfce7;color:#166534}.crashed{background:#fee2e2;color:#991b1b}.restarting{background:#fef3c7;color:#92400e}
+@media (prefers-color-scheme:dark){.running{background:#14532d;color:#bbf7d0}.crashed{background:#7f1d1d;color:#fecaca}.restarting{background:#78350f;color:#fde68a}}
+.actions{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+input,select,textarea{width:100%;padding:9px 10px;border:1px solid var(--bd);border-radius:9px;background:var(--bg)}
+input[type=checkbox]{width:auto;margin-right:6px}
+.chk{display:flex;align-items:center;color:var(--fg);font-size:14px}
+pre{background:var(--code);color:var(--codefg);padding:10px;border-radius:10px;overflow:auto;font-size:12px;max-height:60vh;white-space:pre-wrap;word-break:break-all;margin:8px 0 0}
+dialog{border:none;border-radius:16px;padding:0;width:min(720px,100vw - 16px);max-height:92vh;background:var(--card);color:var(--fg)}
+dialog::backdrop{background:rgba(0,0,0,.5)}
+.dh{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--bd);position:sticky;top:0;background:var(--card)}
+.dh h2{flex:1;font-size:16px;margin:0}
+.db{padding:14px}
+.commit{padding:6px 0;border-bottom:1px solid var(--bd);font-size:13px}
+.commit code{color:var(--yel)}
+.toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--code);color:#fff;padding:10px 16px;border-radius:10px;max-width:calc(100vw - 32px);z-index:99;display:none}
+.toast.err{background:var(--red)}
+.empty{text-align:center;color:var(--mut);padding:30px 0}
+.upd{color:var(--yel);font-weight:600}
+</style>
+</head>
+<body>
+<header>
+  <h1>DroidNode <small id="ver"></small></h1>
+  <button id="btnAdd">＋ App</button>
+  <button id="btnMenu">⋯</button>
+</header>
+<main>
+  <div id="login" class="card" hidden>
+    <b>Token requis</b>
+    <p class="meta">Lancez <code>droidnode ui</code> dans Termux pour ouvrir l'interface avec le token, ou collez-le ici (fichier <code>~/.droidnode/config.json</code>).</p>
+    <div class="row"><input id="tokIn" placeholder="token"><button class="p" id="tokBtn">OK</button></div>
+  </div>
+  <div id="apps"></div>
+</main>
+
+<dialog id="dlg"><div class="dh"><h2 id="dlgT"></h2><button id="dlgX">✕</button></div><div class="db" id="dlgB"></div></dialog>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let token = '';
+try { token = localStorage.getItem('dn_token') || ''; } catch (_) {}
+const h = new URLSearchParams(location.hash.slice(1)).get('token');
+if (h) { token = h; try { localStorage.setItem('dn_token', h); } catch (_) {} history.replaceState(null, '', location.pathname); }
+
+async function api(method, path, body) {
+  const r = await fetch(path, { method, headers: { Authorization: 'Bearer ' + token, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401) { $('#login').hidden = false; throw new Error('Token invalide'); }
+  if (!r.ok) throw new Error(j.error || 'Erreur ' + r.status);
+  return j;
+}
+function toast(msg, err) {
+  const t = $('#toast'); t.textContent = msg; t.className = 'toast' + (err ? ' err' : ''); t.style.display = 'block';
+  clearTimeout(toast.t); toast.t = setTimeout(() => (t.style.display = 'none'), err ? 6000 : 2500);
+}
+async function act(btn, fn, okMsg) {
+  const old = btn && btn.textContent; if (btn) { btn.disabled = true; btn.textContent = '…'; }
+  try { const r = await fn(); if (okMsg) toast(typeof okMsg === 'function' ? okMsg(r) : okMsg); await refresh(); return r; }
+  catch (e) { toast(e.message, true); } finally { if (btn) { btn.disabled = false; btn.textContent = old; } }
+}
+const dur = (ms) => { const s = ms / 1000 | 0; return s < 60 ? s + 's' : s < 3600 ? (s / 60 | 0) + 'm' : s < 86400 ? (s / 3600 | 0) + 'h' + String((s % 3600) / 60 | 0).padStart(2, '0') : (s / 86400 | 0) + 'j'; };
+
+// ---------- liste ----------
+let apps = [];
+async function refresh() {
+  try { apps = await api('GET', '/api/apps'); $('#login').hidden = true; } catch (e) { return; }
+  const el = $('#apps');
+  if (!apps.length) { el.innerHTML = '<div class="empty">Aucune app pour l\'instant.<br><br><button class="p" onclick="openAdd()">＋ Ajouter une app depuis Git</button></div>'; return; }
+  el.innerHTML = apps.map((a) => `
+    <div class="card" data-n="${esc(a.name)}">
+      <div class="row"><span class="name">${esc(a.name)}</span>
+        ${a.updateAvailable ? '<span class="upd">⬆ maj dispo</span>' : ''}
+        <span class="badge ${esc(a.status)}">${a.busy ? esc(a.busy) + '…' : esc(a.status)}</span></div>
+      <div class="meta">${a.port ? `<a href="http://${location.hostname}:${a.port}" target="_blank">:${a.port}</a> · ` : ''}${a.pid ? 'pid ' + a.pid + ' · ' : ''}${a.status === 'running' ? '⏱ ' + dur(a.uptime) + ' · ' : ''}${a.branch ? '⎇ ' + esc(a.branch) + ' · ' : ''}<code>${esc(a.script)}</code>${a.autostart ? ' · autostart' : ''}${a.autoUpdate ? ' · auto-maj ' + a.autoUpdate + 'min' : ''}</div>
+      <div class="actions">
+        ${a.status === 'running' ? '<button data-a="stop">■ Stop</button><button data-a="restart">↻ Restart</button>' : '<button class="p" data-a="start">▶ Start</button>'}
+        <button data-a="logs">📜 Logs</button>
+        ${a.repo ? '<button data-a="update">⬇ Mettre à jour</button>' : ''}${a.git || a.repo ? '<button data-a="git">⎇ Git</button>' : ''}
+        <button data-a="settings">⚙ Réglages</button>
+      </div>
+    </div>`).join('');
+}
+$('#apps').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-a]'); if (!b) return;
+  const n = b.closest('[data-n]').dataset.n; const a = b.dataset.a; const u = '/api/apps/' + encodeURIComponent(n);
+  if (a === 'start' || a === 'stop' || a === 'restart') act(b, () => api('POST', u + '/' + a), n + ' : ' + a);
+  else if (a === 'update') act(b, () => api('POST', u + '/update'), (r) => r.updated ? `Mis à jour ${r.from.slice(0, 7)} → ${r.to.slice(0, 7)}` : 'Déjà à jour');
+  else if (a === 'logs') openLogs(n);
+  else if (a === 'git') openGit(n);
+  else if (a === 'settings') openSettings(n);
+});
+
+// ---------- dialogues ----------
+const dlg = $('#dlg'); let dlgTimer;
+function openDlg(title, html) { clearInterval(dlgTimer); $('#dlgT').textContent = title; $('#dlgB').innerHTML = html; if (!dlg.open) dlg.showModal(); }
+$('#dlgX').onclick = () => dlg.close();
+dlg.addEventListener('close', () => clearInterval(dlgTimer));
+
+function openAdd() {
+  openDlg('Ajouter une app', `
+    <form id="fAdd">
+      <label>Nom</label><input name="name" required pattern="[a-zA-Z0-9][a-zA-Z0-9._-]*" placeholder="mon-api">
+      <label>URL du dépôt Git (ou dossier local)</label><input name="src" required placeholder="https://github.com/user/projet.git">
+      <label>Branche (optionnel)</label><input name="branch" placeholder="main">
+      <label>Port (variable PORT)</label><input name="port" type="number" placeholder="3000">
+      <label>Commande de lancement (vide = auto)</label><input name="script" placeholder="npm start">
+      <label>Commande de build (optionnel)</label><input name="build" placeholder="npm run build">
+      <label class="chk"><input type="checkbox" name="install" checked>npm install</label>
+      <label class="chk"><input type="checkbox" name="start" checked>Démarrer après l'installation</label>
+      <label class="chk"><input type="checkbox" name="autostart">Démarrer au lancement de DroidNode</label>
+      <br><button class="p" style="width:100%">Cloner et installer</button>
+      <p class="meta">Le clonage et <code>npm install</code> peuvent prendre quelques minutes sur téléphone.</p>
+    </form>`);
+  $('#fAdd').onsubmit = async (e) => {
+    e.preventDefault(); const f = new FormData(e.target); const src = f.get('src').trim();
+    const body = { name: f.get('name').trim(), branch: f.get('branch').trim() || undefined, port: f.get('port') || undefined,
+      script: f.get('script').trim() || undefined, build: f.get('build').trim() || undefined,
+      install: !!f.get('install'), start: !!f.get('start'), autostart: !!f.get('autostart') };
+    if (src.startsWith('/') || src.startsWith('~')) body.dir = src; else body.repo = src;
+    setTimeout(refresh, 500);
+    const r = await act(e.submitter, () => api('POST', '/api/apps', body), `« ${body.name} » ajoutée`);
+    if (r) dlg.close(); else openLogs(body.name);
+  };
+}
+$('#btnAdd').onclick = openAdd;
+
+function openLogs(n) {
+  openDlg('Logs — ' + n, `<div class="row"><label class="chk" style="flex:1;margin:0"><input type="checkbox" id="lgAuto" checked>Auto-refresh</label><button id="lgClr" class="d">Vider</button></div><pre id="lg">…</pre>`);
+  const pre = $('#lg');
+  const load = async () => {
+    try { const { logs } = await api('GET', '/api/apps/' + encodeURIComponent(n) + '/logs?lines=300');
+      const bottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 30; pre.textContent = logs || '(vide)'; if (bottom) pre.scrollTop = pre.scrollHeight; }
+    catch (e) { pre.textContent = e.message; }
+  };
+  load(); pre.scrollTop = pre.scrollHeight;
+  dlgTimer = setInterval(() => $('#lgAuto')?.checked && load(), 1500);
+  $('#lgClr').onclick = () => api('DELETE', '/api/apps/' + encodeURIComponent(n) + '/logs').then(load);
+}
+
+async function openGit(n) {
+  const u = '/api/apps/' + encodeURIComponent(n);
+  openDlg('Git — ' + n, '<p class="meta">Chargement…</p>');
+  let g; try { g = await api('GET', u + '/git'); } catch (e) { $('#dlgB').textContent = e.message; return; }
+  if (!g.repo) { $('#dlgB').innerHTML = '<p>Pas un dépôt Git.</p>'; return; }
+  $('#dlgB').innerHTML = `
+    <div class="meta">${esc(g.remote)}<br>⎇ <b>${esc(g.branch)}</b> @ <code>${esc(g.head.slice(0, 7))}</code>
+      ${g.behind ? `<span class="upd"> · ${g.behind} commit(s) en retard</span>` : ''}${g.ahead ? ' · ' + g.ahead + ' en avance' : ''}
+      ${g.changes.length ? `<br>⚠ ${g.changes.length} fichier(s) modifié(s) localement` : ''}</div>
+    <div class="actions"><button id="gChk">🔍 Vérifier</button><button class="p" id="gUpd">⬇ Pull + restart</button></div>
+    <label>Changer de branche</label>
+    <div class="row"><select id="gBr" style="flex:1">${g.branches.map((b) => `<option ${b === g.branch ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select><button id="gCo">Checkout</button></div>
+    <label>Derniers commits</label>
+    ${g.log.map((c) => `<div class="commit"><code>${esc(c.hash)}</code> ${esc(c.subject)}<br><span class="meta">${esc(c.author)} · ${esc(c.date)}</span></div>`).join('')}`;
+  $('#gChk').onclick = (e) => act(e.target, () => api('POST', u + '/check'), (r) => r.behind ? r.behind + ' nouveau(x) commit(s)' : 'À jour').then(() => openGit(n));
+  $('#gUpd').onclick = (e) => act(e.target, () => api('POST', u + '/update'), (r) => r.updated ? 'Mis à jour' : 'Déjà à jour').then(() => openGit(n));
+  $('#gCo').onclick = (e) => act(e.target, () => api('POST', u + '/checkout', { branch: $('#gBr').value }), 'Branche changée').then(() => openGit(n));
+}
+
+function openSettings(n) {
+  const a = apps.find((x) => x.name === n); const u = '/api/apps/' + encodeURIComponent(n);
+  openDlg('Réglages — ' + n, `
+    <form id="fSet">
+      <p class="meta">📁 ${esc(a.dir)}</p>
+      <label>Commande de lancement</label><input name="script" value="${esc(a.script)}">
+      <label>Commande de build (après install/maj)</label><input name="build" value="${esc(a.build || '')}">
+      <label>Port</label><input name="port" type="number" value="${esc(a.port || '')}">
+      <label>Variables d'environnement (CLE=valeur, une par ligne)</label>
+      <textarea name="env" rows="4">${esc(Object.entries(a.env || {}).map(([k, v]) => k + '=' + v).join('\n'))}</textarea>
+      <label>Vérifier les mises à jour Git toutes les … minutes (0 = jamais)</label><input name="autoUpdate" type="number" min="0" value="${a.autoUpdate || 0}">
+      <label class="chk"><input type="checkbox" name="autostart" ${a.autostart ? 'checked' : ''}>Démarrer au lancement de DroidNode</label>
+      <label class="chk"><input type="checkbox" name="autorestart" ${a.autorestart ? 'checked' : ''}>Redémarrer automatiquement en cas de crash</label>
+      <br><button class="p" style="width:100%">Enregistrer</button>
+    </form>
+    <br><div class="actions"><button id="sInst">📦 npm install</button><button class="d" id="sDel">🗑 Supprimer</button></div>`);
+  $('#fSet').onsubmit = (e) => {
+    e.preventDefault(); const f = new FormData(e.target); const env = {};
+    for (const l of f.get('env').split('\n')) { const i = l.indexOf('='); if (i > 0) env[l.slice(0, i).trim()] = l.slice(i + 1).trim(); }
+    act(e.submitter, () => api('PATCH', u, { script: f.get('script'), build: f.get('build') || null, port: f.get('port'), env,
+      autoUpdate: f.get('autoUpdate'), autostart: !!f.get('autostart'), autorestart: !!f.get('autorestart') }), 'Enregistré — redémarrez l\'app pour appliquer').then(() => dlg.close());
+  };
+  $('#sInst').onclick = (e) => act(e.target, () => api('POST', u + '/install'), 'Dépendances installées');
+  $('#sDel').onclick = (e) => {
+    if (!confirm(`Supprimer « ${n} » ?`)) return;
+    const files = a.dir.includes('/.droidnode/apps/') && confirm('Effacer aussi les fichiers clonés ?');
+    act(e.target, () => api('DELETE', u + (files ? '?files=1' : '')), 'Supprimée').then(() => dlg.close());
+  };
+}
+
+$('#btnMenu').onclick = async () => {
+  let info = {}; try { info = await api('GET', '/api/info'); } catch (_) {}
+  openDlg('DroidNode', `<p class="meta">v${esc(info.version)} · Node ${esc(info.node)} · démon pid ${esc(info.pid)} · uptime ${dur((info.uptime || 0) * 1000)}</p>
+    <div class="actions"><button id="mAll">⬇ Mettre à jour toutes les apps</button><button id="mSelf">🔄 Mettre à jour DroidNode</button><button class="d" id="mOut">Oublier le token</button></div>`);
+  $('#mAll').onclick = (e) => act(e.target, () => api('POST', '/api/update-all'), (r) => Object.entries(r).map(([k, v]) => k + ': ' + (v.error || (v.updated ? 'maj' : 'ok'))).join(' · ') || 'Aucune app Git');
+  $('#mSelf').onclick = (e) => act(e.target, () => api('POST', '/api/self-update'), (r) => r.updated ? 'DroidNode mis à jour — lancez « droidnode daemon restart »' : 'Déjà à jour');
+  $('#mOut').onclick = () => { try { localStorage.removeItem('dn_token'); } catch (_) {} location.reload(); };
+};
+
+$('#tokBtn').onclick = () => { token = $('#tokIn').value.trim(); try { localStorage.setItem('dn_token', token); } catch (_) {} refresh(); };
+api('GET', '/api/info').then((i) => ($('#ver').textContent = 'v' + i.version)).catch(() => {});
+refresh(); setInterval(() => { if (!dlg.open && !document.hidden) refresh(); }, 3000);
+</script>
+</body>
+</html>

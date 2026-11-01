@@ -1,0 +1,365 @@
+'use strict';
+// Cœur de DroidNode : registre des apps, supervision des processus, mises à jour Git.
+const fs = require('fs');
+const path = require('path');
+const { spawn } = require('child_process');
+const git = require('./git');
+const { APPS_DIR, LOGS_DIR, DB_FILE, ensureDirs } = require('./paths');
+
+const NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;
+const MAX_LOG = 5 * 1024 * 1024; // rotation à 5 Mo
+const EDITABLE = ['script', 'build', 'port', 'env', 'autostart', 'autorestart', 'autoUpdate', 'branch'];
+
+class Manager {
+  constructor() {
+    ensureDirs();
+    this.apps = {};     // config persistée
+    this.rt = {};       // état d'exécution (non persisté)
+    this.timers = {};   // timers d'auto-update
+    this.load();
+  }
+
+  // ---------- persistance ----------
+  load() {
+    try { this.apps = JSON.parse(fs.readFileSync(DB_FILE, 'utf8')); } catch (_) { this.apps = {}; }
+  }
+  save() {
+    const tmp = DB_FILE + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify(this.apps, null, 2));
+    fs.renameSync(tmp, DB_FILE);
+  }
+
+  get(name) {
+    const app = this.apps[name];
+    if (!app) { const e = new Error(`App inconnue : ${name}`); e.status = 404; throw e; }
+    return app;
+  }
+  runtime(name) {
+    if (!this.rt[name]) this.rt[name] = { status: 'stopped', pid: null, startedAt: null, restarts: 0, lastExit: null, busy: null };
+    return this.rt[name];
+  }
+
+  view(name) {
+    const app = this.get(name);
+    const rt = this.runtime(name);
+    const { child, stopping, restartTimer, ...pub } = rt;
+    return { ...app, ...pub, uptime: rt.startedAt && rt.status === 'running' ? Date.now() - rt.startedAt : 0 };
+  }
+  list() { return Object.keys(this.apps).sort().map((n) => this.view(n)); }
+
+  // ---------- logs ----------
+  logFile(name) { return path.join(LOGS_DIR, `${name}.log`); }
+  log(name, text) {
+    const file = this.logFile(name);
+    try {
+      if (fs.existsSync(file) && fs.statSync(file).size > MAX_LOG) fs.renameSync(file, file + '.1');
+      fs.appendFileSync(file, text);
+    } catch (_) { /* ignore */ }
+  }
+  sys(name, msg) { this.log(name, `[droidnode ${new Date().toISOString()}] ${msg}\n`); }
+
+  readLogs(name, lines = 200) {
+    this.get(name);
+    const file = this.logFile(name);
+    if (!fs.existsSync(file)) return '';
+    const size = fs.statSync(file).size;
+    const len = Math.min(size, 512 * 1024);
+    const fd = fs.openSync(file, 'r');
+    const buf = Buffer.alloc(len);
+    fs.readSync(fd, buf, 0, len, size - len);
+    fs.closeSync(fd);
+    return buf.toString('utf8').split('\n').slice(-Math.max(1, lines) - 1).join('\n');
+  }
+  clearLogs(name) {
+    this.get(name);
+    try { fs.writeFileSync(this.logFile(name), ''); } catch (_) { /* ignore */ }
+  }
+
+  /** Lance une commande en streamant sa sortie dans le log de l'app. */
+  exec(name, command, cwd, extraEnv = {}) {
+    this.sys(name, `$ ${command}`);
+    return new Promise((resolve, reject) => {
+      const p = spawn('sh', ['-c', command], { cwd, env: { ...process.env, ...extraEnv } });
+      const out = (d) => this.log(name, d.toString());
+      p.stdout.on('data', out);
+      p.stderr.on('data', out);
+      p.on('error', reject);
+      p.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`« ${command} » a échoué (code ${code}) — voir les logs`))));
+    });
+  }
+
+  async withBusy(name, label, fn) {
+    const rt = this.runtime(name);
+    if (rt.busy) throw Object.assign(new Error(`Opération déjà en cours : ${rt.busy}`), { status: 409 });
+    rt.busy = label;
+    try { return await fn(); } finally { rt.busy = null; }
+  }
+
+  // ---------- ajout / suppression ----------
+  detectScript(dir) {
+    try {
+      const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+      if (pkg.scripts && pkg.scripts.start) return 'npm start';
+      if (pkg.main) return `node ${pkg.main}`;
+    } catch (_) { /* pas de package.json */ }
+    for (const f of ['server.js', 'index.js', 'app.js', 'main.js']) {
+      if (fs.existsSync(path.join(dir, f))) return `node ${f}`;
+    }
+    return 'npm start';
+  }
+
+  async add(opts) {
+    const { name, repo, dir, branch } = opts;
+    if (!NAME_RE.test(name || '')) throw Object.assign(new Error('Nom invalide (lettres, chiffres, . _ -)'), { status: 400 });
+    if (this.apps[name]) throw Object.assign(new Error(`L'app « ${name} » existe déjà`), { status: 409 });
+    if (!repo && !dir) throw Object.assign(new Error('Il faut une URL Git (repo) ou un dossier (dir)'), { status: 400 });
+
+    let target;
+    if (repo) {
+      target = path.join(APPS_DIR, name);
+      if (fs.existsSync(target)) throw Object.assign(new Error(`Le dossier ${target} existe déjà`), { status: 409 });
+    } else {
+      target = path.resolve(dir);
+      if (!fs.existsSync(target)) throw Object.assign(new Error(`Dossier introuvable : ${target}`), { status: 400 });
+    }
+
+    // enregistrement immédiat pour que l'UI voie l'opération en cours
+    this.apps[name] = {
+      name, dir: target, repo: repo || null, branch: branch || null,
+      script: opts.script || null, build: opts.build || null,
+      port: opts.port ? Number(opts.port) : null, env: opts.env || {},
+      autostart: !!opts.autostart, autorestart: opts.autorestart !== false,
+      autoUpdate: Number(opts.autoUpdate) || 0, createdAt: new Date().toISOString(),
+    };
+    this.save();
+
+    try {
+      await this.withBusy(name, 'installation', async () => {
+        if (repo) {
+          this.sys(name, `git clone ${repo}${branch ? ` (branche ${branch})` : ''}`);
+          await git.clone(repo, target, branch);
+        }
+        const app = this.apps[name];
+        if (await git.isRepo(target)) {
+          app.git = true;
+          if (!app.repo) app.repo = await git.remoteUrl(target);
+          if (!app.branch) app.branch = await git.currentBranch(target).catch(() => null);
+        }
+        if (!app.script) app.script = this.detectScript(target);
+        this.save();
+        if (opts.install !== false) await this.installDeps(name, true);
+        if (app.build) await this.exec(name, app.build, target, this.appEnv(app));
+      });
+    } catch (err) {
+      this.sys(name, `ÉCHEC de l'ajout : ${err.message}`);
+      if (repo) fs.rmSync(target, { recursive: true, force: true });
+      delete this.apps[name];
+      this.save();
+      throw err;
+    }
+    this.scheduleAutoUpdate(name);
+    if (opts.start) await this.start(name);
+    return this.view(name);
+  }
+
+  async installDeps(name, inner = false) {
+    const app = this.get(name);
+    const run = async () => {
+      if (!fs.existsSync(path.join(app.dir, 'package.json'))) { this.sys(name, 'Pas de package.json, rien à installer'); return; }
+      const cmd = fs.existsSync(path.join(app.dir, 'package-lock.json')) ? 'npm ci || npm install' : 'npm install --no-package-lock';
+      await this.exec(name, cmd, app.dir);
+    };
+    return inner ? run() : this.withBusy(name, 'npm install', run);
+  }
+
+  async remove(name, deleteFiles = false) {
+    const app = this.get(name);
+    await this.stop(name).catch(() => {});
+    clearInterval(this.timers[name]);
+    delete this.timers[name];
+    delete this.apps[name];
+    delete this.rt[name];
+    this.save();
+    // on ne supprime les fichiers que s'ils ont été clonés par DroidNode
+    if (deleteFiles && app.dir.startsWith(APPS_DIR + path.sep)) fs.rmSync(app.dir, { recursive: true, force: true });
+    try { fs.rmSync(this.logFile(name), { force: true }); } catch (_) { /* ignore */ }
+  }
+
+  update_config(name, patch) {
+    const app = this.get(name);
+    for (const k of Object.keys(patch || {})) {
+      if (!EDITABLE.includes(k)) continue;
+      let v = patch[k];
+      if (k === 'port') v = v === '' || v == null ? null : Number(v);
+      if (k === 'autoUpdate') v = Number(v) || 0;
+      if (k === 'autostart' || k === 'autorestart') v = v === true || v === 'true' || v === '1' || v === 'on';
+      if (k === 'env' && (typeof v !== 'object' || Array.isArray(v))) continue;
+      app[k] = v;
+    }
+    this.save();
+    this.scheduleAutoUpdate(name);
+    return this.view(name);
+  }
+
+  // ---------- processus ----------
+  appEnv(app) {
+    const env = { ...process.env, ...(app.env || {}) };
+    if (app.port) env.PORT = String(app.port);
+    return env;
+  }
+
+  async start(name) {
+    const app = this.get(name);
+    const rt = this.runtime(name);
+    if (rt.child) return this.view(name);
+    if (!fs.existsSync(app.dir)) throw new Error(`Dossier introuvable : ${app.dir}`);
+    clearTimeout(rt.restartTimer);
+    rt.stopping = false;
+    this.sys(name, `Démarrage : ${app.script}${app.port ? ` (PORT=${app.port})` : ''}`);
+    // detached => groupe de processus propre, pour tuer aussi les sous-processus (npm -> node)
+    const child = spawn('sh', ['-c', app.script], {
+      cwd: app.dir, env: this.appEnv(app), detached: true, stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    rt.child = child;
+    rt.pid = child.pid;
+    rt.status = 'running';
+    rt.startedAt = Date.now();
+    child.stdout.on('data', (d) => this.log(name, d.toString()));
+    child.stderr.on('data', (d) => this.log(name, d.toString()));
+    child.on('error', (err) => this.sys(name, `Erreur : ${err.message}`));
+    child.on('exit', (code, signal) => this.onExit(name, child, code, signal));
+    return this.view(name);
+  }
+
+  onExit(name, child, code, signal) {
+    const rt = this.runtime(name);
+    if (rt.child !== child) return;
+    const ranFor = Date.now() - (rt.startedAt || Date.now());
+    rt.child = null;
+    rt.pid = null;
+    rt.lastExit = { code, signal, at: new Date().toISOString() };
+    this.sys(name, `Processus terminé (code=${code}, signal=${signal})`);
+    const app = this.apps[name];
+    if (rt.stopping || !app) { rt.status = 'stopped'; rt.stopping = false; return; }
+    rt.status = 'crashed';
+    if (!app.autorestart) return;
+    if (ranFor > 30000) rt.restarts = 0;
+    const delay = Math.min(30000, 1000 * 2 ** rt.restarts);
+    rt.restarts++;
+    rt.status = 'restarting';
+    this.sys(name, `Redémarrage automatique dans ${delay / 1000}s (tentative ${rt.restarts})`);
+    rt.restartTimer = setTimeout(() => {
+      if (this.apps[name] && rt.status === 'restarting') this.start(name).catch((e) => this.sys(name, e.message));
+    }, delay);
+  }
+
+  stop(name) {
+    this.get(name);
+    const rt = this.runtime(name);
+    clearTimeout(rt.restartTimer);
+    const child = rt.child;
+    if (!child) { rt.status = 'stopped'; return Promise.resolve(this.view(name)); }
+    rt.stopping = true;
+    this.sys(name, 'Arrêt demandé');
+    return new Promise((resolve) => {
+      const kill = (sig) => { try { process.kill(-child.pid, sig); } catch (_) { try { child.kill(sig); } catch (__) { /* déjà mort */ } } };
+      const t = setTimeout(() => kill('SIGKILL'), 8000);
+      child.once('exit', () => { clearTimeout(t); resolve(this.view(name)); });
+      kill('SIGTERM');
+    });
+  }
+
+  async restart(name) {
+    await this.stop(name);
+    this.runtime(name).restarts = 0;
+    return this.start(name);
+  }
+
+  // ---------- Git ----------
+  async gitInfo(name) {
+    const app = this.get(name);
+    if (!(await git.isRepo(app.dir))) return { repo: false };
+    const [branch, head, log, status, branches, remote, ab] = await Promise.all([
+      git.currentBranch(app.dir), git.head(app.dir), git.log(app.dir, 15),
+      git.status(app.dir), git.branches(app.dir), git.remoteUrl(app.dir), git.aheadBehind(app.dir),
+    ]);
+    return { repo: true, remote, branch, head, log, changes: status, branches, ...ab };
+  }
+
+  /** Vérifie s'il existe des commits distants non récupérés. */
+  async checkUpdates(name) {
+    const app = this.get(name);
+    if (!(await git.isRepo(app.dir))) throw new Error("Cette app n'est pas un dépôt Git");
+    await git.fetch(app.dir);
+    const ab = await git.aheadBehind(app.dir);
+    this.runtime(name).updateAvailable = ab.behind > 0;
+    return ab;
+  }
+
+  /** git pull + npm install si besoin + build + redémarrage si l'app tournait. */
+  async update(name, { force = false } = {}) {
+    const app = this.get(name);
+    return this.withBusy(name, 'mise à jour', async () => {
+      if (!(await git.isRepo(app.dir))) throw new Error("Cette app n'est pas un dépôt Git");
+      const before = await git.head(app.dir);
+      this.sys(name, 'git pull --ff-only');
+      await git.fetch(app.dir);
+      await git.pull(app.dir);
+      const after = await git.head(app.dir);
+      this.runtime(name).updateAvailable = false;
+      if (before === after && !force) {
+        this.sys(name, 'Déjà à jour');
+        return { updated: false, head: after };
+      }
+      const files = before === after ? [] : await git.changedFiles(app.dir, before, after);
+      this.sys(name, `Mise à jour ${before.slice(0, 7)} → ${after.slice(0, 7)} (${files.length} fichier(s))`);
+      if (force || files.some((f) => /(^|\/)(package(-lock)?\.json|npm-shrinkwrap\.json)$/.test(f))) {
+        await this.installDeps(name, true);
+      }
+      if (app.build) await this.exec(name, app.build, app.dir, this.appEnv(app));
+      const wasRunning = !!this.runtime(name).child;
+      if (wasRunning) await this.restart(name);
+      return { updated: true, from: before, to: after, files, restarted: wasRunning };
+    });
+  }
+
+  async checkout(name, branch) {
+    const app = this.get(name);
+    return this.withBusy(name, 'checkout', async () => {
+      this.sys(name, `git checkout ${branch}`);
+      await git.checkout(app.dir, branch);
+      app.branch = branch;
+      this.save();
+      return { branch };
+    }).then(async (r) => { await this.update(name, { force: true }).catch((e) => this.sys(name, e.message)); return r; });
+  }
+
+  scheduleAutoUpdate(name) {
+    clearInterval(this.timers[name]);
+    delete this.timers[name];
+    const app = this.apps[name];
+    if (!app || !app.autoUpdate) return;
+    const ms = Math.max(1, app.autoUpdate) * 60000;
+    this.timers[name] = setInterval(async () => {
+      try {
+        if (this.runtime(name).busy) return;
+        const { behind } = await this.checkUpdates(name);
+        if (behind > 0) { this.sys(name, `Auto-update : ${behind} nouveau(x) commit(s)`); await this.update(name); }
+      } catch (e) { this.sys(name, `Auto-update échouée : ${e.message}`); }
+    }, ms);
+    this.timers[name].unref?.();
+  }
+
+  // ---------- cycle de vie du démon ----------
+  async boot() {
+    for (const name of Object.keys(this.apps)) {
+      this.scheduleAutoUpdate(name);
+      if (this.apps[name].autostart) await this.start(name).catch((e) => this.sys(name, `Autostart échoué : ${e.message}`));
+    }
+  }
+  async shutdown() {
+    await Promise.all(Object.keys(this.apps).map((n) => this.stop(n).catch(() => {})));
+  }
+}
+
+module.exports = { Manager, NAME_RE };

@@ -1,0 +1,128 @@
+#!/usr/bin/env node
+'use strict';
+// Démon DroidNode : API HTTP + interface web, supervise les apps.
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { Manager } = require('./manager');
+const { loadConfig, PID_FILE, ROOT } = require('./paths');
+const git = require('./git');
+
+const cfg = loadConfig();
+const manager = new Manager();
+const pkg = require('../package.json');
+const UI = path.join(ROOT, 'public', 'index.html');
+
+function send(res, status, body, type = 'application/json; charset=utf-8') {
+  const data = type.startsWith('application/json') ? JSON.stringify(body) : body;
+  res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+  res.end(data);
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on('data', (c) => { size += c.length; if (size > 1e6) { reject(new Error('Requête trop grosse')); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => {
+      if (!chunks.length) return resolve({});
+      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); } catch (_) { reject(Object.assign(new Error('JSON invalide'), { status: 400 })); }
+    });
+    req.on('error', reject);
+  });
+}
+
+function authorized(req, url) {
+  const h = req.headers.authorization || '';
+  const given = h.startsWith('Bearer ') ? h.slice(7) : (url.searchParams.get('token') || '');
+  const a = Buffer.from(given); const b = Buffer.from(cfg.token);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+async function selfUpdate() {
+  if (!(await git.isRepo(ROOT))) throw new Error("DroidNode n'a pas été installé via git clone");
+  const before = await git.head(ROOT);
+  await git.pull(ROOT);
+  const after = await git.head(ROOT);
+  return { updated: before !== after, from: before, to: after };
+}
+
+const routes = [
+  ['GET', /^\/api\/info$/, async () => ({
+    name: 'droidnode', version: pkg.version, node: process.version, pid: process.pid,
+    uptime: Math.round(process.uptime()), platform: process.platform, apps: Object.keys(manager.apps).length,
+  })],
+  ['GET', /^\/api\/apps$/, async () => manager.list()],
+  ['POST', /^\/api\/apps$/, async (m, b) => manager.add(b)],
+  ['POST', /^\/api\/update-all$/, async () => {
+    const out = {};
+    for (const n of Object.keys(manager.apps)) {
+      if (!manager.apps[n].repo) continue;
+      try { out[n] = await manager.update(n); } catch (e) { out[n] = { error: e.message }; }
+    }
+    return out;
+  }],
+  ['POST', /^\/api\/self-update$/, async () => selfUpdate()],
+  ['POST', /^\/api\/shutdown$/, async () => { setTimeout(() => shutdown('API'), 100); return { ok: true }; }],
+  ['GET', /^\/api\/apps\/([^/]+)$/, async (m) => manager.view(m[1])],
+  ['PATCH', /^\/api\/apps\/([^/]+)$/, async (m, b) => manager.update_config(m[1], b)],
+  ['DELETE', /^\/api\/apps\/([^/]+)$/, async (m, b, url) => { await manager.remove(m[1], url.searchParams.get('files') === '1'); return { ok: true }; }],
+  ['POST', /^\/api\/apps\/([^/]+)\/start$/, async (m) => manager.start(m[1])],
+  ['POST', /^\/api\/apps\/([^/]+)\/stop$/, async (m) => manager.stop(m[1])],
+  ['POST', /^\/api\/apps\/([^/]+)\/restart$/, async (m) => manager.restart(m[1])],
+  ['POST', /^\/api\/apps\/([^/]+)\/install$/, async (m) => { await manager.installDeps(m[1]); return { ok: true }; }],
+  ['POST', /^\/api\/apps\/([^/]+)\/update$/, async (m, b) => manager.update(m[1], { force: !!b.force })],
+  ['POST', /^\/api\/apps\/([^/]+)\/check$/, async (m) => manager.checkUpdates(m[1])],
+  ['POST', /^\/api\/apps\/([^/]+)\/checkout$/, async (m, b) => manager.checkout(m[1], b.branch)],
+  ['GET', /^\/api\/apps\/([^/]+)\/git$/, async (m) => manager.gitInfo(m[1])],
+  ['GET', /^\/api\/apps\/([^/]+)\/logs$/, async (m, b, url) => ({ logs: manager.readLogs(m[1], Number(url.searchParams.get('lines')) || 200) })],
+  ['DELETE', /^\/api\/apps\/([^/]+)\/logs$/, async (m) => { manager.clearLogs(m[1]); return { ok: true }; }],
+];
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://localhost');
+  if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
+    return send(res, 200, fs.readFileSync(UI), 'text/html; charset=utf-8');
+  }
+  if (!url.pathname.startsWith('/api/')) return send(res, 404, { error: 'Introuvable' });
+  if (!authorized(req, url)) return send(res, 401, { error: 'Token invalide' });
+
+  for (const [method, re, handler] of routes) {
+    if (method !== req.method) continue;
+    const m = url.pathname.match(re);
+    if (!m) continue;
+    try {
+      if (m[1]) m[1] = decodeURIComponent(m[1]);
+      const body = ['POST', 'PATCH', 'PUT'].includes(req.method) ? await readBody(req) : {};
+      return send(res, 200, await handler(m, body, url));
+    } catch (err) {
+      return send(res, err.status || 500, { error: err.message });
+    }
+  }
+  send(res, 404, { error: 'Route inconnue' });
+});
+
+let closing = false;
+async function shutdown(reason) {
+  if (closing) return;
+  closing = true;
+  console.log(`[droidnode] arrêt (${reason}), arrêt des apps…`);
+  server.close();
+  await manager.shutdown();
+  try { if (fs.readFileSync(PID_FILE, 'utf8').trim() === String(process.pid)) fs.unlinkSync(PID_FILE); } catch (_) { /* ignore */ }
+  process.exit(0);
+}
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGHUP', () => {}); // survivre à la fermeture de la session Termux
+
+server.on('error', (err) => {
+  console.error(`[droidnode] impossible d'écouter sur ${cfg.host}:${cfg.port} : ${err.message}`);
+  process.exit(1);
+});
+
+server.listen(cfg.port, cfg.host, async () => {
+  fs.writeFileSync(PID_FILE, String(process.pid));
+  console.log(`[droidnode] v${pkg.version} en écoute sur http://${cfg.host}:${cfg.port}`);
+  await manager.boot();
+});
