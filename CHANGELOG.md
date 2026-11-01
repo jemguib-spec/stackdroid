@@ -3,6 +3,13 @@
 Les nouveautés de chaque version de DroidNode. L'app les affiche une fois après une mise à jour
 (menu **Système → Quoi de neuf**).
 
+## 1.2.0 — 2026-11-01
+
+- **Fichiers** : nouvel onglet pour parcourir, modifier, créer, renommer et supprimer les fichiers d'une app directement sur le téléphone, avec numéros de ligne, indentation automatique et Ctrl+S.
+- **Enregistrer et redémarrer** : un geste pour appliquer une modification à une app en marche.
+- **Recherche dans le code** : trouvez un texte dans tous les fichiers de l'app (hors node_modules) et ouvrez la bonne ligne.
+- **Protection contre les conflits** : si le fichier a changé ailleurs (mise à jour Git, l'app elle-même) pendant que vous l'éditez, DroidNode vous prévient avant d'écraser.
+
 ## 1.1.0 — 2026-11-01
 
 - **Retour arrière automatique** : si une mise à jour Git casse l'app (installation, build, plantage au démarrage ou contrôle de santé en échec), elle revient seule à la version d'avant. Bouton « Revenir à la version précédente » dans l'onglet Git.

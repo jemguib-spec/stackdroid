@@ -16,6 +16,7 @@ const bus = require('./events');
 const { Tunnels } = require('./tunnel');
 const { Webhooks, HOOK_KEY } = require('./webhooks');
 const { Backup } = require('./backup');
+const files = require('./files');
 
 const cfg = loadConfig();
 const manager = new Manager();
@@ -179,6 +180,25 @@ const routes = [
   ['GET', /^\/api\/apps\/([^/]+)\/exec\/([a-f0-9]+)$/, async (m, b, url) => manager.jobOutput(m[1], m[2], url.searchParams.get('from') || 0)],
   ['POST', /^\/api\/apps\/([^/]+)\/exec\/([a-f0-9]+)\/input$/, async (m, b) => manager.jobInput(m[1], m[2], b.data, !!b.eof)],
   ['POST', /^\/api\/apps\/([^/]+)\/exec\/([a-f0-9]+)\/kill$/, async (m) => manager.jobKill(m[1], m[2])],
+  // --- fichiers de l'app (explorateur et éditeur) ---
+  ['GET', /^\/api\/apps\/([^/]+)\/files$/, async (m, b, url) => files.read(manager.get(m[1]).dir, url.searchParams.get('path'))],
+  ['GET', /^\/api\/apps\/([^/]+)\/files\/search$/, async (m, b, url) => files.search(manager.get(m[1]).dir, url.searchParams.get('q'))],
+  ['PUT', /^\/api\/apps\/([^/]+)\/files$/, async (m, b, url) => {
+    const r = files.write(manager.get(m[1]).dir, url.searchParams.get('path'), b);
+    manager.sys(m[1], `${r.type === 'dir' ? 'Dossier créé' : r.created ? 'Fichier créé' : 'Fichier modifié'} : ${r.path}`);
+    if (b.restart && manager.apps[m[1]] && manager.runtime(m[1]).status === 'running') await manager.restart(m[1]);
+    return r;
+  }],
+  ['PATCH', /^\/api\/apps\/([^/]+)\/files$/, async (m, b, url) => {
+    const r = files.rename(manager.get(m[1]).dir, url.searchParams.get('path'), b.to);
+    manager.sys(m[1], `Renommé : ${url.searchParams.get('path')} → ${r.path}`);
+    return r;
+  }],
+  ['DELETE', /^\/api\/apps\/([^/]+)\/files$/, async (m, b, url) => {
+    const r = files.remove(manager.get(m[1]).dir, url.searchParams.get('path'));
+    manager.sys(m[1], `Supprimé : ${r.path}`);
+    return r;
+  }],
   ['GET', /^\/api\/apps\/([^/]+)\/git$/, async (m) => manager.gitInfo(m[1])],
   ['GET', /^\/api\/apps\/([^/]+)\/logs$/, async (m, b, url) => ({ logs: manager.readLogs(m[1], Number(url.searchParams.get('lines')) || 200) })],
   ['DELETE', /^\/api\/apps\/([^/]+)\/logs$/, async (m) => { manager.clearLogs(m[1]); return { ok: true }; }],

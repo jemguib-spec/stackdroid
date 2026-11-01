@@ -115,9 +115,27 @@ dialog[open]{animation:up .22s cubic-bezier(.2,.8,.2,1)}
 .sheet-h{display:flex;align-items:center;gap:10px;padding:16px 16px 12px 20px}
 .sheet-h h2{font-size:17px;font-weight:600;margin:0;flex:1;letter-spacing:-.01em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sheet-b{padding:0 20px 24px;overflow:auto}
-.tabs{display:flex;gap:4px;padding:3px;background:var(--hover);border-radius:11px;margin:4px 0 16px}
-.tabs button{flex:1;height:34px;border:0;border-radius:8px;background:transparent;color:var(--mut);cursor:pointer;font-size:13.5px;font-weight:500}
+.tabs{display:flex;gap:4px;padding:3px;overflow-x:auto;scrollbar-width:none;background:var(--hover);border-radius:11px;margin:4px 0 16px}
+.tabs button{flex:1 0 auto;padding:0 8px;height:34px;border:0;border-radius:8px;background:transparent;color:var(--mut);cursor:pointer;font-size:13px;white-space:nowrap;font-weight:500}
 .tabs button.on{background:var(--surface);color:var(--fg);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.crumbs{display:flex;align-items:center;gap:2px;flex-wrap:wrap;font:13px var(--mono);color:var(--mut);margin:0 0 10px}
+.crumbs button{border:0;background:none;padding:4px 6px;border-radius:7px;cursor:pointer;color:inherit;font:inherit}
+.crumbs button:last-child{color:var(--fg);font-weight:600}
+.crumbs button:hover{background:var(--hover)}
+.fl .item{padding:10px 12px;gap:10px}
+.fl .item .title{font:13.5px var(--mono);overflow-wrap:anywhere}
+.fl .item .sub{font-size:12px}
+.fl .item.dim{opacity:.6}
+.ed{display:flex;border:1px solid var(--line);border-radius:11px;background:var(--bg);height:56vh;overflow:hidden}
+.ed .gut{flex:none;padding:10px 8px 10px 10px;text-align:right;color:var(--faint);font:12.5px/1.6 var(--mono);white-space:pre;overflow:hidden;user-select:none;border-right:1px solid var(--line);font-variant-ligatures:none}
+.ed textarea{flex:1;height:100%;border:0;border-radius:0;background:transparent;padding:10px 12px;font:12.5px/1.6 var(--mono);white-space:pre;overflow:auto;resize:none;tab-size:2;font-variant-ligatures:none}
+.ed.wrap textarea{white-space:pre-wrap}
+.ed.wrap .gut{display:none}
+.dirty{color:var(--warn)}
+.hit{display:block;padding:8px 12px;cursor:pointer;font:12.5px var(--mono)}
+.hit+.hit{border-top:1px solid var(--line)}
+.hit:hover{background:var(--hover)}
+.hit small{display:block;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11px;padding:12px;font:12px/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;height:52vh;overflow:auto}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:13.5px;margin-bottom:16px}
 .kv dt{color:var(--mut)}.kv dd{margin:0;font-family:var(--mono);font-size:12.5px;word-break:break-all;align-self:center}
@@ -216,6 +234,10 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
   <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></symbol>
   <symbol id="i-code" viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></symbol>
   <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l5 5v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v5h5"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
   <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></symbol>
 </svg>
 
@@ -392,7 +414,7 @@ function openApp(n, tab = 'logs') {
     </div>
     ${a.ports && a.ports.length ? `<div class="row" style="margin:0 0 12px;align-items:flex-start"><p class="hint grow" style="margin:0">Ouvert sur :<br>${portLinks(a)}</p>
       <button class="btn sm" id="aDiag">Vitesse</button></div>` : ''}
-    <div class="tabs"><button data-t="logs">Logs</button><button data-t="act">Activité</button>${a.git || a.repo ? '<button data-t="git">Git</button>' : ''}<button data-t="term">Terminal</button><button data-t="settings">Réglages</button></div>
+    <div class="tabs"><button data-t="logs">Logs</button><button data-t="act">Activité</button>${a.git || a.repo ? '<button data-t="git">Git</button>' : ''}<button data-t="files">Fichiers</button><button data-t="term">Terminal</button><button data-t="settings">Réglages</button></div>
     <div id="pane"></div>`);
   $('#aRun', b).onclick = (e) => act(e.currentTarget, () => api('POST', `${u}/${on ? 'stop' : 'start'}`)).then(() => setTimeout(() => openApp(n, cur), 150));
   $('#aRetry', b) && ($('#aRetry', b).onclick = (e) => act(e.currentTarget, () => api('POST', u + '/reinstall'), 'Installation réussie').then(async () => { apps = await api('GET', '/api/apps').catch(() => apps); openApp(n, 'logs'); }));
@@ -403,7 +425,9 @@ function openApp(n, tab = 'logs') {
   const show = (t) => {
     cur = t; clearInterval(dlgTimer); closeStream();
     b.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x.dataset.t === t));
-    ({ logs: paneLogs, act: paneActivity, git: paneGit, term: paneTerm, settings: paneSettings })[t](n, $('#pane', b));
+    const tb = b.querySelector('.tabs'); const on = tb.querySelector('.on'); // onglet actif toujours visible (petits écrans)
+    if (on) tb.scrollLeft = Math.max(0, Math.min(tb.scrollLeft, on.offsetLeft - 3), on.offsetLeft + on.offsetWidth + 3 - tb.clientWidth);
+    ({ logs: paneLogs, act: paneActivity, git: paneGit, files: paneFiles, term: paneTerm, settings: paneSettings })[t](n, $('#pane', b));
   };
   b.querySelector('.tabs').onclick = (e) => e.target.dataset.t && show(e.target.dataset.t);
   show(tab);
@@ -437,6 +461,154 @@ function paneLogs(n, el) {
     es.onerror = () => { if (es.readyState === 2) { closeStream(); load(); dlgTimer = setInterval(load, 1500); } };
   } else { load(); dlgTimer = setInterval(load, 1500); }
   $('#lgClr', el).onclick = () => api('DELETE', `/api/apps/${enc(n)}/logs`).then(() => { text = ''; render(); });
+}
+
+// ---------- fichiers : explorateur et éditeur dans le dossier de l'app ----------
+const fileState = {}; // app -> { dir, draft: { path, content, orig, mtime, line } }
+const fsize = (b) => b < 1024 ? b + ' o' : b < 1048576 ? (b / 1024).toFixed(b < 10240 ? 1 : 0) + ' Ko' : (b / 1048576).toFixed(1) + ' Mo';
+const fdate = (ms) => ms ? new Date(ms).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+const joinPath = (dir, name) => (dir ? dir + '/' : '') + name;
+const parentOf = (p) => p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '';
+
+function paneFiles(n, el) {
+  const st = fileState[n] || (fileState[n] = { dir: '', draft: null });
+  if (st.draft) return fileEditor(n, el);
+  fileBrowser(n, el);
+}
+
+async function fileBrowser(n, el) {
+  const st = fileState[n]; const u = `/api/apps/${enc(n)}/files`;
+  const crumbs = () => {
+    const parts = st.dir ? st.dir.split('/') : [];
+    return `<div class="crumbs"><button data-d="">${ic('folder')}</button>${parts.map((p, i) => `/<button data-d="${esc(parts.slice(0, i + 1).join('/'))}">${esc(p)}</button>`).join('')}</div>`;
+  };
+  el.innerHTML = `<form id="fS" class="row" style="margin:0 0 10px"><input id="fQ" class="grow" placeholder="Chercher dans les fichiers…" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="search">
+      <button class="btn" aria-label="Chercher">${ic('search')}</button></form>
+    ${crumbs()}<div id="fL"><p class="hint">Chargement…</p></div>
+    <div class="row" style="margin-top:10px"><span class="grow"></span>
+      <button class="btn sm" id="fNew">${ic('file')}Nouveau fichier</button><button class="btn sm ghost" id="fDir">${ic('folder')}Dossier</button></div>`;
+  el.querySelector('.crumbs').onclick = (e) => { const b = e.target.closest('[data-d]'); if (b) { st.dir = b.dataset.d; fileBrowser(n, el); } };
+  const open = (path, line) => api('GET', `${u}?path=${enc(path)}`).then((f) => {
+    if (f.binary || f.tooBig) return toast(f.binary ? 'Fichier binaire : modifiable seulement par Git ou le terminal' : `Trop gros pour l’éditeur (${fsize(f.size)})`, true);
+    st.draft = { path: f.path, content: f.content, orig: f.content, mtime: f.mtime, line }; fileEditor(n, el);
+  }).catch((e) => toast(e.message, true));
+  const ask = (label, def) => { const v = prompt(label, def); return v && v.trim() ? v.trim().replace(/^\/+/, '') : null; };
+  $('#fNew', el).onclick = () => {
+    const name = ask('Nom du nouveau fichier (ex. routes/api.js) :', ''); if (!name) return;
+    const p = joinPath(st.dir, name);
+    st.draft = { path: p, content: '', orig: null, mtime: null, isNew: true }; fileEditor(n, el);
+  };
+  $('#fDir', el).onclick = (e) => {
+    const name = ask('Nom du nouveau dossier :', ''); if (!name) return;
+    act(e.currentTarget, () => api('PUT', `${u}?path=${enc(joinPath(st.dir, name))}`, { dir: true }), 'Dossier créé').then((r) => { if (r) { st.dir = joinPath(st.dir, name); fileBrowser(n, el); } });
+  };
+  $('#fS', el).onsubmit = async (e) => {
+    e.preventDefault(); const q = $('#fQ', el).value.trim(); if (!q) return fileBrowser(n, el);
+    const box = $('#fL', el); box.innerHTML = '<p class="hint">Recherche…</p>';
+    try {
+      const r = await api('GET', `${u}/search?q=${enc(q)}`);
+      box.innerHTML = r.results.length ? `<p class="hint" style="margin:0 0 8px">${r.results.length}${r.truncated ? '+' : ''} résultat(s) pour « ${esc(q)} » <a href="#" id="fClr">effacer</a></p>
+        <div class="list">${r.results.map((x) => `<a class="hit" data-p="${esc(x.path)}" data-l="${x.line}">${esc(x.path)}:${x.line}<small>${esc(x.text)}</small></a>`).join('')}</div>`
+        : `<p class="hint">Aucun résultat pour « ${esc(q)} » (node_modules exclu). <a href="#" id="fClr">Retour</a></p>`;
+      $('#fClr', box).onclick = (ev) => { ev.preventDefault(); fileBrowser(n, el); };
+      box.querySelectorAll('.hit').forEach((x) => { x.onclick = () => open(x.dataset.p, Number(x.dataset.l)); });
+    } catch (err) { box.innerHTML = `<p class="hint err">${esc(err.message)}</p>`; }
+  };
+  let d;
+  try { d = await api('GET', `${u}?path=${enc(st.dir)}`); } catch (e) {
+    if (st.dir) { st.dir = parentOf(st.dir); return fileBrowser(n, el); }
+    $('#fL', el).innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return;
+  }
+  if (!el.isConnected) return;
+  const rows = [];
+  if (st.dir) rows.push(`<div class="item" data-up>${ic('back')}<div class="grow"><div class="title">..</div></div></div>`);
+  for (const x of d.entries) {
+    rows.push(`<div class="item${x.heavy ? ' dim' : ''}" data-name="${esc(x.name)}" data-type="${x.type}">${ic(x.type === 'dir' ? 'folder' : 'file')}
+      <div class="grow"><div class="title">${esc(x.name)}</div><div class="sub">${x.heavy ? 'installé par npm' : x.type === 'dir' ? 'dossier' : fsize(x.size)} · ${fdate(x.mtime)}</div></div>
+      <button class="btn sm ghost" data-more aria-label="Actions">${ic('more')}</button></div>`);
+  }
+  $('#fL', el).innerHTML = rows.length ? `<div class="list fl">${rows.join('')}</div>` : '<p class="hint">Dossier vide.</p>';
+  $('#fL', el).onclick = (e) => {
+    const it = e.target.closest('.item'); if (!it) return;
+    if (it.hasAttribute('data-up')) { st.dir = parentOf(st.dir); return fileBrowser(n, el); }
+    const p = joinPath(st.dir, it.dataset.name);
+    if (e.target.closest('[data-more]')) {
+      const c = prompt(`${it.dataset.name}\n\nNouveau nom (ou chemin) pour renommer/déplacer, ou « supprimer » :`, p);
+      if (!c || c.trim() === p) return;
+      if (c.trim().toLowerCase() === 'supprimer') {
+        if (confirm(`Supprimer définitivement ${p}${it.dataset.type === 'dir' ? ' et tout son contenu' : ''} ?`)) act(null, () => api('DELETE', `${u}?path=${enc(p)}`), 'Supprimé').then(() => fileBrowser(n, el));
+      } else act(null, () => api('PATCH', `${u}?path=${enc(p)}`, { to: c.trim().replace(/^\/+/, '') }), 'Renommé').then(() => fileBrowser(n, el));
+      return;
+    }
+    if (it.dataset.type === 'dir') { st.dir = p; fileBrowser(n, el); } else open(p);
+  };
+}
+
+function fileEditor(n, el) {
+  const st = fileState[n]; const f = st.draft; const u = `/api/apps/${enc(n)}/files`;
+  const a = apps.find((x) => x.name === n) || {};
+  let wrap = false; try { wrap = localStorage.getItem('dn_wrap') === '1'; } catch (_) {}
+  el.innerHTML = `<div class="row" style="margin:0 0 8px;align-items:center">
+      <button class="btn sm ghost" id="eBack" aria-label="Retour">${ic('back')}</button>
+      <div class="grow" style="font:13px var(--mono);overflow-wrap:anywhere"><span id="eName">${esc(f.path)}</span> <span class="dirty" id="eDirty"></span></div>
+      <button class="btn sm ghost" id="eWrap" title="Retour à la ligne">↵</button></div>
+    <div class="ed${wrap ? ' wrap' : ''}" id="eBox"><div class="gut" id="eGut"></div><textarea id="eTxt" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" wrap="off"></textarea></div>
+    <div class="row" style="margin-top:10px;flex-wrap:wrap"><span class="hint grow" id="ePos" style="margin:0"></span>
+      ${f.isNew ? '' : `<button class="btn sm ghost" id="eDel" aria-label="Supprimer">${ic('trash')}</button>`}
+      <button class="btn sm" id="eSave">${ic('check')}Enregistrer</button>
+      ${a.status === 'running' ? `<button class="btn sm primary" id="eSaveR">${ic('restart')}Enregistrer et redémarrer</button>` : ''}</div>
+    <p class="hint">Ctrl+S pour enregistrer.${a.repo ? ' Les fichiers modifiés ici bloquent la mise à jour Git s’ils changent aussi dans le dépôt : préférez un commit pour les changements durables.' : ''}</p>`;
+  const ta = $('#eTxt', el); const gut = $('#eGut', el);
+  ta.value = f.content;
+  let lines = 0;
+  const update = () => {
+    f.content = ta.value;
+    const dirty = f.isNew || f.content !== f.orig;
+    $('#eDirty', el).textContent = dirty ? (f.isNew ? '· nouveau' : '· modifié') : '';
+    const count = ta.value.split('\n').length;
+    if (count !== lines) { lines = count; gut.textContent = Array.from({ length: count }, (_, i) => i + 1).join('\n'); }
+    const before = ta.value.slice(0, ta.selectionStart); const ln = before.split('\n').length;
+    $('#ePos', el).textContent = `Ligne ${ln}, col ${before.length - before.lastIndexOf('\n')} · ${count} lignes`;
+  };
+  ta.addEventListener('input', update); ta.addEventListener('keyup', update); ta.addEventListener('click', update);
+  ta.addEventListener('scroll', () => { gut.scrollTop = ta.scrollTop; });
+  ta.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault(); const s = ta.selectionStart; const t = ta.selectionEnd;
+      ta.setRangeText('  ', s, t, 'end'); update();
+    } else if (e.key === 'Enter' && !e.shiftKey) {
+      // garde l'indentation de la ligne courante
+      const s = ta.selectionStart; const start = ta.value.lastIndexOf('\n', s - 1) + 1;
+      const ind = ta.value.slice(start, s).match(/^[ \t]*/)[0];
+      const extra = /[{[(]\s*$/.test(ta.value.slice(start, s)) ? '  ' : '';
+      if (ind || extra) { e.preventDefault(); ta.setRangeText('\n' + ind + extra, s, ta.selectionEnd, 'end'); update(); }
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(false); }
+  });
+  $('#eWrap', el).onclick = () => { wrap = !wrap; $('#eBox', el).classList.toggle('wrap', wrap); try { localStorage.setItem('dn_wrap', wrap ? '1' : '0'); } catch (_) {} };
+  update();
+  if (f.line) {
+    const idx = ta.value.split('\n').slice(0, f.line - 1).join('\n').length + (f.line > 1 ? 1 : 0);
+    requestAnimationFrame(() => { ta.focus(); ta.setSelectionRange(idx, idx); ta.scrollTop = Math.max(0, (f.line - 5) * 12.5 * 1.6); gut.scrollTop = ta.scrollTop; update(); });
+    f.line = null;
+  }
+  const close = () => { st.draft = null; st.dir = parentOf(f.path); fileBrowser(n, el); };
+  $('#eBack', el).onclick = () => { if ((f.isNew && !f.content) || f.content === f.orig || confirm('Abandonner les modifications non enregistrées ?')) close(); };
+  if ($('#eDel', el)) $('#eDel', el).onclick = (e) => { if (confirm(`Supprimer ${f.path} ?`)) act(e.currentTarget, () => api('DELETE', `${u}?path=${enc(f.path)}`), 'Fichier supprimé').then((r) => r && close()); };
+  const save = async (restart, force = false) => {
+    const btn = $(restart ? '#eSaveR' : '#eSave', el);
+    try {
+      if (btn) btn.disabled = true;
+      const r = await api('PUT', `${u}?path=${enc(f.path)}`, { content: ta.value, mtime: f.isNew ? null : f.mtime, force, restart });
+      f.orig = ta.value; f.mtime = r.mtime; f.isNew = false; update();
+      toast(restart ? 'Enregistré · app redémarrée' : 'Enregistré');
+      if (restart) refresh();
+    } catch (e) {
+      if (/modifié ailleurs/.test(e.message) && confirm(`${e.message}.\n\nÉcraser avec votre version ?`)) return save(restart, true);
+      toast(e.message, true);
+    } finally { if (btn && btn.isConnected) btn.disabled = false; }
+  };
+  $('#eSave', el).onclick = () => save(false);
+  if ($('#eSaveR', el)) $('#eSaveR', el).onclick = () => save(true);
 }
 
 // ---------- terminal : commandes npm / npx / node dans le dossier de l'app ----------

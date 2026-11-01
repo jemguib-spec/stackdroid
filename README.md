@@ -17,6 +17,7 @@ vos serveurs Node.js — directement sur le téléphone, **sans Termux ni rien d
   **widget** et **tuile** des réglages rapides
 - PostgreSQL intégré, **secrets** masqués, fichier `.env` lu, **sauvegarde complète** en un fichier
 - **Modèles** prêts à l'emploi : serveur Node.js, API Express, site statique, API + PostgreSQL, bots Telegram et Discord
+- **Éditeur de fichiers** intégré (recherche dans le code, « Enregistrer et redémarrer »)
 - Logs en direct, terminal par app, journal du démon, interface claire/sombre
 
 <p align="center">
@@ -94,6 +95,18 @@ s'il s'arrête. Supprimer une app « avec ses fichiers » supprime aussi sa base
 **Réglages → Secrets** : mots de passe, tokens, clés d'API. Donnés à l'app comme variables
 d'environnement, ils ne sont plus jamais réaffichés (l'API ne renvoie que leurs noms). Le fichier
 `.env` du projet est lu aussi ; ordre de priorité : `.env` < variables des Réglages < secrets.
+
+## Fichiers : modifier une app sur le téléphone
+
+Onglet **Fichiers** d'une app : parcourez son dossier, ouvrez un fichier, modifiez-le (numéros de ligne,
+indentation conservée, **Ctrl+S**), puis **Enregistrer et redémarrer** pour voir le résultat aussitôt.
+**Nouveau fichier** crée aussi les dossiers du chemin (`routes/api.js`) ; le bouton **⋯** d'un élément le
+renomme, le déplace ou le supprime. Le champ de recherche trouve un texte dans tous les fichiers
+(`node_modules` exclu) et ouvre la bonne ligne. Si le fichier a changé ailleurs pendant que vous l'éditiez
+(mise à jour Git, l'app elle-même…), DroidNode demande avant d'écraser. Le dossier `.git` n'est jamais
+affiché ni modifiable, et rien ne peut sortir du dossier de l'app (`..`, liens symboliques). Pour une app
+issue d'un dépôt, préférez un commit pour les changements durables : une modification locale peut
+bloquer la mise à jour Git si le même fichier change dans le dépôt.
 
 ## Terminal et logs
 
@@ -252,6 +265,8 @@ npm test                  # bout en bout : apps, Git, réseau, santé, retour ar
 | GET/PATCH/DELETE | `/api/apps/:nom` | détail / réglages / supprimer (`?files=1`) |
 | POST | `/api/apps/:nom/start\|stop\|restart\|install\|update\|check\|checkout` | actions (`checkout` : `{branch}`) |
 | GET | `/api/apps/:nom/git`, `/api/apps/:nom/logs?lines=` | infos Git, logs |
+| GET/PUT/PATCH/DELETE | `/api/apps/:nom/files?path=` | dossier ou fichier / écrire `{content, mtime, force, restart}` ou `{dir: true}` / renommer `{to}` / supprimer |
+| GET | `/api/apps/:nom/files/search?q=` | recherche de texte dans les fichiers de l'app |
 | GET/POST | `/api/apps/:nom/exec` | terminal : scripts et historique / lancer `{command}` → `{id}` |
 | GET/POST | `/api/apps/:nom/exec/:id?from=`, `…/input`, `…/kill` | sortie (par morceaux), réponse `{data, eof}`, arrêt |
 | POST | `/api/update-all`, `/api/shutdown` | |
