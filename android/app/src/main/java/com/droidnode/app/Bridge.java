@@ -30,7 +30,7 @@ public class Bridge {
 
     Bridge(MainActivity act) { this.act = act; }
 
-    private WifiManager wifi() { return (WifiManager) act.getApplicationContext().getSystemService(Context.WIFI_SERVICE); }
+    private WifiManager wifiManager() { return (WifiManager) act.getApplicationContext().getSystemService(Context.WIFI_SERVICE); }
 
     @JavascriptInterface
     public String info() {
@@ -68,7 +68,7 @@ public class Bridge {
     @JavascriptInterface
     public String wifi() {
         try {
-            WifiManager wm = wifi();
+            WifiManager wm = wifiManager();
             JSONObject j = new JSONObject();
             j.put("enabled", wm.isWifiEnabled());
             WifiInfo i = wm.getConnectionInfo();
@@ -87,13 +87,13 @@ public class Bridge {
 
     @JavascriptInterface
     public boolean setWifi(boolean on) {
-        try { return wifi().setWifiEnabled(on); } catch (Exception e) { return false; }
+        try { return wifiManager().setWifiEnabled(on); } catch (Exception e) { return false; }
     }
 
     @JavascriptInterface
     public String scan() {
         try {
-            WifiManager wm = wifi();
+            WifiManager wm = wifiManager();
             wm.startScan();
             List<ScanResult> list = wm.getScanResults();
             JSONArray a = new JSONArray();
