@@ -3,8 +3,9 @@
 Une app Android qui installe, fait tourner **en arrière-plan** et **met à jour via Git**
 vos serveurs Node.js — directement sur le téléphone, **sans Termux ni rien d'autre à installer**.
 
-- Un seul APK : le moteur Node.js ([nodejs-mobile](https://github.com/nodejs-mobile/nodejs-mobile)),
-  npm et Git (en JavaScript, [isomorphic-git](https://isomorphic-git.org)) sont embarqués dedans
+- Un seul APK : Node.js 22+ (compilé pour Android par le projet [Termux](https://termux.dev), dont seuls
+  les fichiers sont réutilisés : Termux n'est pas nécessaire), npm et Git (en JavaScript,
+  [isomorphic-git](https://isomorphic-git.org)) sont embarqués dedans
 - Service permanent avec notification : les serveurs continuent quand l'app est fermée
 - Redémarrage automatique en cas de plantage, démarrage avec le téléphone
 - Git : clone, mise à jour (pull + npm install + build + redémarrage), branches, mise à jour automatique
@@ -73,24 +74,26 @@ connexions refusées, actions effectuées, erreurs. Filtres Tout / Infos / Alert
 
 | ✔ Fonctionne | ✖ Ne fonctionne pas |
 |---|---|
-| Serveurs en JavaScript pur : Express, Fastify, Koa, Socket.IO, bots Discord/Telegram… | Modules npm natifs compilés (`sqlite3`, `bcrypt`, `sharp`, `canvas`…) : utilisez les variantes en JS (`sql.js`, `bcryptjs`…) |
-| `npm install`, `npm start`, `npm run build` | Outils qui téléchargent un binaire à l'installation (`esbuild`, `@swc/core`, Prisma…) |
-| Outils de `node_modules/.bin` (`nodemon`, `tsc`…) | Ports < 1024 (interdits par Android sans root) |
-| Node.js 18.20 | Accès Git en SSH |
+| Serveurs Node.js : Express, Fastify, Hono, Koa, Socket.IO, bots Discord/Telegram… | Modules natifs à compiler sur place (node-gyp : `sqlite3`, `bcrypt`, `canvas`…) : utilisez les variantes en JS/WASM (`sql.js`, `bcryptjs`, PGlite…) |
+| `npm install`, `npm start`, `npm run build`, TypeScript via `tsx` | Paquets sans binaire pour Android (rare : esbuild, rolldown, lightningcss en ont un) |
+| Outils avec binaire précompilé pour Android : esbuild, Vite, rolldown… | Ports < 1024 (interdits par Android sans root) |
+| Node.js 22 LTS (`--env-file`, `node --run`…) | Accès Git en SSH |
 
 ## Comment ça marche
 
 ```
 APK
-├── libnode.so          moteur Node.js 18 (nodejs-mobile)
-├── libnodebin.so       petit exécutable « node » autour de libnode (android/app/src/main/cpp/nodebin.c)
+├── libnodeexe.so       Node.js 22 LTS pour Android (paquet Termux nodejs-lts)
+├── lib*.so             ses bibliothèques (OpenSSL, ICU, libuv…), renommées par scripts/termux-node.py
+├── libnodebin.so       petit lanceur « node » (android/app/src/main/cpp/nodebin.c)
 └── assets/nodejs-project.zip
     ├── src/            démon DroidNode : API, supervision, Git (isomorphic-git), relais réseau
     ├── public/         interface web (affichée dans l'app)
     └── node_modules/   isomorphic-git, npm
 ```
 
-Android n'autorise l'exécution que des fichiers installés avec l'APK. L'app crée donc des liens
+L'app cible Android 9 (targetSdk 28), comme Termux : c'est ce qui autorise l'exécution des binaires
+installés par npm dans `node_modules` (esbuild, rolldown…). L'app crée des liens
 `node`, `npm`, `npx` et `dnsh` vers `libnodebin.so`, qui choisit son rôle selon le nom utilisé.
 `dnsh` (`src/android/sh.js`) permet d'utiliser les commandes de `node_modules/.bin` en les faisant
 lancer par node. Un service au premier plan (notification) lance `node src/server.js` et le relance
@@ -105,14 +108,15 @@ réglages, tokens).
 ## Compilation
 
 L'APK est compilé par GitHub Actions (`.github/workflows/android.yml`) à chaque push et publié
-dans la release **latest** pour la branche `main`. Pour compiler soi-même : Node 18, JDK 17,
+dans la release **latest** pour la branche `main`. Pour compiler soi-même : Node 22, Python 3, dpkg-deb, JDK 17,
 Android SDK + NDK 27, puis
 
 ```sh
 npm ci --omit=dev
 npm pack npm@10.9.9 && mkdir -p node_modules/npm && tar -xzf npm-10.9.9.tgz -C node_modules/npm --strip-components=1
-curl -LO https://github.com/nodejs-mobile/nodejs-mobile/releases/download/v18.20.4/nodejs-mobile-v18.20.4-android.zip
-unzip nodejs-mobile-v18.20.4-android.zip -d android/app/libnode
+python3 scripts/termux-node.py aarch64 android/app/termux/arm64-v8a
+python3 scripts/termux-node.py arm     android/app/termux/armeabi-v7a
+python3 scripts/termux-node.py x86_64  android/app/termux/x86_64
 cd android && ./gradlew assembleRelease
 ```
 
