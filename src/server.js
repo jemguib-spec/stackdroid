@@ -43,17 +43,9 @@ function authorized(req, url) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-async function selfUpdate() {
-  if (!(await git.isRepo(ROOT))) throw new Error("DroidNode n'a pas été installé via git clone");
-  const before = await git.head(ROOT);
-  await git.pull(ROOT);
-  const after = await git.head(ROOT);
-  return { updated: before !== after, from: before, to: after };
-}
-
 const routes = [
   ['GET', /^\/api\/info$/, async () => ({
-    name: 'droidnode', version: pkg.version, port: cfg.port, node: process.version, pid: process.pid,
+    name: 'droidnode', version: pkg.version, port: cfg.port, android: !!process.env.DROIDNODE_ANDROID, node: process.version, pid: process.pid,
     uptime: Math.round(process.uptime()), platform: process.platform, apps: Object.keys(manager.apps).length,
   })],
   ['GET', /^\/api\/apps$/, async () => manager.list()],
@@ -66,14 +58,11 @@ const routes = [
     }
     return out;
   }],
-  ['POST', /^\/api\/self-update$/, async () => selfUpdate()],
   ['POST', /^\/api\/shutdown$/, async () => { setTimeout(() => shutdown('API'), 100); return { ok: true }; }],
   // --- connexion Git ---
-  ['GET', /^\/api\/git\/accounts$/, async () => ({ accounts: credentials.publicAccounts(), ssh: credentials.sshInfo() })],
+  ['GET', /^\/api\/git\/accounts$/, async () => ({ accounts: credentials.publicAccounts() })],
   ['POST', /^\/api\/git\/accounts$/, async (m, b) => credentials.addAccount(b)],
   ['DELETE', /^\/api\/git\/accounts\/([^/]+)$/, async (m) => { credentials.removeAccount(m[1]); return { ok: true }; }],
-  ['POST', /^\/api\/git\/ssh-key$/, async () => credentials.sshGenerate()],
-  ['POST', /^\/api\/git\/ssh-test$/, async (m, b) => credentials.sshTest(b.host || 'github.com')],
   ['GET', /^\/api\/git\/repos$/, async () => credentials.githubRepos()],
   ['POST', /^\/api\/git\/probe$/, async (m, b) => git.probe(b.url)],
   // --- journal du démon ---

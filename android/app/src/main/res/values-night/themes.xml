@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.DroidNode" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:colorAccent">@color/fg</item>
+    </style>
+    <color name="bg">#0C0C0D</color>
+    <color name="fg">#EDEDEC</color>
+</resources>

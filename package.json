@@ -13,6 +13,16 @@
   "engines": {
     "node": ">=18"
   },
-  "keywords": ["android", "termux", "nodejs", "process-manager", "git", "background"],
-  "license": "MIT"
+  "keywords": [
+    "android",
+    "termux",
+    "nodejs",
+    "process-manager",
+    "git",
+    "background"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "isomorphic-git": "^1.44.9"
+  }
 }

@@ -1,0 +1,113 @@
+name: APK Android
+
+on:
+  push:
+    branches: [main, 'ccr-*']
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODEJS_MOBILE: v18.20.4
+  NPM_VERSION: 10.9.9
+  NDK_VERSION: 27.2.12479018
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 18.20.4
+
+      - name: Tests (Node 18, même version que l'app)
+        run: npm ci && npm test
+
+      - name: Dépendances embarquées (isomorphic-git + npm)
+        run: |
+          rm -rf node_modules
+          npm ci --omit=dev
+          npm pack "npm@${NPM_VERSION}" --silent
+          mkdir -p node_modules/npm
+          tar -xzf "npm-${NPM_VERSION}.tgz" -C node_modules/npm --strip-components=1
+          rm "npm-${NPM_VERSION}.tgz"
+
+      - name: Moteur Node.js pour Android (nodejs-mobile)
+        run: |
+          curl -fsSL -o nodejs-mobile.zip \
+            "https://github.com/nodejs-mobile/nodejs-mobile/releases/download/${NODEJS_MOBILE}/nodejs-mobile-${NODEJS_MOBILE}-android.zip"
+          unzip -q nodejs-mobile.zip -d android/app/libnode
+          rm nodejs-mobile.zip
+          ls android/app/libnode/bin/*
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - name: NDK
+        run: sdkmanager --install "ndk;${NDK_VERSION}" > /dev/null
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # Clé de signature : secrets ANDROID_KEYSTORE_BASE64 + ANDROID_KEYSTORE_PASSWORD (voir README).
+      # Sans eux, une clé temporaire est créée : l'APK s'installe, mais chaque version a une signature
+      # différente et il faut désinstaller avant de mettre à jour.
+      - name: Clé de signature
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/droidnode.keystore"
+            echo "Clé fournie par les secrets du dépôt"
+          else
+            KEYSTORE_PASSWORD=$(openssl rand -hex 16)
+            keytool -genkeypair -keystore "$RUNNER_TEMP/droidnode.keystore" -storepass "$KEYSTORE_PASSWORD" \
+              -keypass "$KEYSTORE_PASSWORD" -alias droidnode -keyalg RSA -keysize 2048 -validity 36500 -dname "CN=DroidNode"
+            echo "::warning::Aucune clé dans les secrets : APK signé avec une clé temporaire (désinstaller avant chaque mise à jour)."
+          fi
+          echo "::add-mask::$KEYSTORE_PASSWORD"
+          echo "DROIDNODE_KEYSTORE=$RUNNER_TEMP/droidnode.keystore" >> "$GITHUB_ENV"
+          echo "DROIDNODE_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+
+      - name: Compilation de l'APK
+        working-directory: android
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+        run: ./gradlew --no-daemon assembleRelease
+
+      - name: Renommage
+        run: |
+          mkdir -p dist
+          for f in android/app/build/outputs/apk/release/*.apk; do
+            abi=$(basename "$f" | sed -E 's/app-(.*)-release\.apk/\1/')
+            cp "$f" "dist/droidnode-${abi}.apk"
+          done
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: droidnode-apk
+          path: dist/*.apk
+
+      - name: Publication (release « latest »)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest dist/*.apk \
+            --target "$GITHUB_SHA" \
+            --title "DroidNode (dernière version)" \
+            --notes "Installez **droidnode-arm64-v8a.apk** sur la plupart des téléphones (armeabi-v7a : anciens téléphones 32 bits ; x86_64 : émulateurs). Commit ${GITHUB_SHA::7}."

@@ -1,0 +1,90 @@
+package dev.droidnode
+
+import android.content.Context
+import android.system.Os
+import org.json.JSONObject
+import java.io.File
+import java.util.zip.ZipInputStream
+
+/**
+ * Prépare et décrit l'environnement Node.js embarqué :
+ *  - extrait le code de DroidNode (assets/nodejs-project.zip) dans les données de l'app ;
+ *  - crée les liens node / npm / npx / dnsh vers libnodebin.so (seul endroit où Android permet l'exécution) ;
+ *  - fournit les variables d'environnement du démon.
+ */
+object NodeRuntime {
+    const val PORT = 8090
+
+    fun projectDir(ctx: Context) = File(ctx.filesDir, "nodejs-project")
+    fun homeDir(ctx: Context) = File(ctx.filesDir, "droidnode")
+    fun binDir(ctx: Context) = File(ctx.filesDir, "bin")
+    fun nodeBin(ctx: Context) = File(ctx.applicationInfo.nativeLibraryDir, "libnodebin.so")
+    fun stdoutLog(ctx: Context) = File(homeDir(ctx), "logs/_stdout.log")
+
+    @Synchronized
+    fun prepare(ctx: Context) {
+        val project = projectDir(ctx)
+        val stamp = ctx.assets.open("nodejs-project.stamp").bufferedReader().use { it.readText().trim() }
+        val stampFile = File(ctx.filesDir, "nodejs-project.stamp")
+        if (!project.isDirectory || !stampFile.exists() || stampFile.readText().trim() != stamp) {
+            project.deleteRecursively()
+            unzip(ctx, project)
+            stampFile.writeText(stamp)
+        }
+        for (d in listOf(homeDir(ctx), File(homeDir(ctx), "logs"), File(ctx.filesDir, "home"), File(ctx.filesDir, "npm-cache"))) d.mkdirs()
+
+        // Liens recréés à chaque lancement : le dossier des bibliothèques change à chaque mise à jour de l'APK.
+        val bin = binDir(ctx).apply { mkdirs() }
+        for (name in listOf("node", "npm", "npx", "dnsh")) {
+            val link = File(bin, name)
+            link.delete()
+            Os.symlink(nodeBin(ctx).path, link.path)
+        }
+    }
+
+    private fun unzip(ctx: Context, dest: File) {
+        val root = dest.canonicalPath + File.separator
+        ZipInputStream(ctx.assets.open("nodejs-project.zip").buffered()).use { zip ->
+            while (true) {
+                val e = zip.nextEntry ?: break
+                val out = File(dest, e.name)
+                if (!out.canonicalPath.startsWith(root)) continue // protection « zip slip »
+                if (e.isDirectory) out.mkdirs()
+                else {
+                    out.parentFile?.mkdirs()
+                    out.outputStream().use { zip.copyTo(it) }
+                }
+            }
+        }
+    }
+
+    fun env(ctx: Context): Map<String, String> {
+        val project = projectDir(ctx).path
+        val bin = binDir(ctx).path
+        return mapOf(
+            "HOME" to File(ctx.filesDir, "home").path,
+            "TMPDIR" to ctx.cacheDir.path,
+            "PATH" to "$bin:/system/bin:/system/xbin:/vendor/bin",
+            "LD_LIBRARY_PATH" to ctx.applicationInfo.nativeLibraryDir,
+            "SHELL" to "/system/bin/sh",
+            "LANG" to "C.UTF-8",
+            "DROIDNODE_ANDROID" to "1",
+            "DROIDNODE_HOME" to homeDir(ctx).path,
+            "DROIDNODE_SHELL" to "$bin/dnsh",
+            "DROIDNODE_SH_JS" to "$project/src/android/sh.js",
+            "DROIDNODE_NPM_CLI" to "$project/node_modules/npm/bin/npm-cli.js",
+            "DROIDNODE_NPX_CLI" to "$project/node_modules/npm/bin/npx-cli.js",
+            "npm_config_script_shell" to "$bin/dnsh",
+            "npm_config_cache" to File(ctx.filesDir, "npm-cache").path,
+            "npm_config_prefix" to File(ctx.filesDir, "npm-global").path,
+            "npm_config_update_notifier" to "false",
+            "npm_config_fund" to "false",
+            "npm_config_audit" to "false",
+        )
+    }
+
+    /** Token d'accès à l'API, créé par le démon au premier démarrage. */
+    fun token(ctx: Context): String? = try {
+        JSONObject(File(homeDir(ctx), "config.json").readText()).optString("token").ifEmpty { null }
+    } catch (_: Exception) { null }
+}

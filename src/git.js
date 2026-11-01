@@ -1,151 +1,198 @@
 'use strict';
-// Petites fonctions Git. Toujours execFile + tableau d'arguments (pas de shell),
-// et GIT_TERMINAL_PROMPT=0 pour ne jamais rester bloqué sur une demande de mot de passe.
-const { execFile } = require('child_process');
+// Git en pur JavaScript (isomorphic-git) : aucun binaire git requis, fonctionne dans l'app Android.
+// Authentification HTTPS par token via onAuth (compte enregistré pour l'hôte) — jamais dans les URLs.
+const fs = require('fs');
+const path = require('path');
+const igit = require('isomorphic-git');
+const http = require('isomorphic-git/http/node');
 const credentials = require('./credentials');
 
-function git(cwd, args, { timeout = 120000 } = {}) {
-  return new Promise((resolve, reject) => {
-    const env = { ...process.env, ...credentials.gitEnv() };
-    execFile('git', args, { cwd, env, timeout, maxBuffer: 10 * 1024 * 1024 }, (err, stdout, stderr) => {
-      if (err) {
-        const e = new Error((stderr || err.message || '').trim() || 'git a échoué');
-        e.code = err.code;
-        return reject(e);
-      }
-      resolve(stdout.trim());
-    });
-  });
+const AUTHOR = { name: 'DroidNode', email: 'droidnode@localhost' };
+
+function hostOf(url) {
+  try { return new URL(url).host.toLowerCase(); } catch (_) { return null; }
+}
+function auth(url) {
+  return {
+    onAuth: () => {
+      const acc = hostOf(url) && credentials.getAccount(hostOf(url));
+      return acc ? { username: acc.username, password: acc.token } : undefined;
+    },
+    // identifiants refusés : on abandonne au lieu de boucler
+    onAuthFailure: () => ({ cancel: true }),
+  };
 }
 
-function checkUrl(url) {
-  if (typeof url !== 'string' || !url || url.startsWith('-')) throw new Error('URL de dépôt invalide');
+/** Traduit les erreurs isomorphic-git en messages compréhensibles. */
+function friendly(e) {
+  const code = e && (e.data && e.data.statusCode);
+  let msg = e && e.message ? e.message : String(e);
+  if (code === 401 || code === 403 || /UserCanceledError|401|403/.test(msg)) {
+    msg = 'Accès refusé : dépôt privé ? Connectez un compte Git (token) ou vérifiez ses droits.';
+  } else if (code === 404 || /404/.test(msg)) {
+    msg = 'Dépôt introuvable (ou privé sans accès).';
+  } else if (/ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ETIMEDOUT|ENETUNREACH/.test(msg)) {
+    msg = `Serveur Git injoignable (${msg.match(/E[A-Z_]+/)[0]}) — connexion internet ?`;
+  } else if (e && e.code === 'CheckoutConflictError') {
+    msg = `Fichiers modifiés localement, opération annulée : ${(e.data && e.data.filepaths || []).slice(0, 5).join(', ')}`;
+  } else if (e && e.code === 'FastForwardError') {
+    msg = 'Impossible d’avancer en fast-forward : la branche locale a divergé du dépôt distant.';
+  }
+  const out = new Error(msg);
+  out.status = 400;
+  out.code = e && e.code;
+  return out;
 }
-/**
- * Accepte « user/repo », « github.com/user/repo », une URL https/ssh/git/file.
- * Utilise SSH pour GitHub si une clé existe et qu'aucun token GitHub n'est enregistré.
- */
+const wrap = (fn) => async (...a) => { try { return await fn(...a); } catch (e) { throw friendly(e); } };
+
+function checkUrl(url) {
+  if (typeof url !== 'string' || !url || url.startsWith('-')) throw Object.assign(new Error('URL de dépôt invalide'), { status: 400 });
+  if (!/^https?:\/\//i.test(url)) {
+    throw Object.assign(new Error('Seules les adresses HTTPS sont prises en charge (ex. https://github.com/moi/projet)'), { status: 400 });
+  }
+}
+function checkRef(ref) {
+  if (typeof ref !== 'string' || !ref || ref.startsWith('-') || /[\s~^:?*\[\\]|\.\./.test(ref)) {
+    throw Object.assign(new Error('Nom de branche invalide'), { status: 400 });
+  }
+}
+
+/** Accepte « user/repo », « github.com/user/repo », « git@github.com:user/repo.git » ou une URL https. */
 function normalizeUrl(input) {
   let s = String(input || '').trim().replace(/\/+$/, '');
-  if (!s) throw new Error('URL de dépôt manquante');
+  if (!s) throw Object.assign(new Error('URL de dépôt manquante'), { status: 400 });
+  const ssh = s.match(/^(?:ssh:\/\/)?git@([^:/]+)[:/](.+)$/);
+  if (ssh) s = `${ssh[1]}/${ssh[2]}`;
   if (/^[\w.-]+\/[\w.-]+$/.test(s)) s = `github.com/${s}`;
-  if (/^[a-z0-9.-]+\.[a-z]{2,}(:\d+)?\/[\w.-]+\/[\w.\/-]+$/i.test(s)) {
-    const host = s.split('/')[0];
-    const pathPart = s.slice(host.length + 1).replace(/\.git$/, '');
-    const useSsh = host === 'github.com' && !credentials.getAccount(host) && credentials.sshInfo().exists;
-    s = useSsh ? `git@${host}:${pathPart}.git` : `https://${host}/${pathPart}.git`;
-  }
+  if (/^[a-z0-9.-]+\.[a-z]{2,}(:\d+)?\/.+/i.test(s)) s = `https://${s}`;
+  if (/^https:\/\/(github\.com|gitlab\.com|bitbucket\.org)\/[^/]+\/[^/]+$/i.test(s) && !s.endsWith('.git')) s += '.git';
   checkUrl(s);
   return s;
 }
 
 /** Interroge un dépôt distant sans le cloner : branches + branche par défaut. Sert aussi de test d'accès. */
-async function probe(url) {
-  url = normalizeUrl(url);
-  let out;
-  try {
-    out = await git(process.cwd(), ['ls-remote', '--symref', '--', url, 'HEAD', 'refs/heads/*'], { timeout: 30000 });
-  } catch (e) {
-    const msg = e.message;
-    if (/Authentication failed|could not read Username|terminal prompts disabled|403/i.test(msg)) {
-      throw Object.assign(new Error('Accès refusé : dépôt privé ? Connectez un compte Git (token) ou utilisez une clé SSH.'), { status: 400 });
-    }
-    if (/Permission denied \(publickey\)/i.test(msg)) {
-      throw Object.assign(new Error('Clé SSH refusée : ajoutez votre clé publique dans les réglages du serveur Git.'), { status: 400 });
-    }
-    if (/not found|does not exist|Repository not found/i.test(msg)) {
-      throw Object.assign(new Error('Dépôt introuvable (ou privé sans accès).'), { status: 400 });
-    }
-    throw Object.assign(new Error(msg), { status: 400 });
-  }
-  const branches = []; let defaultBranch = null;
-  for (const line of out.split('\n')) {
-    const sym = line.match(/^ref: refs\/heads\/(\S+)\s+HEAD$/);
-    if (sym) { defaultBranch = sym[1]; continue; }
-    const h = line.match(/\trefs\/heads\/(.+)$/);
-    if (h) branches.push(h[1]);
-  }
-  return { url, branches: branches.sort(), defaultBranch: defaultBranch || branches[0] || null, empty: !branches.length };
-}
+const probe = wrap(async (input) => {
+  const url = normalizeUrl(input);
+  const refs = await igit.listServerRefs({ http, url, symrefs: true, protocolVersion: 1, ...auth(url) });
+  const branches = refs.filter((r) => r.ref.startsWith('refs/heads/')).map((r) => r.ref.slice(11)).sort();
+  const head = refs.find((r) => r.ref === 'HEAD');
+  const def = head && head.target ? head.target.replace(/^refs\/heads\//, '') : null;
+  return { url, branches, defaultBranch: def || branches[0] || null, empty: !branches.length };
+});
 
-function checkRef(ref) {
-  if (typeof ref !== 'string' || !ref || ref.startsWith('-') || /[\s~^:?*\[\\]/.test(ref)) {
-    throw new Error('Nom de branche invalide');
-  }
-}
-
-async function clone(url, dir, branch) {
+const clone = wrap(async (url, dir, branch) => {
   checkUrl(url);
-  const args = ['clone'];
-  if (branch) { checkRef(branch); args.push('--branch', branch); }
-  args.push('--', url, dir);
-  return git(process.cwd(), args, { timeout: 15 * 60000 });
-}
+  if (branch) checkRef(branch);
+  await igit.clone({ fs, http, dir, url, ref: branch || undefined, singleBranch: false, ...auth(url) });
+});
 
-async function isRepo(dir) {
-  try { return (await git(dir, ['rev-parse', '--is-inside-work-tree'])) === 'true'; } catch (_) { return false; }
-}
+async function isRepo(dir) { return fs.existsSync(path.join(dir, '.git')); }
 
-const head = (dir) => git(dir, ['rev-parse', 'HEAD']);
-const currentBranch = (dir) => git(dir, ['rev-parse', '--abbrev-ref', 'HEAD']);
-const fetch = (dir) => git(dir, ['fetch', '--prune', 'origin'], { timeout: 5 * 60000 });
-const pull = (dir) => git(dir, ['pull', '--ff-only'], { timeout: 5 * 60000 });
+const head = (dir) => igit.resolveRef({ fs, dir, ref: 'HEAD' });
+async function currentBranch(dir) { return (await igit.currentBranch({ fs, dir, fullname: false })) || 'HEAD'; }
+async function remoteUrl(dir) { try { return (await igit.getConfig({ fs, dir, path: 'remote.origin.url' })) || null; } catch (_) { return null; } }
 
-async function remoteUrl(dir) {
-  try { return await git(dir, ['remote', 'get-url', 'origin']); } catch (_) { return null; }
-}
+const fetch = wrap(async (dir) => {
+  const url = await remoteUrl(dir);
+  if (!url) throw new Error('Pas de dépôt distant (origin)');
+  await igit.fetch({ fs, http, dir, remote: 'origin', prune: true, ...auth(url) });
+});
+
+const pull = wrap(async (dir) => {
+  const url = await remoteUrl(dir);
+  if (!url) throw new Error('Pas de dépôt distant (origin)');
+  const ref = await currentBranch(dir);
+  await igit.fastForward({ fs, http, dir, ref, singleBranch: true, author: AUTHOR, ...auth(url) });
+});
 
 async function upstreamHead(dir) {
-  try { return await git(dir, ['rev-parse', '@{u}']); } catch (_) { return null; }
+  try { return await igit.resolveRef({ fs, dir, ref: `refs/remotes/origin/${await currentBranch(dir)}` }); } catch (_) { return null; }
 }
 
-/** Nombre de commits en retard / en avance sur la branche distante (après fetch). */
+/** Nombre de commits jusqu'à `stop` en remontant depuis `from` (null si non trouvé dans la limite). */
+async function distance(dir, from, stop, limit = 1000) {
+  const commits = await igit.log({ fs, dir, ref: from, depth: limit });
+  const i = commits.findIndex((c) => c.oid === stop);
+  return i === -1 ? null : i;
+}
+
+/** Commits en avance / en retard par rapport à origin/<branche> (après fetch). */
 async function aheadBehind(dir) {
   try {
-    const out = await git(dir, ['rev-list', '--left-right', '--count', 'HEAD...@{u}']);
-    const [ahead, behind] = out.split(/\s+/).map(Number);
-    return { ahead, behind };
+    const local = await head(dir);
+    const remote = await upstreamHead(dir);
+    if (!remote || local === remote) return { ahead: 0, behind: 0 };
+    const behind = await distance(dir, remote, local);
+    const ahead = await distance(dir, local, remote);
+    return { ahead: ahead || 0, behind: behind == null ? (ahead == null ? 1 : 0) : behind };
   } catch (_) { return { ahead: 0, behind: 0 }; }
 }
 
 async function changedFiles(dir, from, to) {
-  const out = await git(dir, ['diff', '--name-only', from, to]);
-  return out ? out.split('\n') : [];
+  const out = [];
+  await igit.walk({
+    fs, dir, trees: [igit.TREE({ ref: from }), igit.TREE({ ref: to })],
+    map: async (file, [a, b]) => {
+      if (file === '.') return undefined;
+      const [ta, tb] = await Promise.all([a && a.type(), b && b.type()]);
+      if (ta === 'tree' || tb === 'tree') return true; // descendre dans les dossiers
+      const [oa, ob] = await Promise.all([a && a.oid(), b && b.oid()]);
+      if (oa !== ob) out.push(file);
+      return undefined;
+    },
+  });
+  return out;
 }
 
+/** Fichiers modifiés localement (format proche de `git status --porcelain`). */
 async function status(dir) {
-  const out = await git(dir, ['status', '--porcelain']);
-  return out ? out.split('\n') : [];
+  const rows = await igit.statusMatrix({ fs, dir, filter: (f) => !f.startsWith('node_modules/') });
+  const out = [];
+  for (const [file, h, w, s] of rows) {
+    if (h === 1 && w === 1 && s === 1) continue;
+    out.push(`${h === 0 ? '??' : w === 0 ? ' D' : ' M'} ${file}`);
+  }
+  return out;
+}
+
+function ago(ts) {
+  const s = Math.max(0, Math.floor(Date.now() / 1000 - ts));
+  if (s < 60) return 'à l’instant';
+  if (s < 3600) return `il y a ${Math.floor(s / 60)} min`;
+  if (s < 86400) return `il y a ${Math.floor(s / 3600)} h`;
+  if (s < 30 * 86400) return `il y a ${Math.floor(s / 86400)} j`;
+  return new Date(ts * 1000).toLocaleDateString('fr-FR');
 }
 
 async function log(dir, n = 15) {
-  const SEP = '\x1f';
-  const out = await git(dir, ['log', `-n${Math.min(Math.max(+n || 15, 1), 200)}`,
-    `--pretty=format:%h${SEP}%an${SEP}%ar${SEP}%s`]);
-  if (!out) return [];
-  return out.split('\n').map((l) => {
-    const [hash, author, date, subject] = l.split(SEP);
-    return { hash, author, date, subject };
-  });
+  const commits = await igit.log({ fs, dir, depth: Math.min(Math.max(+n || 15, 1), 200) });
+  return commits.map((c) => ({
+    hash: c.oid.slice(0, 7), author: c.commit.author.name, date: ago(c.commit.author.timestamp),
+    subject: c.commit.message.split('\n')[0],
+  }));
 }
 
 async function branches(dir) {
-  const out = await git(dir, ['branch', '-a', '--format=%(refname:short)']);
-  const set = new Set();
-  for (const b of out.split('\n')) {
-    if (!b || b.endsWith('/HEAD') || b === 'origin') continue;
-    set.add(b.replace(/^origin\//, ''));
-  }
+  const set = new Set(await igit.listBranches({ fs, dir }));
+  try { for (const b of await igit.listBranches({ fs, dir, remote: 'origin' })) if (b !== 'HEAD') set.add(b); } catch (_) { /* pas de remote */ }
   return [...set].sort();
 }
 
-async function checkout(dir, branch) {
+const checkout = wrap(async (dir, branch) => {
   checkRef(branch);
   await fetch(dir).catch(() => {});
-  return git(dir, ['checkout', branch]);
-}
+  const local = await igit.listBranches({ fs, dir });
+  if (!local.includes(branch)) {
+    // crée la branche locale à partir de origin/<branche> et la fait suivre
+    const oid = await igit.resolveRef({ fs, dir, ref: `refs/remotes/origin/${branch}` });
+    await igit.branch({ fs, dir, ref: branch, object: oid });
+    await igit.setConfig({ fs, dir, path: `branch.${branch}.remote`, value: 'origin' });
+    await igit.setConfig({ fs, dir, path: `branch.${branch}.merge`, value: `refs/heads/${branch}` });
+  }
+  await igit.checkout({ fs, dir, ref: branch });
+});
 
 module.exports = {
-  git, normalizeUrl, probe, clone, isRepo, head, currentBranch, fetch, pull, remoteUrl, upstreamHead,
+  normalizeUrl, probe, clone, isRepo, head, currentBranch, fetch, pull, remoteUrl, upstreamHead,
   aheadBehind, changedFiles, status, log, branches, checkout,
 };

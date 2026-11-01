@@ -4,8 +4,8 @@
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
-const { spawn, spawnSync } = require('child_process');
-const { loadConfig, PID_FILE, DAEMON_LOG, LOGS_DIR, ROOT, isTermux } = require('./paths');
+const { spawn } = require('child_process');
+const { loadConfig, PID_FILE, DAEMON_LOG, LOGS_DIR } = require('./paths');
 
 const cfg = loadConfig();
 const C = process.stdout.isTTY
@@ -18,8 +18,6 @@ ${C.B}Démon${C.x}
   droidnode daemon start|stop|restart|status   Gérer le démon (lancé auto si besoin)
   droidnode daemon logs [-n 100] [-f] [--level warn]   Journal du démon
   droidnode ui                                  Ouvrir l'interface web (URL + token)
-  droidnode boot on|off                         Démarrage auto au boot (Termux:Boot)
-  droidnode self-update                         Mettre à jour DroidNode via git pull
 
 ${C.B}Apps${C.x}
   droidnode add <nom> <url-git|dossier> [options]
@@ -44,7 +42,6 @@ ${C.B}Connexion Git${C.x}
   droidnode login [token] [--host github.com]   Enregistrer un token (dépôts privés en HTTPS)
   droidnode logout [hôte]                       Oublier le token
   droidnode accounts                            Comptes et clé SSH configurés
-  droidnode ssh-key                             Créer/afficher la clé SSH (+ test GitHub)
   droidnode repos                               Lister vos dépôts GitHub
   droidnode probe <url>                         Tester l'accès à un dépôt et voir ses branches
 
@@ -90,7 +87,6 @@ async function alive() { try { await request('GET', '/api/info'); return true; }
 
 async function daemonStart(quiet) {
   if (await alive()) { if (!quiet) console.log(`${C.g}●${C.x} Démon déjà actif sur http://${cfg.host}:${cfg.port}`); return; }
-  if (isTermux) spawnSync('termux-wake-lock', [], { stdio: 'ignore' }); // empêche Android d'endormir Termux
   const out = fs.openSync(DAEMON_LOG, 'a');
   const child = spawn(process.execPath, [path.join(__dirname, 'server.js')], { detached: true, stdio: ['ignore', out, out] });
   child.unref();
@@ -108,7 +104,6 @@ async function daemonStop() {
   }
   await request('POST', '/api/shutdown');
   for (let i = 0; i < 100 && (await alive()); i++) await sleep(100);
-  if (isTermux) spawnSync('termux-wake-unlock', [], { stdio: 'ignore' });
   console.log(`${C.r}●${C.x} Démon arrêté (apps arrêtées)`);
 }
 
@@ -176,8 +171,8 @@ function parseArgs(argv) {
 
 function need(v, what) { if (!v) throw new Error(`Argument manquant : ${what}\n(droidnode help)`); return v; }
 
-// un chemin existant = dossier local ; sinon le démon normalise l'URL (user/repo, github.com/…, https, ssh)
-const looksLikeGit = (s) => /^(https?|ssh|git|file):\/\/|^git@/.test(s) || !fs.existsSync(s);
+// un chemin existant = dossier local ; sinon le démon normalise l'URL (user/repo, github.com/…, https)
+const looksLikeGit = (s) => /^(https?|ssh|git):\/\/|^git@/.test(s) || !fs.existsSync(s);
 
 function ask(question) {
   const rl = require('readline').createInterface({ input: process.stdin, output: process.stdout });
@@ -199,17 +194,6 @@ async function followLogs(name, lines) {
     fs.readSync(fd, buf, 0, buf.length, pos); fs.closeSync(fd);
     pos = size; process.stdout.write(buf.toString('utf8'));
   }, 500);
-}
-
-function bootScript(on) {
-  const dir = path.join(require('os').homedir(), '.termux', 'boot');
-  const file = path.join(dir, 'droidnode');
-  if (!on) { fs.rmSync(file, { force: true }); console.log('Démarrage au boot désactivé'); return; }
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(file, `#!/data/data/com.termux/files/usr/bin/sh\ntermux-wake-lock\n"${process.execPath}" "${path.join(__dirname, 'cli.js')}" daemon start\n`, { mode: 0o755 });
-  console.log(`Script de boot créé : ${file}`);
-  console.log(`${C.y}Installez l'app « Termux:Boot » (F-Droid) et ouvrez-la une fois.${C.x}`);
-  console.log('Les apps marquées --autostart démarreront au démarrage du téléphone.');
 }
 
 // ---------- main ----------
@@ -258,19 +242,6 @@ async function main() {
       const host = cfg.host === '0.0.0.0' ? '127.0.0.1' : cfg.host;
       const url = `http://${host}:${cfg.port}/#token=${cfg.token}`;
       console.log(url);
-      if (isTermux) spawnSync('termux-open-url', [url], { stdio: 'ignore' });
-      return;
-    }
-    case 'boot': return bootScript(a1 !== 'off');
-    case 'self-update': {
-      const r = await request('POST', '/api/self-update').catch(async (e) => {
-        if (e.http) throw e; // le démon a répondu une erreur
-        const git = require('./git'); const before = await git.head(ROOT); await git.pull(ROOT);
-        const after = await git.head(ROOT); return { updated: before !== after, from: before, to: after };
-      });
-      if (!r.updated) { console.log('DroidNode est déjà à jour'); return; }
-      console.log(`DroidNode mis à jour ${r.from.slice(0, 7)} → ${r.to.slice(0, 7)}`);
-      if (await alive()) { console.log('Redémarrage du démon…'); await daemonStop(); await daemonStart(); }
       return;
     }
     case 'login': {
@@ -286,18 +257,9 @@ async function main() {
     }
     case 'logout': await api('DELETE', `/api/git/accounts/${enc(a1 || opt.host || 'github.com')}`); console.log('✔ Token supprimé'); return;
     case 'accounts': {
-      const { accounts, ssh } = await api('GET', '/api/git/accounts');
+      const { accounts } = await api('GET', '/api/git/accounts');
       if (!accounts.length) console.log(`Aucun token. ${C.d}droidnode login${C.x}`);
       for (const a of accounts) console.log(`${C.g}●${C.x} ${a.host}  ${C.B}${a.login}${C.x}  ${C.d}${a.token}${C.x}`);
-      console.log(ssh.exists ? `${C.g}●${C.x} Clé SSH  ${C.d}${ssh.path}${C.x}` : `${C.d}○ Pas de clé SSH (droidnode ssh-key)${C.x}`);
-      return;
-    }
-    case 'ssh-key': {
-      const k = await api('POST', '/api/git/ssh-key');
-      console.log(`${C.B}Clé publique${C.x} (${k.path}) :\n\n${k.publicKey}\n`);
-      console.log(`Ajoutez-la sur ${C.b}https://github.com/settings/ssh/new${C.x}`);
-      const t = await api('POST', '/api/git/ssh-test', { host: opt.host || 'github.com' });
-      console.log(t.ok ? `${C.g}✔${C.x} SSH fonctionne : ${C.B}${t.login}${C.x}` : `${C.y}○ Pas encore autorisée${C.x} ${C.d}(${t.message.split('\n').pop()})${C.x}`);
       return;
     }
     case 'repos': {

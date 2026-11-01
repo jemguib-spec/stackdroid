@@ -7,13 +7,17 @@ const os = require('os');
 const path = require('path');
 const http = require('http');
 const assert = require('assert');
+const gitserver = require('./gitserver');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'droidnode-test-'));
 const env = { ...process.env, DROIDNODE_HOME: path.join(tmp, 'home'), NO_COLOR: '1' };
 fs.mkdirSync(env.DROIDNODE_HOME);
 fs.writeFileSync(path.join(env.DROIDNODE_HOME, 'config.json'), JSON.stringify({ host: '127.0.0.1', port: 18090, token: 'testtoken' }));
 const CLI = path.join(__dirname, '..', 'src', 'cli.js');
-const dn = (...a) => execFileSync(process.execPath, [CLI, ...a], { env, encoding: 'utf8' });
+const { execFile } = require('child_process');
+// asynchrone : le serveur Git de test tourne dans ce même processus
+const dn = (...a) => new Promise((resolve, reject) => execFile(process.execPath, [CLI, ...a], { env, encoding: 'utf8' },
+  (err, out, errOut) => (err ? reject(new Error(`${a.join(' ')} : ${errOut || err.message}`)) : resolve(out))));
 const sh = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } });
 const get = (port) => new Promise((res, rej) => http.get(`http://127.0.0.1:${port}/`, (r) => { let b = ''; r.on('data', (c) => (b += c)); r.on('end', () => res(b)); }).on('error', rej));
 const wait = async (fn, ms = 8000) => { const t = Date.now(); for (;;) { try { return await fn(); } catch (e) { if (Date.now() - t > ms) throw e; await new Promise((r) => setTimeout(r, 200)); } } };
@@ -24,24 +28,27 @@ const srv = (v) => `require('http').createServer((q,r)=>r.end('${v}')).listen(pr
 fs.writeFileSync(path.join(src, 'server.js'), srv('v1'));
 fs.writeFileSync(path.join(src, 'package.json'), JSON.stringify({ name: 'demo', scripts: { start: 'node server.js' } }));
 sh(src, 'init', '-q', '-b', 'main'); sh(src, 'add', '.'); sh(src, 'commit', '-qm', 'v1');
+const repoRoot = path.join(tmp, 'srv'); fs.mkdirSync(repoRoot);
+sh(src, 'remote', 'add', 'origin', gitserver.publish(repoRoot, 'demo', src));
 
 (async () => {
+  const server = await gitserver.start(repoRoot);
   try {
-    console.log(dn('add', 'demo', 'file://' + src, '--port', '18091', '--start'));
+    console.log(await dn('add', 'demo', server.url('demo'), '--port', '18091', '--start'));
     assert.strictEqual(await wait(() => get(18091)), 'v1');
-    console.log(dn('ls'));
+    console.log(await dn('ls'));
 
     fs.writeFileSync(path.join(src, 'server.js'), srv('v2'));
-    sh(src, 'commit', '-qam', 'v2');
-    assert.match(dn('check', 'demo'), /1 nouveau/);
-    console.log(dn('update', 'demo'));
+    sh(src, 'commit', '-qam', 'v2'); sh(src, 'push', '-q', 'origin', 'main');
+    assert.match(await dn('check', 'demo'), /1 nouveau/);
+    console.log(await dn('update', 'demo'));
     assert.strictEqual(await wait(async () => { const b = await get(18091); if (b !== 'v2') throw new Error(b); return b; }), 'v2');
-    console.log(dn('git', 'demo'));
+    console.log(await dn('git', 'demo'));
 
     sh(src, 'checkout', '-qb', 'dev');
     fs.writeFileSync(path.join(src, 'server.js'), srv('dev'));
-    sh(src, 'commit', '-qam', 'dev');
-    console.log(dn('checkout', 'demo', 'dev'));
+    sh(src, 'commit', '-qam', 'dev'); sh(src, 'push', '-q', 'origin', 'dev');
+    console.log(await dn('checkout', 'demo', 'dev'));
     assert.strictEqual(await wait(async () => { const b = await get(18091); if (b !== 'dev') throw new Error(b); return b; }), 'dev');
 
     // crash -> redémarrage auto
@@ -50,13 +57,14 @@ sh(src, 'init', '-q', '-b', 'main'); sh(src, 'add', '.'); sh(src, 'commit', '-qm
     await new Promise((r) => setTimeout(r, 300));
     assert.strictEqual(await wait(() => get(18091)), 'dev');
 
-    console.log(dn('stop', 'demo'));
+    console.log(await dn('stop', 'demo'));
     await assert.rejects(get(18091));
-    console.log(dn('logs', 'demo', '-n', '8'));
-    console.log(dn('rm', 'demo', '--files'));
+    console.log(await dn('logs', 'demo', '-n', '8'));
+    console.log(await dn('rm', 'demo', '--files'));
     console.log('✔ tous les tests passent');
   } finally {
-    try { dn('daemon', 'stop'); } catch (_) { /* ignore */ }
+    server.close();
+    try { await dn('daemon', 'stop'); } catch (_) { /* ignore */ }
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 })().catch((e) => { console.error(e); process.exit(1); });

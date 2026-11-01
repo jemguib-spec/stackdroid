@@ -31,9 +31,9 @@ function loadConfig() {
   return cfg;
 }
 
-const isTermux = !!process.env.PREFIX && process.env.PREFIX.includes('com.termux');
+const isAndroid = !!process.env.DROIDNODE_ANDROID;
 
 module.exports = {
   HOME, APPS_DIR, LOGS_DIR, DB_FILE, CONFIG_FILE, PID_FILE, DAEMON_LOG, ROOT,
-  ensureDirs, loadConfig, isTermux,
+  ensureDirs, loadConfig, isAndroid,
 };

@@ -24,8 +24,14 @@ function isPrivate(ip) {
   return false;
 }
 
-/** Adresses IPv4 du téléphone. os.networkInterfaces() échoue sur Android ≥ 11 : repli sur ifconfig / ip. */
+/** Adresses IPv4 du téléphone (fichier de l'app Android, sinon os.networkInterfaces(), sinon ifconfig / ip). */
 function addresses() {
+  // App Android : le service Kotlin écrit les IP du Wi-Fi dans ce fichier à chaque changement de réseau
+  // (os.networkInterfaces() est bloqué pour les apps depuis Android 11).
+  try {
+    const list = JSON.parse(fs.readFileSync(path.join(HOME, 'ips.json'), 'utf8'));
+    if (Array.isArray(list) && list.length) return list.filter((a) => a && a.ip);
+  } catch (_) { /* pas d'app Android */ }
   const out = [];
   try {
     for (const [name, list] of Object.entries(os.networkInterfaces())) {

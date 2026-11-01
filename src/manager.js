@@ -7,6 +7,9 @@ const git = require('./git');
 const logger = require('./logger');
 const { APPS_DIR, LOGS_DIR, DB_FILE, ensureDirs } = require('./paths');
 
+// Sur Android, DROIDNODE_SHELL pointe vers « dnsh » (src/android/sh.js) qui rend les commandes
+// de node_modules/.bin utilisables sans droit d'exécution sur les fichiers.
+const SHELL = process.env.DROIDNODE_SHELL || 'sh';
 const NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;
 const MAX_LOG = 5 * 1024 * 1024; // rotation à 5 Mo
 const EDITABLE = ['script', 'build', 'port', 'env', 'autostart', 'autorestart', 'autoUpdate', 'branch'];
@@ -87,7 +90,7 @@ class Manager {
   exec(name, command, cwd, extraEnv = {}) {
     this.sys(name, `$ ${command}`);
     return new Promise((resolve, reject) => {
-      const p = spawn('sh', ['-c', command], { cwd, env: { ...process.env, ...extraEnv } });
+      const p = spawn(SHELL, ['-c', command], { cwd, env: { ...process.env, ...extraEnv } });
       const out = (d) => this.log(name, d.toString());
       p.stdout.on('data', out);
       p.stderr.on('data', out);
@@ -226,7 +229,7 @@ class Manager {
     rt.stopping = false;
     this.sys(name, `Démarrage : ${app.script}${app.port ? ` (PORT=${app.port})` : ''}`);
     // detached => groupe de processus propre, pour tuer aussi les sous-processus (npm -> node)
-    const child = spawn('sh', ['-c', app.script], {
+    const child = spawn(SHELL, ['-c', app.script], {
       cwd: app.dir, env: this.appEnv(app), detached: true, stdio: ['ignore', 'pipe', 'pipe'],
     });
     rt.child = child;

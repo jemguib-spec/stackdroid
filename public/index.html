@@ -123,6 +123,7 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
 .url{font:12.5px var(--mono);color:var(--fg);text-decoration:none;border-bottom:1px dashed var(--faint)}
 .switch{position:relative;width:40px;height:24px;flex:none;appearance:none;-webkit-appearance:none;background:var(--line);border-radius:99px;cursor:pointer;transition:.15s;margin:0}
 .switch::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:var(--surface);box-shadow:0 1px 2px rgba(0,0,0,.2);transition:.15s}
+.check input.switch{width:40px;height:24px}
 .switch:checked{background:var(--ok)}.switch:checked::after{left:19px}
 .ips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 4px}
 .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translate(-50%,20px);opacity:0;background:var(--accent);color:var(--on-accent);padding:10px 16px;border-radius:12px;font-size:14px;max-width:calc(100vw - 32px);z-index:99;transition:.2s;pointer-events:none}
@@ -207,7 +208,13 @@ const dur = (ms) => { const s = ms / 1000 | 0; return s < 60 ? s + 's' : s < 360
 const STATUS = { running: 'en ligne', stopped: 'arrêtée', crashed: 'plantée', restarting: 'redémarre' };
 
 // ---------- état ----------
-let apps = []; let gitState = { accounts: [], ssh: {} }; let netState = { addresses: [], shares: [] };
+let apps = []; let gitState = { accounts: [] }; let info = {};
+const APP = window.DroidNodeApp || null; // pont fourni par l'app Android
+const RELEASES = 'https://github.com/jemguib-spec/npm/releases/latest';
+async function copy(text, msg) {
+  try { if (APP) APP.copy(text); else await navigator.clipboard.writeText(text); toast(msg || 'Copié'); }
+  catch (_) { prompt('Copiez :', text); }
+} let netState = { addresses: [], shares: [] };
 const shareOf = (n) => netState.shares.find((x) => x.app === n);
 const github = () => gitState.accounts.find((a) => a.host === 'github.com');
 
@@ -216,7 +223,6 @@ async function loadGit() {
   const gh = github(); const chip = $('#gitChip');
   if (gh) chip.innerHTML = `<span class="avatar">${esc(gh.login[0].toUpperCase())}</span><b>${esc(gh.login)}</b>`;
   else if (gitState.accounts.length) chip.innerHTML = `${ic('key')}<b>${esc(gitState.accounts[0].host)}</b>`;
-  else if (gitState.ssh.exists) chip.innerHTML = `${ic('key')}<b>SSH</b>`;
   else chip.innerHTML = `${ic('key')}Connecter Git`;
 }
 
@@ -358,10 +364,10 @@ async function openAdd() {
   await loadGit();
   const gh = github();
   const b = sheet('Nouvelle app', `
-    <div class="tabs"><button data-s="repos" ${gh ? '' : 'hidden'}>Mes dépôts</button><button data-s="url">URL Git</button><button data-s="dir">Dossier</button></div>
+    <div class="tabs"><button data-s="repos" ${gh ? '' : 'hidden'}>Mes dépôts</button><button data-s="url">URL Git</button><button data-s="dir" ${info.android ? 'hidden' : ''}>Dossier</button></div>
     <form id="fAdd" autocomplete="off">
       <div id="srcRepos" hidden><input id="q" placeholder="Rechercher un dépôt…"><div class="repos" id="repoList"><p class="hint" style="padding:10px">Chargement…</p></div></div>
-      <div id="srcUrl" hidden><input name="url" placeholder="utilisateur/projet ou https://…" inputmode="url"><p class="hint" id="probe">${gh || gitState.ssh.exists ? 'Collez l’adresse du dépôt, public ou privé.' : 'Dépôt privé ? <a href="#" id="lnkGit">Connectez Git</a> d’abord.'}</p></div>
+      <div id="srcUrl" hidden><input name="url" placeholder="utilisateur/projet ou https://…" inputmode="url"><p class="hint" id="probe">${gh || gitState.accounts.length ? 'Collez l’adresse du dépôt, public ou privé.' : 'Dépôt privé ? <a href="#" id="lnkGit">Connectez Git</a> d’abord.'}</p></div>
       <div id="srcDir" hidden><input name="dir" placeholder="/data/data/com.termux/files/home/mon-projet"></div>
       <div id="branchRow" hidden><label class="f">Branche</label><select name="branch"></select></div>
       <div class="row"><div class="grow"><label class="f">Nom</label><input name="name" required pattern="[a-zA-Z0-9][a-zA-Z0-9._\\-]*" placeholder="mon-api"></div>
@@ -448,7 +454,7 @@ $('#btnAdd').onclick = openAdd;
 // ---------- connexion Git ----------
 async function openGitSettings() {
   await loadGit();
-  const gh = github(); const ssh = gitState.ssh; const others = gitState.accounts.filter((a) => a.host !== 'github.com');
+  const gh = github(); const others = gitState.accounts.filter((a) => a.host !== 'github.com');
   const b = sheet('Connexion Git', `
     <div class="card">
       <h3>GitHub ${gh ? '<span class="badge">connecté</span>' : ''}</h3>
@@ -460,16 +466,6 @@ async function openGitSettings() {
         <div class="row"><input id="ghTok" class="grow" placeholder="ghp_…" autocomplete="off" spellcheck="false"><button class="btn primary" id="ghBtn">Connecter</button></div>
         <p class="hint">Stocké uniquement sur ce téléphone, jamais écrit dans les URLs des dépôts.</p>`}
     </div>
-    <div class="card">
-      <h3>${ic('key')}Clé SSH ${ssh.exists ? '<span class="badge">ed25519</span>' : ''}</h3>
-      ${!ssh.available && !ssh.exists ? '<p>Installez OpenSSH : <code>pkg install openssh</code></p>'
-      : ssh.exists ? `<p>Ajoutez cette clé publique à votre compte pour cloner en SSH.</p>
-        <div class="key" id="pub">${esc(ssh.publicKey)}</div>
-        <div class="actions"><button class="btn sm" id="cpy">${ic('copy')}Copier</button>
-        <a class="btn sm" href="https://github.com/settings/ssh/new" target="_blank" rel="noopener">Ajouter sur GitHub</a>
-        <button class="btn sm" id="sshT">Tester</button></div><p class="hint" id="sshR"></p>`
-      : `<p>Alternative au token : une clé SSH propre à ce téléphone.</p><button class="btn sm" id="sshG">Générer une clé</button>`}
-    </div>
     <details ${others.length ? 'open' : ''}><summary>Autre serveur (GitLab, Gitea, Bitbucket…)</summary>
       ${others.map((a) => `<div class="row" style="margin-top:10px"><div class="grow"><div class="title">${esc(a.host)}</div><div class="sub">${esc(a.username)} · ${esc(a.token)}</div></div><button class="btn sm" data-out="${esc(a.host)}">Retirer</button></div>`).join('')}
       <label class="f">Serveur</label><input id="oHost" placeholder="gitlab.com">
@@ -480,16 +476,6 @@ async function openGitSettings() {
   const done = (msg) => (r) => { loadGit().then(openGitSettings); return msg(r); };
   b.querySelectorAll('[data-out]').forEach((x) => x.onclick = (e) => act(e.currentTarget, () => api('DELETE', '/api/git/accounts/' + enc(x.dataset.out)), done(() => 'Déconnecté')));
   $('#ghBtn', b) && ($('#ghBtn', b).onclick = (e) => act(e.currentTarget, () => api('POST', '/api/git/accounts', { host: 'github.com', token: $('#ghTok', b).value }), done((a) => `Connecté : ${a.login}`)));
-  $('#sshG', b) && ($('#sshG', b).onclick = (e) => act(e.currentTarget, () => api('POST', '/api/git/ssh-key'), done(() => 'Clé créée')));
-  $('#cpy', b) && ($('#cpy', b).onclick = async () => {
-    try { await navigator.clipboard.writeText(ssh.publicKey); toast('Clé copiée'); }
-    catch (_) { getSelection().selectAllChildren($('#pub', b)); toast('Sélectionnée · copiez-la'); }
-  });
-  $('#sshT', b) && ($('#sshT', b).onclick = async (e) => {
-    const r = await act(e.currentTarget, () => api('POST', '/api/git/ssh-test', { host: 'github.com' }));
-    if (!r) return; const p = $('#sshR', b);
-    p.className = 'hint ' + (r.ok ? 'ok' : 'err'); p.textContent = r.ok ? `Fonctionne · ${r.login}` : 'Pas encore autorisée sur GitHub';
-  });
   $('#oBtn', b).onclick = (e) => act(e.currentTarget, () => api('POST', '/api/git/accounts', { host: $('#oHost', b).value, username: $('#oUser', b).value || undefined, token: $('#oTok', b).value }), done((a) => `${a.host} ajouté`));
 }
 $('#gitChip').onclick = openGitSettings;
@@ -570,7 +556,7 @@ async function openNetwork() {
       </details>
       <label class="check" style="margin-top:16px"><input type="checkbox" id="nPublic">Nouveaux partages : accepter aussi les IP hors réseau local</label>`;
 
-    b.querySelectorAll('[data-cp]').forEach((x) => x.onclick = async () => { try { await navigator.clipboard.writeText(x.dataset.cp); toast('Lien copié'); } catch (_) { prompt('Lien', x.dataset.cp); } });
+    b.querySelectorAll('[data-cp]').forEach((x) => x.onclick = () => copy(x.dataset.cp, 'Lien copié'));
     b.querySelectorAll('[data-t]').forEach((x) => x.onchange = () => act(null, () => api('PATCH', '/api/network/shares/' + x.dataset.t, { enabled: x.checked })).then(draw));
     b.querySelectorAll('[data-d]').forEach((x) => x.onclick = (e) => { if (confirm('Supprimer ce partage ?')) act(e.currentTarget, () => api('DELETE', '/api/network/shares/' + x.dataset.d), 'Partage supprimé').then(draw); });
     const lanOnly = () => !$('#nPublic', b).checked;
@@ -588,25 +574,40 @@ $('#btnNet').onclick = openNetwork;
 
 // ---------- menu ----------
 $('#btnMenu').onclick = async () => {
-  let i = {}; try { i = await api('GET', '/api/info'); } catch (_) {}
+  let i = info; try { i = info = await api('GET', '/api/info'); } catch (_) {}
   const b = sheet('DroidNode', `
     <dl class="kv"><dt>Version</dt><dd>${esc(i.version)}</dd><dt>Node</dt><dd>${esc(i.node)}</dd><dt>Démon</dt><dd>pid ${esc(i.pid)} · ${dur((i.uptime || 0) * 1000)}</dd></dl>
     <div class="actions" style="flex-direction:column">
       <button class="btn" id="mJournal">${ic('journal')}Journal du démon</button>
       <button class="btn" id="mNet">${ic('wifi')}Réseau et partages</button>
       <button class="btn" id="mAll">${ic('pull')}Mettre à jour toutes les apps</button>
-      <button class="btn" id="mSelf">${ic('restart')}Mettre à jour DroidNode</button>
-      <button class="btn ghost" id="mOut">Oublier le token d’accès</button>
-    </div>`);
+      <a class="btn" href="${RELEASES}" target="_blank" rel="noopener">${ic('restart')}Nouvelle version de DroidNode</a>
+      ${APP ? '' : '<button class="btn ghost" id="mOut">Oublier le token d’accès</button>'}
+    </div>
+    ${APP ? `<div class="section">Téléphone</div>
+    <div class="card">
+      <label class="check" style="margin:0"><input type="checkbox" class="switch" id="mBoot" ${APP.isBootEnabled() ? 'checked' : ''}><span class="grow">Démarrer avec le téléphone</span></label>
+      <p class="hint">Relance le serveur et les apps « Démarrer avec DroidNode » après un redémarrage.</p>
+      <div class="row" style="margin-top:14px"><div class="grow"><div class="title" style="font-size:14px">Économie de batterie</div>
+        <div class="hint" style="margin:0">${APP.isBatteryOptimized() ? 'Android peut couper les serveurs en veille' : 'Désactivée : les serveurs restent actifs'}</div></div>
+        ${APP.isBatteryOptimized() ? '<button class="btn sm" id="mBat">Autoriser</button>' : ''}</div>
+    </div>
+    <button class="btn block danger" id="mStop" style="margin-top:4px">Arrêter DroidNode et toutes les apps</button>` : ''}`);
+  if (APP) {
+    $('#mBoot', b).onchange = (e) => { APP.setBootEnabled(e.target.checked); toast(e.target.checked ? 'Démarrage auto activé' : 'Démarrage auto désactivé'); };
+    $('#mBat', b) && ($('#mBat', b).onclick = () => APP.requestBatteryExemption());
+    $('#mStop', b).onclick = () => { if (confirm('Arrêter DroidNode ? Toutes les apps seront arrêtées.')) APP.stopServer(); };
+  }
   $('#mJournal', b).onclick = openJournal;
   $('#mNet', b).onclick = openNetwork;
   $('#mAll', b).onclick = (e) => act(e.currentTarget, () => api('POST', '/api/update-all'), (r) => Object.entries(r).map(([k, v]) => `${k} : ${v.error ? 'erreur' : v.updated ? 'mise à jour' : 'à jour'}`).join(' · ') || 'Aucune app Git');
-  $('#mSelf', b).onclick = (e) => act(e.currentTarget, () => api('POST', '/api/self-update'), (r) => r.updated ? 'Mis à jour · lancez « droidnode daemon restart »' : 'Déjà à jour');
-  $('#mOut', b).onclick = () => { try { localStorage.removeItem('dn_token'); } catch (_) {} location.reload(); };
+  $('#mOut', b) && ($('#mOut', b).onclick = () => { try { localStorage.removeItem('dn_token'); } catch (_) {} location.reload(); });
 };
 
 $('#tokBtn').onclick = () => { token = $('#tokIn').value.trim(); try { localStorage.setItem('dn_token', token); } catch (_) {} refresh(); loadGit(); };
-api('GET', '/api/info').then((i) => ($('#ver').textContent = i.version)).catch(() => {});
+api('GET', '/api/info').then((i) => { info = i; $('#ver').textContent = i.version; }).catch(() => {});
+// bouton retour Android : ferme d'abord la feuille ouverte
+window.dnBack = () => { if (dlg.open) { dlg.close(); return true; } return false; };
 refresh(); loadGit();
 setInterval(() => { if (!dlg.open && !document.hidden) refresh(); }, 3000);
 </script>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.DroidNode" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:colorAccent">@color/fg</item>
+    </style>
+    <color name="bg">#FAFAF9</color>
+    <color name="fg">#1C1917</color>
+    <color name="icon_bg">#1C1917</color>
+</resources>
