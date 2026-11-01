@@ -27,6 +27,7 @@ import sys
 import tarfile
 import tempfile
 import time
+import urllib.error
 import urllib.request
 
 REPO = os.environ.get('TERMUX_REPO', 'https://packages.termux.dev/apt/termux-main')
@@ -42,7 +43,7 @@ def fetch(url):
             with urllib.request.urlopen(url, timeout=120) as r:
                 return r.read()
         except Exception as e:  # réseau capricieux en CI
-            if i == 4:
+            if i == 4 or (isinstance(e, urllib.error.HTTPError) and e.code < 500):
                 raise
             print(f'  nouvel essai ({e})', file=sys.stderr)
             time.sleep(2 ** i)
@@ -50,7 +51,8 @@ def fetch(url):
 
 def index(arch):
     pkgs = {}
-    for a in (arch, 'all'):
+    # les paquets « all » (ca-certificates…) figurent dans l'index de chaque architecture
+    for a in (arch,):
         text = fetch(f'{REPO}/dists/stable/main/binary-{a}/Packages').decode()
         for block in text.split('\n\n'):
             f = {}

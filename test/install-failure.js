@@ -27,15 +27,18 @@ gitserver.start(repos).then(async (server) => {
     const a = m.view('Factuvis-web');
     assert.match(a.installError, /a échoué/);
     assert.match(m.readLogs('Factuvis-web'), /ÉCHEC de l'installation/);
-    await assert.rejects(m.start('Factuvis-web'), /Installation incomplète/);
+    await assert.rejects(m.start('Factuvis-web'), /a échoué/); // Démarrer réessaie l'installation
     console.log('✔ échec d\'installation : l\'app reste visible avec ses logs');
 
     m.update_config('Factuvis-web', { build: '' });
-    await m.reinstall('Factuvis-web');
+    await m.start('Factuvis-web'); // installe d'abord, puis démarre
     assert.strictEqual(m.view('Factuvis-web').installError, undefined);
-    await m.start('Factuvis-web');
     assert.strictEqual(m.view('Factuvis-web').status, 'running');
-    console.log('✔ réessayer l\'installation répare l\'app');
+    assert.match(m.readLogs('Factuvis-web'), /installation avant le démarrage/);
+    console.log('✔ Démarrer installe les dépendances manquantes avant de lancer');
+    await m.stop('Factuvis-web');
+    await m.reinstall('Factuvis-web');
+    console.log('✔ réessayer l\'installation');
 
     // un nouvel ajout sous le même nom remplace une app en échec
     await assert.rejects(m.add({ name: 'b', repo: server.url('demo'), build: 'false' }));

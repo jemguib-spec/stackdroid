@@ -187,6 +187,18 @@ class Manager {
     }
   }
 
+  needsInstall(app) {
+    if (app.installError) return true;
+    if (app.repo && !fs.existsSync(app.dir)) return true;
+    const pkgFile = path.join(app.dir, 'package.json');
+    if (!fs.existsSync(pkgFile)) return false;
+    try {
+      const pkg = JSON.parse(fs.readFileSync(pkgFile, 'utf8'));
+      const deps = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies });
+      return deps.length > 0 && !fs.existsSync(path.join(app.dir, 'node_modules'));
+    } catch (_) { return false; }
+  }
+
   /** Réessaie l'installation complète (clone compris si besoin). */
   reinstall(name) {
     return this.withBusy(name, 'installation', () => this.setup(name, true));
@@ -242,7 +254,12 @@ class Manager {
     const app = this.get(name);
     const rt = this.runtime(name);
     if (rt.child) return this.view(name);
-    if (app.installError) throw Object.assign(new Error(`Installation incomplète (${app.installError}) : touchez « Réessayer l'installation »`), { status: 409 });
+    // dépendances d'abord : installation précédente ratée, ou node_modules absent
+    if (this.needsInstall(app)) {
+      this.sys(name, 'Dépendances manquantes : installation avant le démarrage');
+      await this.withBusy(name, 'installation', () => this.setup(name, true));
+      if (rt.child) return this.view(name);
+    }
     if (!fs.existsSync(app.dir)) throw new Error(`Dossier introuvable : ${app.dir}`);
     clearTimeout(rt.restartTimer);
     rt.stopping = false;
