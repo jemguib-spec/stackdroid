@@ -136,6 +136,22 @@ dialog[open]{animation:up .22s cubic-bezier(.2,.8,.2,1)}
 .hit+.hit{border-top:1px solid var(--line)}
 .hit:hover{background:var(--hover)}
 .hit small{display:block;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* explorateur de base */
+.dbg{overflow:auto;max-height:52vh;border:1px solid var(--line);border-radius:11px;background:var(--surface)}
+.dbg table{border-collapse:collapse;font:12.5px/1.45 var(--mono);min-width:100%}
+.dbg th,.dbg td{padding:7px 10px;text-align:left;white-space:nowrap;max-width:240px;overflow:hidden;text-overflow:ellipsis;border-bottom:1px solid var(--line)}
+.dbg th{position:sticky;top:0;background:var(--hover);font-weight:600;cursor:pointer;user-select:none;z-index:1}
+.dbg th small{display:block;font-weight:400;color:var(--faint);font-size:10.5px}
+.dbg tbody tr:hover{background:var(--hover)}
+.dbg tbody tr.click{cursor:pointer}
+.dbg td.null{color:var(--faint);font-style:italic}
+.dbg td.num{text-align:right}
+.dbg th.pk::after{content:" 🔑";font-size:10px}
+.seg{display:inline-flex;gap:2px;padding:3px;background:var(--hover);border-radius:10px}
+.seg button{border:0;background:none;padding:5px 12px;border-radius:7px;cursor:pointer;color:var(--mut);font-size:13px;font-weight:500}
+.seg button.on{background:var(--surface);color:var(--fg);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.rowf label.f small{color:var(--faint);font-weight:400;margin-left:6px;font-family:var(--mono)}
+.rowf .nul{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--mut);margin-top:4px}
 pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11px;padding:12px;font:12px/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;height:52vh;overflow:auto}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:13.5px;margin-bottom:16px}
 .kv dt{color:var(--mut)}.kv dd{margin:0;font-family:var(--mono);font-size:12.5px;word-break:break-all;align-self:center}
@@ -238,6 +254,7 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
   <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l5 5v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v5h5"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 10v10"/></symbol>
   <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></symbol>
 </svg>
 
@@ -414,7 +431,7 @@ function openApp(n, tab = 'logs') {
     </div>
     ${a.ports && a.ports.length ? `<div class="row" style="margin:0 0 12px;align-items:flex-start"><p class="hint grow" style="margin:0">Ouvert sur :<br>${portLinks(a)}</p>
       <button class="btn sm" id="aDiag">Vitesse</button></div>` : ''}
-    <div class="tabs"><button data-t="logs">Logs</button><button data-t="act">Activité</button>${a.git || a.repo ? '<button data-t="git">Git</button>' : ''}<button data-t="files">Fichiers</button><button data-t="term">Terminal</button><button data-t="settings">Réglages</button></div>
+    <div class="tabs"><button data-t="logs">Logs</button><button data-t="act">Activité</button>${a.git || a.repo ? '<button data-t="git">Git</button>' : ''}<button data-t="files">Fichiers</button>${a.database && a.database.enabled ? '<button data-t="db">Base</button>' : ''}<button data-t="term">Terminal</button><button data-t="settings">Réglages</button></div>
     <div id="pane"></div>`);
   $('#aRun', b).onclick = (e) => act(e.currentTarget, () => api('POST', `${u}/${on ? 'stop' : 'start'}`)).then(() => setTimeout(() => openApp(n, cur), 150));
   $('#aRetry', b) && ($('#aRetry', b).onclick = (e) => act(e.currentTarget, () => api('POST', u + '/reinstall'), 'Installation réussie').then(async () => { apps = await api('GET', '/api/apps').catch(() => apps); openApp(n, 'logs'); }));
@@ -427,7 +444,7 @@ function openApp(n, tab = 'logs') {
     b.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x.dataset.t === t));
     const tb = b.querySelector('.tabs'); const on = tb.querySelector('.on'); // onglet actif toujours visible (petits écrans)
     if (on) tb.scrollLeft = Math.max(0, Math.min(tb.scrollLeft, on.offsetLeft - 3), on.offsetLeft + on.offsetWidth + 3 - tb.clientWidth);
-    ({ logs: paneLogs, act: paneActivity, git: paneGit, files: paneFiles, term: paneTerm, settings: paneSettings })[t](n, $('#pane', b));
+    ({ logs: paneLogs, act: paneActivity, git: paneGit, files: paneFiles, db: paneDb, term: paneTerm, settings: paneSettings })[t](n, $('#pane', b));
   };
   b.querySelector('.tabs').onclick = (e) => e.target.dataset.t && show(e.target.dataset.t);
   show(tab);
@@ -609,6 +626,140 @@ function fileEditor(n, el) {
   };
   $('#eSave', el).onclick = () => save(false);
   if ($('#eSaveR', el)) $('#eSaveR', el).onclick = () => save(true);
+}
+
+// ---------- base de données : tables, lignes, édition, console SQL ----------
+const dbState = {}; // app -> { view: 'tables'|'table'|'sql', schema, table, offset, sort, desc, q, sql, readOnly }
+const NUMERIC = /^(smallint|integer|bigint|numeric|real|double precision|decimal)/;
+const cellHtml = (v, num) => v === null ? '<td class="null">NULL</td>' : `<td${num ? ' class="num"' : ''} title="${esc(String(v).slice(0, 2000))}">${esc(String(v).slice(0, 120))}</td>`;
+const toCsv = (cols, rows) => [cols, ...rows].map((r) => r.map((v) => v === null ? '' : /[",\n;]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v)).join(',')).join('\n');
+const tname = (s, t) => s === 'public' ? t : `${s}.${t}`;
+const sqlId = (s) => /^[a-z_][a-z0-9_]*$/.test(s) ? s : `"${s.replace(/"/g, '""')}"`;
+
+function paneDb(n, el) {
+  const st = dbState[n] || (dbState[n] = { view: 'tables', offset: 0, readOnly: true, sql: '' });
+  el.innerHTML = `<div class="row" style="margin:0 0 12px;align-items:center"><div class="seg" id="dSeg"><button data-v="tables">${ic('table')} Tables</button><button data-v="sql">SQL</button></div>
+    <span class="hint grow" id="dInfo" style="margin:0;text-align:right"></span></div><div id="dBody"><p class="hint">Connexion…</p></div>`;
+  const seg = (v) => el.querySelectorAll('#dSeg button').forEach((x) => x.classList.toggle('on', x.dataset.v === (v === 'table' ? 'tables' : v)));
+  $('#dSeg', el).onclick = (e) => { const b = e.target.closest('[data-v]'); if (b) { st.view = b.dataset.v; go(); } };
+  const body = () => $('#dBody', el);
+  const go = () => { seg(st.view); ({ tables: dbTables, table: dbTable, sql: dbSql })[st.view](n, body(), st, go, $('#dInfo', el)); };
+  go();
+}
+
+async function dbTables(n, box, st, go, info) {
+  box.innerHTML = '<p class="hint">Chargement…</p>';
+  let d; try { d = await api('GET', `/api/apps/${enc(n)}/db`); } catch (e) { box.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return; }
+  st.tables = d.tables;
+  info.textContent = `${d.db} · ${fmtSize(d.size)} · PostgreSQL ${d.version}`;
+  const a = apps.find((x) => x.name === n) || {};
+  box.innerHTML = `${a.database && a.database.overridden ? '<p class="hint" style="color:var(--warn)">L’app a sa propre DATABASE_URL : elle n’utilise pas cette base.</p>' : ''}
+    ${d.tables.length ? `<div class="list fl">${d.tables.map((t, i) => `<div class="item" data-i="${i}">${ic('table')}
+      <div class="grow"><div class="title">${esc(tname(t.schema, t.name))}</div><div class="sub">${t.kind !== 'table' ? esc(t.kind) + ' · ' : ''}~${t.estimate.toLocaleString('fr-FR')} ligne(s) · ${fmtSize(t.size)}</div></div></div>`).join('')}</div>`
+      : `<div class="empty" style="padding:28px 0"><h2 style="font-size:17px">Base vide</h2><p>Aucune table pour l’instant : l’app les crée en général à son premier démarrage,<br>ou créez-en une dans l’onglet SQL.</p></div>`}`;
+  box.querySelectorAll('[data-i]').forEach((x) => { x.onclick = () => { const t = d.tables[x.dataset.i]; Object.assign(st, { view: 'table', schema: t.schema, table: t.name, offset: 0, sort: null, desc: false, q: '' }); go(); }; });
+}
+
+async function dbTable(n, box, st, go, info) {
+  const u = `/api/apps/${enc(n)}/db/rows`;
+  const qs = () => `?schema=${enc(st.schema)}&table=${enc(st.table)}&offset=${st.offset}&limit=50${st.sort ? `&sort=${enc(st.sort)}${st.desc ? '&desc=1' : ''}` : ''}${st.q ? `&q=${enc(st.q)}` : ''}`;
+  if (!box.querySelector('#tGrid')) {
+    box.innerHTML = `<div class="row" style="margin:0 0 10px;align-items:center"><button class="btn sm ghost" id="tBack" aria-label="Tables">${ic('back')}</button>
+        <b class="grow" style="font:600 14px var(--mono);overflow-wrap:anywhere">${esc(tname(st.schema, st.table))}</b>
+        <button class="btn sm" id="tAdd" hidden>${ic('plus')}Ligne</button></div>
+      <form id="tFl" class="row" style="margin:0 0 10px"><input id="tQ" class="grow" placeholder="Filtrer (toutes les colonnes)…" value="${esc(st.q || '')}" autocapitalize="off" autocomplete="off" spellcheck="false" enterkeyhint="search"><button class="btn" aria-label="Filtrer">${ic('search')}</button></form>
+      <div id="tGrid"><p class="hint">Chargement…</p></div>
+      <div class="row" style="margin-top:10px;align-items:center"><span class="hint grow" id="tPg" style="margin:0"></span>
+        <button class="btn sm ghost" id="tCsv">${ic('copy')}CSV</button><button class="btn sm" id="tPrev">‹</button><button class="btn sm" id="tNext">›</button></div>`;
+    $('#tBack', box).onclick = () => { st.view = 'tables'; go(); };
+    $('#tFl', box).onsubmit = (e) => { e.preventDefault(); st.q = $('#tQ', box).value.trim(); st.offset = 0; dbTable(n, box, st, go, info); };
+  }
+  let d; try { d = await api('GET', u + qs()); } catch (e) { $('#tGrid', box).innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return; }
+  if (!box.isConnected) return;
+  const num = d.columns.map((c) => NUMERIC.test(c.type));
+  $('#tGrid', box).innerHTML = `<div class="dbg"><table><thead><tr>${d.columns.map((c) => `<th data-c="${esc(c.name)}" class="${c.pk ? 'pk' : ''}">${esc(c.name)}${st.sort === c.name ? (st.desc ? ' ↓' : ' ↑') : ''}<small>${esc(c.type)}</small></th>`).join('')}</tr></thead>
+    <tbody>${d.rows.map((r, i) => `<tr data-r="${i}" class="${d.editable ? 'click' : ''}">${r.map((v, j) => cellHtml(v, num[j])).join('')}</tr>`).join('') || `<tr><td colspan="${d.columns.length}" class="null">${st.q ? 'Aucune ligne ne correspond au filtre' : 'Table vide'}</td></tr>`}</tbody></table></div>
+    ${d.editable ? '' : '<p class="hint">Sans clé primaire : lecture seule ici (modifiable par la console SQL).</p>'}`;
+  const end = Math.min(d.offset + d.rows.length, d.total);
+  $('#tPg', box).textContent = d.total ? `${d.offset + 1}–${end} sur ${d.total.toLocaleString('fr-FR')}` : '0 ligne';
+  info.textContent = '';
+  $('#tPrev', box).disabled = d.offset === 0; $('#tNext', box).disabled = end >= d.total;
+  $('#tPrev', box).onclick = () => { st.offset = Math.max(0, st.offset - d.limit); dbTable(n, box, st, go, info); };
+  $('#tNext', box).onclick = () => { st.offset += d.limit; dbTable(n, box, st, go, info); };
+  $('#tCsv', box).onclick = () => copy(toCsv(d.columns.map((c) => c.name), d.rows), `${d.rows.length} ligne(s) copiée(s) en CSV`);
+  $('#tAdd', box).hidden = !d.editable || !d.columns.length;
+  $('#tAdd', box).onclick = () => dbRowForm(n, st, d, null, () => dbTable(n, box, st, go, info));
+  box.querySelectorAll('th[data-c]').forEach((th) => { th.onclick = () => { const c = th.dataset.c; st.desc = st.sort === c ? !st.desc : false; st.sort = c; st.offset = 0; dbTable(n, box, st, go, info); }; });
+  if (d.editable) box.querySelectorAll('tr[data-r]').forEach((tr) => { tr.onclick = () => dbRowForm(n, st, d, d.rows[tr.dataset.r], () => dbTable(n, box, st, go, info)); });
+}
+
+/** Formulaire d'une ligne : modifier / supprimer (row) ou ajouter (row = null). Reste dans la même feuille. */
+function dbRowForm(n, st, d, row, done) {
+  const box = $('#tGrid'); const u = `/api/apps/${enc(n)}/db/rows`;
+  const key = row ? Object.fromEntries(d.columns.map((c, i) => [c.name, row[i]]).filter(([k]) => d.columns.find((c) => c.name === k).pk)) : null;
+  box.innerHTML = `<form class="rowf card" style="margin:0">
+    <h3 style="margin-top:0">${row ? 'Modifier la ligne' : 'Nouvelle ligne'}</h3>
+    ${d.columns.map((c, i) => { const v = row ? row[i] : null; const long = v && (String(v).length > 60 || String(v).includes('\n')); const auto = !row && (c.default || c.generated);
+      return `<label class="f">${esc(c.name)}${c.pk ? ' 🔑' : ''}<small>${esc(c.type)}</small></label>
+      ${long || /json|text\[\]/.test(c.type) ? `<textarea rows="3" data-c="${esc(c.name)}">${esc(v ?? '')}</textarea>` : `<input data-c="${esc(c.name)}" value="${esc(v ?? '')}" ${auto ? `placeholder="auto : ${esc(c.default || 'générée')}"` : ''} autocapitalize="off" autocomplete="off" spellcheck="false">`}
+      ${c.nullable || auto ? `<label class="nul"><input type="checkbox" data-null="${esc(c.name)}" ${(row ? v === null : auto) ? 'checked' : ''}>${row ? 'NULL' : auto ? 'valeur automatique' : 'NULL'}</label>` : ''}`; }).join('')}
+    <div class="row" style="margin-top:14px"><button type="button" class="btn ghost" id="rCancel">Annuler</button><span class="grow"></span>
+      ${row ? `<button type="button" class="btn danger" id="rDel">${ic('trash')}</button>` : ''}<button class="btn primary">${ic('check')}${row ? 'Enregistrer' : 'Ajouter'}</button></div></form>`;
+  const form = box.querySelector('form');
+  form.querySelectorAll('[data-null]').forEach((cb) => {
+    const inp = form.querySelector(`[data-c="${CSS.escape(cb.dataset.null)}"]`);
+    const sync = () => { inp.disabled = cb.checked; }; cb.onchange = sync; sync();
+  });
+  $('#rCancel', form).onclick = done;
+  if (row) $('#rDel', form).onclick = (e) => { if (confirm('Supprimer définitivement cette ligne ?')) act(e.currentTarget, () => api('DELETE', u, { schema: st.schema, table: st.table, key }), 'Ligne supprimée').then((r) => r && done()); };
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const values = {};
+    d.columns.forEach((c, i) => {
+      const cb = form.querySelector(`[data-null="${CSS.escape(c.name)}"]`); const inp = form.querySelector(`[data-c="${CSS.escape(c.name)}"]`);
+      const v = cb && cb.checked ? null : inp.value;
+      if (row) { if (v !== row[i]) values[c.name] = v; } else if (!(cb && cb.checked && (c.default || c.generated))) values[c.name] = v;
+    });
+    if (row && !Object.keys(values).length) return done();
+    act(e.submitter, () => api(row ? 'PATCH' : 'POST', u, { schema: st.schema, table: st.table, key, values }), row ? 'Ligne modifiée' : 'Ligne ajoutée').then((r) => r && done());
+  };
+}
+
+function dbSql(n, box, st, go, info) {
+  info.textContent = '';
+  let hist = []; try { hist = JSON.parse(localStorage.getItem('dn_sql_' + n) || '[]'); } catch (_) {}
+  const snippets = [...(st.tables || []).slice(0, 8).map((t) => `SELECT * FROM ${t.schema !== 'public' ? sqlId(t.schema) + '.' : ''}${sqlId(t.name)} LIMIT 50;`)];
+  const chips = [...hist.slice(0, 6), ...snippets.filter((s) => !hist.includes(s))];
+  box.innerHTML = `<textarea id="qTxt" rows="5" placeholder="SELECT * FROM users ORDER BY id DESC LIMIT 20;" spellcheck="false" autocapitalize="off" autocorrect="off" style="font-variant-ligatures:none">${esc(st.sql || '')}</textarea>
+    <div id="qChips" style="display:flex;gap:6px;overflow-x:auto;padding:8px 0 6px;scrollbar-width:none">${chips.map((c) => `<button type="button" class="btn sm" data-q="${esc(c)}" style="font-family:var(--mono);white-space:nowrap;flex:none;max-width:260px;overflow:hidden;text-overflow:ellipsis">${esc(c)}</button>`).join('')}</div>
+    <div class="row" style="align-items:center;margin-bottom:10px"><label class="check grow" style="margin:0"><input type="checkbox" id="qRo" ${st.readOnly ? 'checked' : ''}><span>Lecture seule <span class="hint" style="margin:0">(décochez pour modifier)</span></span></label>
+      <button class="btn primary" id="qRun">${ic('play')}Exécuter</button></div>
+    <div id="qOut"><p class="hint">Ctrl+Entrée pour exécuter. Plusieurs requêtes séparées par « ; » : chaque résultat s’affiche. Connexion avec le rôle de l’app (mêmes droits qu’elle), 15 s au plus par requête.</p></div>`;
+  const ta = $('#qTxt', box);
+  ta.oninput = () => { st.sql = ta.value; };
+  $('#qRo', box).onchange = (e) => { st.readOnly = e.target.checked; };
+  $('#qChips', box).onclick = (e) => { const b = e.target.closest('[data-q]'); if (b) { ta.value = st.sql = b.dataset.q; ta.focus(); } };
+  ta.onkeydown = (e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); run(); } };
+  const run = async () => {
+    const sql = ta.value.trim(); if (!sql) return;
+    const out = $('#qOut', box); const btn = $('#qRun', box);
+    const risky = /\b(drop|truncate)\b/i.test(sql) || (/\b(delete|update)\b/i.test(sql) && !/\bwhere\b/i.test(sql));
+    if (!st.readOnly && risky && !confirm('Cette requête peut effacer des données sans retour possible. Exécuter ?')) return;
+    btn.disabled = true; out.innerHTML = '<p class="hint">Exécution…</p>';
+    try {
+      const r = await api('POST', `/api/apps/${enc(n)}/db/query`, { sql, readOnly: st.readOnly });
+      hist = [sql, ...hist.filter((x) => x !== sql)].slice(0, 15); try { localStorage.setItem('dn_sql_' + n, JSON.stringify(hist)); } catch (_) {}
+      out.innerHTML = r.results.map((x, k) => x.columns.length
+        ? `<div class="row" style="margin:${k ? 14 : 0}px 0 6px;align-items:center"><span class="hint grow" style="margin:0">${x.rowCount ?? x.rows.length} ligne(s)${x.truncated ? ' (1000 affichées)' : ''} · ${r.ms} ms</span><button class="btn sm ghost" data-csv="${k}">${ic('copy')}CSV</button></div>
+          <div class="dbg"><table><thead><tr>${x.columns.map((c) => `<th style="cursor:default">${esc(c)}</th>`).join('')}</tr></thead><tbody>${x.rows.map((row) => `<tr>${row.map((v) => cellHtml(v)).join('')}</tr>`).join('') || `<tr><td colspan="${x.columns.length}" class="null">aucune ligne</td></tr>`}</tbody></table></div>`
+        : `<p class="hint ok" style="margin:${k ? 10 : 0}px 0 0">${ic('check')} ${esc(x.command || 'OK')}${x.rowCount != null && x.command !== 'CREATE' ? ` · ${x.rowCount} ligne(s)` : ''} · ${r.ms} ms</p>`).join('');
+      out.querySelectorAll('[data-csv]').forEach((b) => { const x = r.results[b.dataset.csv]; b.onclick = () => copy(toCsv(x.columns, x.rows), 'Résultat copié en CSV'); });
+      if (r.results.some((x) => !['SELECT', 'SHOW', 'EXPLAIN'].includes(x.command))) st.tables = null; // la liste des tables a pu changer
+    } catch (e) {
+      out.innerHTML = `<div class="card errbox" style="margin:0"><b>Erreur</b><p class="hint" style="margin:6px 0 0;font-family:var(--mono);color:var(--fg)">${esc(e.message)}</p>${/read-only|lecture seule/i.test(e.message) ? '<p class="hint" style="margin:6px 0 0">Décochez « Lecture seule » pour modifier la base.</p>' : ''}</div>`;
+    } finally { btn.disabled = false; }
+  };
+  $('#qRun', box).onclick = run;
 }
 
 // ---------- terminal : commandes npm / npx / node dans le dossier de l'app ----------
@@ -1180,11 +1331,12 @@ async function openDatabases() {
       ${st.databases.length ? `<div class="list">${st.databases.map((d) => { const a = owner(d.name); return `
         <div class="item" ${a ? `data-n="${esc(a.name)}"` : ''}><svg><use href="#i-db"/></svg>
           <div class="grow"><div class="title">${esc(d.name)}</div><div class="sub">${fmtSize(d.size)}${a ? ' · ' + esc(a.name) : ''}</div></div>
-          ${a && a.database.url ? `<button class="btn sm ghost" data-cp="${esc(a.database.url)}">${ic('copy')}URL</button>` : ''}</div>`; }).join('')}</div>`
+          ${a ? `<button class="btn sm" data-x="${esc(a.name)}">${ic('table')}Explorer</button>` : ''}${a && a.database.url ? `<button class="btn sm ghost" data-cp="${esc(a.database.url)}">${ic('copy')}URL</button>` : ''}</div>`; }).join('')}</div>`
         : `<p class="hint">Aucune base pour l’instant.${withDb.length ? '' : ' Elle sera créée au démarrage d’une app qui utilise PostgreSQL, ou activez-la dans les Réglages d’une app.'}</p>`}`;
     $('#pgStart', b) && ($('#pgStart', b).onclick = (e) => act(e.currentTarget, () => api('POST', '/api/postgres/start'), 'PostgreSQL démarré').then(draw));
     b.querySelectorAll('[data-cp]').forEach((x) => { x.onclick = (e) => { e.stopPropagation(); copy(x.dataset.cp, 'Adresse de la base copiée'); }; });
-    b.querySelectorAll('.item[data-n]').forEach((x) => { x.onclick = () => openApp(x.dataset.n, 'settings'); });
+    b.querySelectorAll('[data-x]').forEach((x) => { x.onclick = (e) => { e.stopPropagation(); openApp(x.dataset.x, 'db'); }; });
+    b.querySelectorAll('.item[data-n]').forEach((x) => { x.onclick = () => openApp(x.dataset.n, 'db'); });
   };
   draw();
 }

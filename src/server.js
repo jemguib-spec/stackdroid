@@ -17,6 +17,7 @@ const { Tunnels } = require('./tunnel');
 const { Webhooks, HOOK_KEY } = require('./webhooks');
 const { Backup } = require('./backup');
 const files = require('./files');
+const { DbExplorer } = require('./dbexplorer');
 
 const cfg = loadConfig();
 const manager = new Manager();
@@ -35,6 +36,7 @@ const webhooks = new Webhooks(manager, tunnels);
 const selftest = process.env.DROIDNODE_SELFTEST ? require('./android/selftest') : null;
 const pkg = require('../package.json');
 const backup = new Backup({ manager, network, tunnels, version: pkg.version });
+const dbx = new DbExplorer({ url: (app) => postgres.url(app), ensure: (app) => manager.prepareDatabase(app) });
 const UI = path.join(ROOT, 'public', 'index.html');
 const CHANGELOG = path.join(ROOT, 'CHANGELOG.md');
 
@@ -199,6 +201,20 @@ const routes = [
     manager.sys(m[1], `Supprimé : ${r.path}`);
     return r;
   }],
+  // --- explorateur de la base PostgreSQL de l'app ---
+  ['GET', /^\/api\/apps\/([^/]+)\/db$/, async (m) => dbx.tables(manager.get(m[1]))],
+  ['GET', /^\/api\/apps\/([^/]+)\/db\/rows$/, async (m, b, url) => {
+    const s = url.searchParams;
+    return dbx.rows(manager.get(m[1]), s.get('schema') || 'public', s.get('table'), { offset: s.get('offset'), limit: s.get('limit'), sort: s.get('sort'), desc: s.get('desc') === '1', q: s.get('q') });
+  }],
+  ['POST', /^\/api\/apps\/([^/]+)\/db\/rows$/, async (m, b) => dbx.insert(manager.get(m[1]), b.schema || 'public', b.table, b.values)],
+  ['PATCH', /^\/api\/apps\/([^/]+)\/db\/rows$/, async (m, b) => dbx.update(manager.get(m[1]), b.schema || 'public', b.table, b.key, b.values)],
+  ['DELETE', /^\/api\/apps\/([^/]+)\/db\/rows$/, async (m, b) => dbx.remove(manager.get(m[1]), b.schema || 'public', b.table, b.key)],
+  ['POST', /^\/api\/apps\/([^/]+)\/db\/query$/, async (m, b) => {
+    const r = await dbx.query(manager.get(m[1]), b.sql, { readOnly: !!b.readOnly });
+    if (!b.readOnly && r.results.some((x) => !['SELECT', 'SHOW', 'EXPLAIN'].includes(x.command))) manager.sys(m[1], `SQL exécuté depuis la console : ${String(b.sql).replace(/\s+/g, ' ').slice(0, 200)}`);
+    return r;
+  }],
   ['GET', /^\/api\/apps\/([^/]+)\/git$/, async (m) => manager.gitInfo(m[1])],
   ['GET', /^\/api\/apps\/([^/]+)\/logs$/, async (m, b, url) => ({ logs: manager.readLogs(m[1], Number(url.searchParams.get('lines')) || 200) })],
   ['DELETE', /^\/api\/apps\/([^/]+)\/logs$/, async (m) => { manager.clearLogs(m[1]); return { ok: true }; }],
@@ -241,7 +257,7 @@ const server = http.createServer(async (req, res) => {
     if (!m) continue;
     try {
       if (m[1]) m[1] = decodeURIComponent(m[1]);
-      const body = ['POST', 'PATCH', 'PUT'].includes(req.method) ? await readBody(req) : {};
+      const body = ['POST', 'PATCH', 'PUT', 'DELETE'].includes(req.method) ? await readBody(req) : {};
       if (req.method !== 'GET') log.debug('api', `${req.method} ${url.pathname} (${(req.socket.remoteAddress || '').replace(/^::ffff:/, '')})`);
       return send(res, 200, await handler(m, body, url));
     } catch (err) {

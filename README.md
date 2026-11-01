@@ -17,6 +17,7 @@ vos serveurs Node.js — directement sur le téléphone, **sans Termux ni rien d
   **widget** et **tuile** des réglages rapides
 - PostgreSQL intégré, **secrets** masqués, fichier `.env` lu, **sauvegarde complète** en un fichier
 - **Modèles** prêts à l'emploi : serveur Node.js, API Express, site statique, API + PostgreSQL, bots Telegram et Discord
+- **Explorateur de base de données** (tables, modification des lignes, console SQL)
 - **Éditeur de fichiers** intégré (recherche dans le code, « Enregistrer et redémarrer »)
 - Logs en direct, terminal par app, journal du démon, interface claire/sombre
 
@@ -89,6 +90,22 @@ et dans son Terminal (`psql` y fonctionne). Menu **Bases de données** : état, 
 copier ; **Réglages** d'une app : activer/désactiver sa base. PostgreSQL écoute sur 127.0.0.1:5432
 (superutilisateur à mot de passe aléatoire), démarre avec la première app qui en a besoin et est relancé
 s'il s'arrête. Supprimer une app « avec ses fichiers » supprime aussi sa base.
+
+### Explorer et modifier la base
+
+Onglet **Base** d'une app (ou bouton **Explorer** du menu **Bases de données**) :
+
+- **Tables** : tables et vues avec leur taille ; touchez-en une pour voir ses lignes (50 par page),
+  triez en touchant un en-tête, filtrez sur toutes les colonnes, copiez la page en CSV ;
+- **Modifier** : touchez une ligne pour changer ses valeurs (case **NULL** pour vider) ou la supprimer ;
+  **＋ Ligne** en ajoute une (les colonnes à valeur par défaut sont remplies par PostgreSQL). Possible
+  sur les tables qui ont une clé primaire ;
+- **SQL** : console avec historique et raccourcis ; plusieurs requêtes séparées par `;`, chaque
+  résultat s'affiche. **Lecture seule** par défaut : décochez pour modifier (une confirmation est
+  demandée pour `DROP`, `TRUNCATE` ou un `DELETE`/`UPDATE` sans `WHERE`).
+
+L'explorateur se connecte avec le rôle de l'app : il a exactement ses droits, pas plus. Chaque requête
+est limitée à 15 s, et les modifications faites depuis la console sont notées dans les logs de l'app.
 
 ## Secrets et fichier .env
 
@@ -267,6 +284,9 @@ npm test                  # bout en bout : apps, Git, réseau, santé, retour ar
 | GET | `/api/apps/:nom/git`, `/api/apps/:nom/logs?lines=` | infos Git, logs |
 | GET/PUT/PATCH/DELETE | `/api/apps/:nom/files?path=` | dossier ou fichier / écrire `{content, mtime, force, restart}` ou `{dir: true}` / renommer `{to}` / supprimer |
 | GET | `/api/apps/:nom/files/search?q=` | recherche de texte dans les fichiers de l'app |
+| GET | `/api/apps/:nom/db`, `/api/apps/:nom/db/rows?schema=&table=&offset=&limit=&sort=&desc=&q=` | tables de la base de l'app, lignes |
+| POST/PATCH/DELETE | `/api/apps/:nom/db/rows` | ajouter `{table, values}` / modifier `{table, key, values}` / supprimer `{table, key}` |
+| POST | `/api/apps/:nom/db/query` | console SQL `{sql, readOnly}` |
 | GET/POST | `/api/apps/:nom/exec` | terminal : scripts et historique / lancer `{command}` → `{id}` |
 | GET/POST | `/api/apps/:nom/exec/:id?from=`, `…/input`, `…/kill` | sortie (par morceaux), réponse `{data, eof}`, arrêt |
 | POST | `/api/update-all`, `/api/shutdown` | |

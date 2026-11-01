@@ -5,6 +5,10 @@ Les nouveautés de chaque version de DroidNode. L'app les affiche une fois aprè
 
 ## 1.2.0 — 2026-11-01
 
+- **Explorateur de base de données** : nouvel onglet « Base » pour les apps PostgreSQL. Tables avec leur taille, lignes paginées, tri par colonne, filtre sur toutes les colonnes, copie en CSV.
+- **Modifier les données** : touchez une ligne pour la modifier ou la supprimer, ou ajoutez-en une, sans écrire de SQL (tables avec clé primaire).
+- **Console SQL** : exécutez vos requêtes (plusieurs à la fois), en lecture seule par défaut, avec historique et raccourcis vers chaque table.
+
 - **Fichiers** : nouvel onglet pour parcourir, modifier, créer, renommer et supprimer les fichiers d'une app directement sur le téléphone, avec numéros de ligne, indentation automatique et Ctrl+S.
 - **Enregistrer et redémarrer** : un geste pour appliquer une modification à une app en marche.
 - **Recherche dans le code** : trouvez un texte dans tous les fichiers de l'app (hors node_modules) et ouvrez la bonne ligne.
