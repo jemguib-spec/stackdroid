@@ -332,11 +332,13 @@ function openApp(n, tab = 'logs') {
       <button class="btn" id="aRestart">${ic('restart')}Redémarrer</button>
       ${a.repo ? `<button class="btn" id="aPull">${ic('pull')}Mettre à jour</button>` : ''}
     </div>
-    ${a.ports && a.ports.length ? `<p class="hint" style="margin:0 0 12px">Ouvert sur :<br>${portLinks(a)}</p>` : ''}
+    ${a.ports && a.ports.length ? `<div class="row" style="margin:0 0 12px;align-items:flex-start"><p class="hint grow" style="margin:0">Ouvert sur :<br>${portLinks(a)}</p>
+      <button class="btn sm" id="aDiag">Vitesse</button></div>` : ''}
     <div class="tabs"><button data-t="logs">Logs</button>${a.git || a.repo ? '<button data-t="git">Git</button>' : ''}<button data-t="term">Terminal</button><button data-t="settings">Réglages</button></div>
     <div id="pane"></div>`);
   $('#aRun', b).onclick = (e) => act(e.currentTarget, () => api('POST', `${u}/${on ? 'stop' : 'start'}`)).then(() => setTimeout(() => openApp(n, cur), 150));
   $('#aRetry', b) && ($('#aRetry', b).onclick = (e) => act(e.currentTarget, () => api('POST', u + '/reinstall'), 'Installation réussie').then(async () => { apps = await api('GET', '/api/apps').catch(() => apps); openApp(n, 'logs'); }));
+  $('#aDiag', b) && ($('#aDiag', b).onclick = () => openDiag(n));
   $('#aRestart', b).onclick = (e) => act(e.currentTarget, () => api('POST', u + '/restart'), 'Redémarrée');
   if ($('#aPull', b)) $('#aPull', b).onclick = (e) => act(e.currentTarget, () => api('POST', u + '/update'), (r) => r.updated ? `Mise à jour ${r.from.slice(0, 7)} → ${r.to.slice(0, 7)}` : 'Déjà à jour');
   let cur = tab;
@@ -765,6 +767,32 @@ async function openSystem() {
   $('#mNet', b).onclick = openNetwork;
   $('#mAll', b).onclick = (e) => act(e.currentTarget, () => api('POST', '/api/update-all'), (r) => Object.entries(r).map(([k, v]) => `${k} : ${v.error ? 'erreur' : v.updated ? 'mise à jour' : 'à jour'}`).join(' · ') || 'Aucune app Git');
   $('#mOut', b) && ($('#mOut', b).onclick = () => { try { localStorage.removeItem('dn_token'); } catch (_) {} location.reload(); });
+}
+
+// ---------- diagnostic de vitesse ----------
+async function openDiag(n) {
+  const b = sheet(`Vitesse · ${n}`, '<p class="hint">Mesure en cours (quelques secondes)…</p>');
+  let d; try { d = await api('GET', `/api/apps/${enc(n)}/diag`); } catch (e) { b.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return; }
+  const ok = !d.verdict.length;
+  const txt = [`Vitesse ${n} — ${d.at}`, ...d.http.map((h) => `:${h.port}${h.path} → ${h.error || `${h.status} médiane ${h.median} ms, p90 ${h.p90} ms, max ${h.max} ms`}`),
+    `minuteur 1 ms : +${d.timerLagMs} ms · ${d.cpus} cœurs · charge ${d.loadavg.join(' ')}`,
+    ...d.procs.map((p) => `${p.label} ${p.name} pid ${p.pid} · cœurs ${p.cpus} · nice ${p.nice} · slack ${p.timerslackNs == null ? '?' : p.timerslackNs / 1000 + ' µs'} · ${p.rssMb} Mo · ${p.cgroup}`),
+    ...(ok ? ['Aucun bridage détecté.'] : d.verdict.map((v) => '⚠ ' + v))].join('\n');
+  b.innerHTML = `
+    <div class="card" style="margin-bottom:12px;border-color:${ok ? 'var(--line)' : 'var(--warn)'}">
+      <b>${ok ? 'Aucun bridage détecté par Android' : 'Ralentissement détecté'}</b>
+      ${ok ? '<p class="hint" style="margin:6px 0 0">Si l’app paraît lente malgré des temps de réponse bas, la lenteur vient de son interface dans le navigateur.</p>'
+        : `<ul style="margin:8px 0 0;padding-left:18px">${d.verdict.map((v) => `<li>${esc(v)}</li>`).join('')}</ul>
+           <p class="hint" style="margin:8px 0 0">Menu → Système et téléphone → Économie de batterie : <b>Autoriser</b>. Sur Xiaomi/Redmi/POCO : Paramètres → Applications → DroidNode → Économiseur de batterie : <b>Aucune restriction</b> et <b>Démarrage automatique</b> activé.</p>`}
+    </div>
+    <div class="section">Temps de réponse (depuis le téléphone)</div>
+    <div class="list">${d.http.map((h) => `<div class="item"><div class="grow"><div class="title">127.0.0.1:${h.port}${esc(h.path)}</div>
+      <div class="sub">${h.error ? esc(h.error) : `HTTP ${h.status} · médiane ${h.median} ms · p90 ${h.p90} ms · max ${h.max} ms`}</div></div></div>`).join('') || '<div class="item">Aucun port ouvert</div>'}</div>
+    <pre style="height:auto;max-height:34vh;margin-top:14px">${esc(txt)}</pre>
+    <div class="row" style="margin-top:10px"><span class="grow"></span><button class="btn sm ghost" id="dCp">${ic('copy')}Copier</button><button class="btn sm ghost" id="dSh">Partager</button><button class="btn sm" id="dAgain">Refaire</button></div>`;
+  $('#dCp', b).onclick = () => copy(txt, 'Diagnostic copié');
+  $('#dSh', b).onclick = () => shareText(`Vitesse ${n}`, txt);
+  $('#dAgain', b).onclick = () => openDiag(n);
 }
 
 // ---------- bases de données (PostgreSQL intégré) ----------

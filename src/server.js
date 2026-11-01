@@ -91,6 +91,11 @@ const routes = [
   ['POST', /^\/api\/apps\/([^/]+)\/update$/, async (m, b) => manager.update(m[1], { force: !!b.force })],
   ['POST', /^\/api\/apps\/([^/]+)\/check$/, async (m) => manager.checkUpdates(m[1])],
   ['POST', /^\/api\/apps\/([^/]+)\/checkout$/, async (m, b) => manager.checkout(m[1], b.branch)],
+  ['GET', /^\/api\/apps\/([^/]+)\/diag$/, async (m) => {
+    const v = manager.view(m[1]);
+    const ports = v.ports.length ? v.ports.map((p) => p.port) : v.port ? [v.port] : [];
+    return require('./diag').diagnose({ app: m[1], ports, pid: v.pid, pgPid: postgres.child && postgres.child.pid });
+  }],
   ['GET', /^\/api\/apps\/([^/]+)\/exec$/, async (m) => manager.terminalInfo(m[1])],
   ['POST', /^\/api\/apps\/([^/]+)\/exec$/, async (m, b) => manager.runCommand(m[1], b.command, { pause: typeof b.pause === 'boolean' ? b.pause : undefined })],
   ['GET', /^\/api\/apps\/([^/]+)\/exec\/([a-f0-9]+)$/, async (m, b, url) => manager.jobOutput(m[1], m[2], url.searchParams.get('from') || 0)],

@@ -10,8 +10,11 @@
  *   npx …   → libnodeexe.so $DROIDNODE_NPX_CLI …
  *   dnsh …  → libnodeexe.so $DROIDNODE_SH_JS …   (shell qui rend node_modules/.bin utilisable)
  */
+#define _GNU_SOURCE
 #include <errno.h>
 #include <limits.h>
+#include <sched.h>
+#include <sys/prctl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -44,6 +47,19 @@ int main(int argc, char **argv) {
 
   char exe[PATH_MAX];
   snprintf(exe, sizeof(exe), "%s/libnodeexe.so", dir);
+
+  /*
+   * Android met les apps en arrière-plan au ralenti : « timer slack » de 50 ms (chaque réveil de la
+   * boucle d'événements, chaque poll() peut attendre jusqu'à 50 ms de plus) et cœurs lents seulement.
+   * Ces réglages sont hérités par node, ses enfants et PostgreSQL : on remet le délai normal de Linux
+   * (50 µs) et on demande tous les cœurs (accepté si Android ne l'interdit pas).
+   */
+  prctl(PR_SET_TIMERSLACK, 50000UL, 0, 0, 0);
+  cpu_set_t all;
+  CPU_ZERO(&all);
+  long ncpu = sysconf(_SC_NPROCESSORS_CONF);
+  for (long c = 0; c < ncpu && c < CPU_SETSIZE; c++) CPU_SET(c, &all);
+  sched_setaffinity(0, sizeof(all), &all);
 
   /* les bibliothèques de node sont à côté de lui */
   const char *ld = getenv("LD_LIBRARY_PATH");
