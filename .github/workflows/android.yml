@@ -72,6 +72,27 @@ jobs:
           gh release view "${{ github.ref_name }}" >/dev/null 2>&1 || gh release create "${{ github.ref_name }}" --title "DroidNode ${{ github.ref_name }}" --notes "App Android autonome + archives."
           gh release upload "${{ github.ref_name }}" out/*.apk --clobber
 
+  publish:
+    # après un test réussi dans l'émulateur : met à jour la release « android-latest »
+    # (lien de téléchargement stable pour le téléphone)
+    needs: [apk, emulator]
+    if: github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: droidnode-apk
+          path: out
+      - name: Publier android-latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release delete android-latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create android-latest out/*.apk --target "${{ github.sha }}" --prerelease \
+            --title "DroidNode — app Android (dernière version)" \
+            --notes "APK construit depuis ${{ github.ref_name }} (${{ github.sha }}), testé dans un émulateur Android 11. Téléchargez **droidnode-…-arm64-v8a.apk** (presque tous les téléphones) ou **…-universal.apk** en cas de doute."
+
   emulator:
     needs: apk
     runs-on: ubuntu-latest
