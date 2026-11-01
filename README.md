@@ -10,6 +10,28 @@ directement depuis un téléphone Android (avec [Termux](https://f-droid.org/pac
 - **Git** : clone, `pull` + `npm install` + build + restart en une commande, changement de branche,
   vérification des nouveaux commits, mise à jour automatique périodique
 
+## App Android autonome (sans Termux)
+
+Une vraie app Android : **Node.js 18, npm et Git sont intégrés**, rien d'autre à installer.
+
+1. Téléchargez l'APK depuis l'onglet **Actions** du dépôt (workflow « Android », artefact
+   `droidnode-apk`) ou depuis une **Release** : prenez `droidnode-v…-arm64-v8a.apk`
+   (presque tous les téléphones récents) ou `…-universal.apk` en cas de doute.
+2. Ouvrez-le sur le téléphone et autorisez l'installation depuis cette source.
+3. Lancez **DroidNode** : l'interface s'ouvre, ajoutez une app depuis une URL Git ou vos dépôts GitHub.
+
+- Vos serveurs tournent en arrière-plan grâce à une notification permanente
+  (« Arrêter » pour tout couper). Dans **Réglages → Démarrage**, désactivez l'optimisation de
+  batterie et activez le lancement au démarrage du téléphone.
+- Git intégré : URL `https://` uniquement (pas de SSH) ; pour un dépôt privé, ajoutez un token
+  dans **Git → Identifiants HTTPS**.
+- Les modules npm natifs (qui doivent être compilés en C/C++) ne peuvent pas être installés.
+- L'app cible Android 9 (API 28), comme Termux, pour pouvoir exécuter `node`, `npm` et les
+  scripts de vos projets : Android peut afficher un avertissement à l'installation.
+
+Construire l'APK soi-même : `npm run android` (NDK Android, Java 17 et Gradle requis) — c'est ce
+que fait le workflow `.github/workflows/android.yml`, qui teste aussi l'APK dans un émulateur.
+
 ## Installation (Termux)
 
 1. Installez **Termux** depuis F-Droid (la version du Play Store est obsolète).
