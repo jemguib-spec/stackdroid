@@ -9,3 +9,4 @@ android/app/termux/
 android/local.properties
 *.keystore
 *.jks
+.claude-kb/
