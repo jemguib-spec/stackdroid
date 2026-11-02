@@ -525,8 +525,56 @@ class Manager {
   portsFile(name) { return path.join(RUN_DIR, `${name}.ports.json`); }
   /** Ports réellement ouverts par l'app (relevés par preload.js), du plus petit au plus grand. */
   ports(name) {
-    if (this.apps[name] && this.apps[name].container) return (this.rt[name] && this.rt[name].cports) || [];
-    try { return JSON.parse(fs.readFileSync(this.portsFile(name), 'utf8')).sort((a, b) => a.port - b.port); } catch (_) { return []; }
+    const app = this.apps[name]; const rt = this.rt[name] || {};
+    let list;
+    if (app && app.container) list = (rt.cports || []).map((p) => ({ ...p }));
+    else { try { list = JSON.parse(fs.readFileSync(this.portsFile(name), 'utf8')).sort((a, b) => a.port - b.port); } catch (_) { return []; } }
+    // ce qu'on sait de chaque port : interface web (titre de la page), https
+    const web = rt.web || {};
+    for (const p of list) if (web[p.port]) Object.assign(p, web[p.port]);
+    // le port principal d'abord (réglé), puis les interfaces web : c'est lui qu'ouvrent partages et tunnels
+    const main = Number((app && app.container && app.container.mainPort) || 0);
+    const rank = (p) => (main && (p.requested === main || p.port === main) ? 0 : p.web ? 1 : 2);
+    return list.map((p, i) => [p, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map((x) => x[0]);
+  }
+
+  /**
+   * Interface web sur ce port ? GET / en http, puis en https (certificat non vérifié : souvent
+   * auto-signé, comme EJBCA). Retourne { web, https, status, title } ou { web: false }.
+   */
+  probeWeb(port) {
+    const once = (mod) => new Promise((resolve) => {
+      const req = mod.get({ host: '127.0.0.1', port, path: '/', rejectUnauthorized: false, headers: { 'user-agent': 'DroidNode', accept: 'text/html,*/*' } }, (r) => {
+        let body = ''; r.setEncoding('utf8');
+        r.on('data', (c) => { if (body.length < 65536) body += c; });
+        const done = () => {
+          const t = body.match(/<title[^>]*>([^<]{1,120})<\/title>/i);
+          resolve({ web: true, status: r.statusCode, title: t ? t[1].replace(/\s+/g, ' ').trim() : null, redirect: r.headers.location || null });
+        };
+        r.on('end', done); r.on('error', done);
+        setTimeout(() => { r.destroy(); done(); }, 1500);
+      });
+      req.on('error', () => resolve(null));
+      req.setTimeout(2500, () => { req.destroy(); resolve(null); });
+    });
+    return once(require('http')).then((r) => r || once(require('https')).then((s) => (s ? { ...s, https: true } : { web: false })));
+  }
+
+  /** Teste une fois chaque nouveau port ouvert (rt.web garde le résultat jusqu'à l'arrêt de l'app). */
+  probeWebPorts(name) {
+    const rt = this.rt[name]; if (!rt || !rt.child) return;
+    rt.web = rt.web || {}; rt.webProbing = rt.webProbing || new Set();
+    for (const p of this.ports(name)) {
+      if (rt.web[p.port] || rt.webProbing.has(p.port)) continue;
+      rt.webProbing.add(p.port);
+      this.probeWeb(p.port).then((info) => {
+        rt.webProbing.delete(p.port);
+        if (!rt.child) return;
+        rt.web[p.port] = info.web ? { web: true, https: !!info.https, title: info.title || null } : { web: false };
+        if (info.web) this.sys(name, `Interface web détectée sur le port ${p.port}${info.https ? ' (https)' : ''}${info.title ? ` : « ${info.title} »` : ''}`);
+        bus.changed(name);
+      });
+    }
   }
 
   /** Secrets demandés par le modèle de l'app et pas encore fournis. */
@@ -600,7 +648,7 @@ class Manager {
     const ranFor = Date.now() - (rt.startedAt || Date.now());
     rt.child = null;
     rt.pid = null;
-    rt.cports = [];
+    rt.cports = []; rt.web = {};
     rt.lastExit = { code, signal, at: new Date().toISOString() };
     this.sys(name, `Processus terminé (code=${code}, signal=${signal})`);
     const app = this.apps[name];
@@ -1327,7 +1375,10 @@ class Manager {
     const roots = {};
     for (const [n, rt] of Object.entries(this.rt)) if (rt.child && rt.pid) roots[n] = rt.pid;
     this.stats.sample(roots);
-    for (const n of Object.keys(roots)) if (this.apps[n] && this.apps[n].container) this.probeContainerPorts(n);
+    for (const n of Object.keys(roots)) {
+      if (this.apps[n] && this.apps[n].container) this.probeContainerPorts(n);
+      this.probeWebPorts(n);
+    }
   }
 
   async boot() {

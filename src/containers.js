@@ -622,7 +622,7 @@ function fakeProc() {
  * @param env variables de l'app (réglages, secrets, base…) ajoutées à celles de l'image
  * @param command remplace la commande de l'image (terminal : ['/bin/sh', '-c', '…'])
  */
-function launch(app, env = {}, command = null) {
+function launch(app, env = {}, command = null, { raw = false } = {}) {
   const p = proot();
   if (!p) throw err('Conteneurs indisponibles : proot introuvable (inclus dans l\'app Android ; sur ordinateur : installez le paquet proot)', 503);
   const c = app.container || {}; const img = c.image || {};
@@ -658,6 +658,8 @@ function launch(app, env = {}, command = null) {
   });
   // Sortie par un vrai tube (pipe) : Node donne des sockets, et beaucoup d'images écrivent dans
   // /dev/stdout ou /dev/stderr (nginx : error.log → /dev/stderr), ce qui échoue sur une socket.
+  // raw : proot lancé directement (terminal interactif : la sortie est déjà un vrai terminal)
+  if (raw) return { cmd: p.bin, args, env: fullEnv, cwd: app.dir, argv: run, user };
   const status = path.join(meta, 'exit-status');
   const script = `s=$1; shift; { "$@"; echo $? > "$s"; } 2>&1 | ${hostTool('cat')}; read c < "$s" 2>/dev/null; exit "\${c:-1}"`;
   return { cmd: hostTool('sh'), args: ['-c', script, 'droidnode-container', status, p.bin, ...args], env: fullEnv, cwd: app.dir, argv: run, user };
@@ -667,6 +669,14 @@ function launch(app, env = {}, command = null) {
 function hostTool(name) {
   for (const d of ['/system/bin', '/bin', '/usr/bin']) { const f = path.join(d, name); if (fs.existsSync(f)) return f; }
   return name;
+}
+
+/** Meilleur shell interactif présent dans le conteneur (bash, sinon ash/sh). */
+function shellOf(app) {
+  for (const sh of ['/bin/bash', '/usr/bin/bash', '/bin/ash', '/bin/sh']) {
+    try { const p = within(rootfsOf(app), sh.split('/'), true); if (fs.existsSync(p)) return sh; } catch (_) { /* suivant */ }
+  }
+  return null;
 }
 
 /** Description courte de la commande, pour les logs. */
@@ -719,6 +729,6 @@ function status() {
 
 module.exports = {
   CACHE, BLOBS, SUGGESTIONS, parseRef, platform, inspect, pullLayers, buildRootfs, applyLayer, layerStream, within,
-  volumes, seedVolumes, proot, resetProot, available, ready, rootfsOf, launch, describe, argv, splitArgs, resolveUser,
+  volumes, seedVolumes, shellOf, proot, resetProot, available, ready, rootfsOf, launch, describe, argv, splitArgs, resolveUser,
   ports, imageConf, prune, cacheSize, status, fmt, rmrf,
 };

@@ -8,7 +8,7 @@
   "main": "src/manager.js",
   "scripts": {
     "start": "node src/server.js",
-    "test": "node test/smoke.js && node test/auth.js && node test/network.js && node test/port.js && node test/install-failure.js && node test/compat.js && node test/terminal.js && node test/postgres.js && node test/units.js && node test/files.js && node test/dbexplorer.js && node test/github-hooks.js && node test/features.js && node test/v13.js && node test/containers.js"
+    "test": "node test/smoke.js && node test/auth.js && node test/network.js && node test/port.js && node test/install-failure.js && node test/compat.js && node test/terminal.js && node test/postgres.js && node test/units.js && node test/files.js && node test/dbexplorer.js && node test/github-hooks.js && node test/features.js && node test/v13.js && node test/containers.js && node test/web.js && node test/pty.js"
   },
   "engines": {
     "node": ">=18"
@@ -23,6 +23,8 @@
   ],
   "license": "MIT",
   "dependencies": {
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
     "isomorphic-git": "^1.44.9",
     "pg": "^8.23.1"
   }

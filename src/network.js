@@ -145,6 +145,8 @@ class Network {
     if (s.app) {
       const app = this.getApp(s.app);
       if (!app) throw new Error(`App inconnue : ${s.app}`);
+      // un port précis de l'app (ex. 8443 d'EJBCA), sinon son port principal
+      if (s.appPort) return { host: '127.0.0.1', port: s.appPort };
       // port réglé, sinon le premier port ouvert par l'app (détecté automatiquement)
       const port = app.port || (app.ports && app.ports[0] && app.ports[0].port);
       if (!port) throw new Error(`L'app « ${s.app} » n'a pas encore ouvert de port (démarrez-la)`);
@@ -171,7 +173,7 @@ class Network {
     return s;
   }
 
-  async add({ app, host, targetPort, port, lanOnly = true, name, password, user }) {
+  async add({ app, appPort, host, targetPort, port, lanOnly = true, name, password, user }) {
     port = Number(port);
     const s = { id: crypto.randomBytes(4).toString('hex'), name: name || app || `${host}:${targetPort}`, enabled: true, lanOnly: lanOnly !== false };
     if (password) s.auth = { ...hashPassword(password), ...(user ? { user: String(user) } : {}) };
@@ -179,10 +181,12 @@ class Network {
       s.app = app;
       const a = this.getApp(app);
       if (!a) throw Object.assign(new Error(`App inconnue : ${app}`), { status: 404 });
-      const appPort = a.port || (a.ports && a.ports[0] && a.ports[0].port);
-      if (!appPort) throw Object.assign(new Error(`Démarrez d'abord « ${app} » : son port sera détecté automatiquement`), { status: 400 });
-      if (this.shares.some((x) => x.app === app)) throw Object.assign(new Error(`« ${app} » est déjà partagée`), { status: 409 });
-      if (!port) port = appPort + 10000 > 65535 ? appPort + 1 : appPort + 10000;
+      if (appPort) { s.appPort = Number(appPort); if (!(s.appPort > 0 && s.appPort < 65536)) throw Object.assign(new Error('Port de l’app invalide'), { status: 400 }); s.name = `${app}:${s.appPort}`; }
+      const aport = s.appPort || a.port || (a.ports && a.ports[0] && a.ports[0].port);
+      if (!aport) throw Object.assign(new Error(`Démarrez d'abord « ${app} » : son port sera détecté automatiquement`), { status: 400 });
+      if (this.shares.some((x) => x.app === app && (x.appPort || null) === (s.appPort || null))) throw Object.assign(new Error(`« ${s.name} » est déjà partagée`), { status: 409 });
+      if (!port) port = aport + 10000 > 65535 ? aport + 1 : aport + 10000;
+      while (this.shares.some((x) => x.port === port) && port < 65535) port++;
     } else {
       if (!host || !/^[\w.:-]+$/.test(host)) throw Object.assign(new Error('Hôte cible invalide'), { status: 400 });
       s.host = host; s.targetPort = Number(targetPort);

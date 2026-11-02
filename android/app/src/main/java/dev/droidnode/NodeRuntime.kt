@@ -126,6 +126,9 @@ object NodeRuntime {
         val bin = binDir(ctx).path
         val extra = mutableMapOf<String, String>()
         if (cloudflaredBin(ctx).isFile) extra["DROIDNODE_CLOUDFLARED"] = cloudflaredBin(ctx).path
+        // terminal interactif : vrai pseudo-terminal (src/native/dnpty.c)
+        val pty = File(ctx.applicationInfo.nativeLibraryDir, "libdnpty.so")
+        if (pty.isFile) extra["DROIDNODE_PTY"] = pty.path
         if (prootBin(ctx).isFile) {
             extra["DROIDNODE_PROOT"] = prootBin(ctx).path
             val loader = File(ctx.filesDir, "libexec/proot/loader")

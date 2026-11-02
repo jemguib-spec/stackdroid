@@ -84,7 +84,10 @@ android {
 /** Compile le lanceur « node » (libnodebin.so) avec le NDK et place à côté Node.js et ses bibliothèques. */
 val buildNodeBin by tasks.registering {
     val src = file("src/main/cpp/nodebin.c")
+    // pseudo-terminal du terminal interactif (code partagé avec la version ordinateur, compilée à la volée)
+    val ptySrc = File(repoRoot, "src/native/dnpty.c")
     inputs.file(src)
+    inputs.file(ptySrc)
     inputs.dir(termuxDir)
     outputs.dir(genJniDir)
     doLast {
@@ -115,6 +118,10 @@ val buildNodeBin by tasks.registering {
             val p = ProcessBuilder(cmd).redirectErrorStream(true).start()
             val log = p.inputStream.bufferedReader().readText()
             check(p.waitFor() == 0) { "Compilation de nodebin ($abi) échouée :\n$log" }
+            val ptyCmd = listOf(clang.path, "--target=${target[abi]}", "-O2", "-fPIE", "-pie", ptySrc.path, "-o", File(out, "libdnpty.so").path)
+            val pp = ProcessBuilder(ptyCmd).redirectErrorStream(true).start()
+            val ptyLog = pp.inputStream.bufferedReader().readText()
+            check(pp.waitFor() == 0) { "Compilation de dnpty ($abi) échouée :\n$ptyLog" }
         }
     }
 }

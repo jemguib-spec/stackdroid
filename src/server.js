@@ -22,6 +22,7 @@ const { Scheduler } = require('./scheduler');
 const alerts = require('./alerts');
 const settings = require('./settings');
 const containers = require('./containers');
+const { Terminals } = require('./terminals');
 
 const cfg = loadConfig();
 const manager = new Manager();
@@ -31,7 +32,9 @@ const tunnels = new Tunnels((key, conf) => {
   if (conf.kind === 'hooks') return { host: '127.0.0.1', port: webhooks.port };
   const a = appTarget(conf.app || key);
   if (!a) throw new Error(`App inconnue : ${conf.app || key}`);
-  const p = a.port || (a.ports[0] && a.ports[0].port);
+  // cloudflared parle http à l'app : une interface web en http d'abord (pas le port https d'EJBCA)
+  const pick = a.ports.find((x) => x.web && !x.https) || a.ports.find((x) => !x.https) || a.ports[0];
+  const p = a.port || (pick && pick.port);
   if (!p) throw new Error(`« ${conf.app || key} » n'a pas de port ouvert (démarrez-la)`);
   return { host: '127.0.0.1', port: p };
 });
@@ -41,8 +44,15 @@ const selftest = process.env.DROIDNODE_SELFTEST ? require('./android/selftest') 
 const pkg = require('../package.json');
 const backup = new Backup({ manager, network, tunnels, version: pkg.version });
 const scheduler = new Scheduler(manager);
+const terminals = new Terminals(manager);
 const dbx = new DbExplorer({ url: (app) => postgres.url(app), ensure: (app) => manager.prepareDatabase(app) });
 const UI = path.join(ROOT, 'public', 'index.html');
+const NM = path.join(ROOT, 'node_modules');
+const VENDOR = {
+  '/vendor/xterm.js': [path.join(NM, '@xterm/xterm/lib/xterm.js'), 'text/javascript; charset=utf-8'],
+  '/vendor/xterm.css': [path.join(NM, '@xterm/xterm/css/xterm.css'), 'text/css; charset=utf-8'],
+  '/vendor/addon-fit.js': [path.join(NM, '@xterm/addon-fit/lib/addon-fit.js'), 'text/javascript; charset=utf-8'],
+};
 const CHANGELOG = path.join(ROOT, 'CHANGELOG.md');
 
 function send(res, status, body, type = 'application/json; charset=utf-8') {
@@ -105,7 +115,7 @@ const routes = [
   ['GET', /^\/api\/info$/, async () => ({
     name: 'droidnode', version: pkg.version, port, android: !!process.env.DROIDNODE_ANDROID, node: process.version, pid: process.pid,
     uptime: Math.round(process.uptime()), platform: process.platform, apps: Object.keys(manager.apps).length,
-    hooksPort: webhooks.port, cloudflared: tunnels.available(), postgres: postgres.available(), containers: containers.available(), system: manager.stats.system(),
+    hooksPort: webhooks.port, cloudflared: tunnels.available(), postgres: postgres.available(), containers: containers.available(), terminal: terminals.available(), system: manager.stats.system(),
   })],
   ['GET', /^\/api\/changelog$/, async () => changelog()],
   ['GET', /^\/api\/summary$/, async () => summary()],
@@ -119,6 +129,12 @@ const routes = [
       ports: containers.ports({ container: { image: { exposed: i.config.exposed } } }) };
   }],
   ['POST', /^\/api\/containers\/prune$/, async () => containers.prune(manager.apps)],
+  // terminal interactif (vrai pseudo-terminal) : téléphone, app ou conteneur
+  ['GET', /^\/api\/terminals$/, async () => ({ available: terminals.available(), sessions: terminals.list() })],
+  ['POST', /^\/api\/terminals$/, async (m, b) => terminals.create(b)],
+  ['POST', /^\/api\/terminals\/([^/]+)\/input$/, async (m, b) => terminals.input(m[1], b.data)],
+  ['POST', /^\/api\/terminals\/([^/]+)\/resize$/, async (m, b) => terminals.resize(m[1], b.cols, b.rows)],
+  ['DELETE', /^\/api\/terminals\/([^/]+)$/, async (m) => terminals.close(m[1])],
   ['GET', /^\/api\/apps$/, async () => manager.list()],
   ['POST', /^\/api\/apps$/, async (m, b) => manager.add(b)],
   ['POST', /^\/api\/update-all$/, async () => {
@@ -168,6 +184,7 @@ const routes = [
     manager.get(m[1]);
     await network.forgetApp(m[1]);
     await tunnels.forgetApp(m[1]);
+    terminals.closeApp(m[1]);
     if (manager.apps[m[1]].webhook) await webhooks.disable(m[1]).catch(() => {});
     await manager.remove(m[1], url.searchParams.get('files') === '1');
     return { ok: true };
@@ -277,6 +294,10 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
     return send(res, 200, fs.readFileSync(UI), 'text/html; charset=utf-8');
   }
+  // bibliothèques de l'interface (xterm.js pour le terminal), servies depuis node_modules
+  if (req.method === 'GET' && VENDOR[url.pathname]) {
+    try { return send(res, 200, fs.readFileSync(VENDOR[url.pathname][0]), VENDOR[url.pathname][1]); } catch (_) { return send(res, 404, { error: 'Introuvable' }); }
+  }
   if (selftest && url.pathname === '/selftest') return send(res, 200, selftest.state());
   if (!url.pathname.startsWith('/api/')) return send(res, 404, { error: 'Introuvable' });
   if (!authorized(req, url)) {
@@ -287,7 +308,9 @@ const server = http.createServer(async (req, res) => {
   // --- réponses non JSON : flux en direct, téléchargement et envoi de fichiers ---
   try {
     if (req.method === 'GET' && url.pathname === '/api/stream') return stream(req, res, null);
-    let mm = url.pathname.match(/^\/api\/apps\/([^/]+)\/logs\/stream$/);
+    let mm = url.pathname.match(/^\/api\/terminals\/([^/]+)\/stream$/);
+    if (req.method === 'GET' && mm) return terminals.stream(decodeURIComponent(mm[1]), req, res);
+    mm = url.pathname.match(/^\/api\/apps\/([^/]+)\/logs\/stream$/);
     if (req.method === 'GET' && mm) return stream(req, res, decodeURIComponent(mm[1]), Number(url.searchParams.get('lines')) || 300);
     mm = url.pathname.match(/^\/api\/backups\/([^/]+)\/download$/);
     if (req.method === 'GET' && mm) {
@@ -369,6 +392,7 @@ async function shutdown(reason) {
   await tunnels.shutdown().catch(() => {});
   await webhooks.close().catch(() => {});
   await network.shutdown();
+  terminals.shutdown();
   await manager.shutdown();
   try { if (fs.readFileSync(PID_FILE, 'utf8').trim() === String(process.pid)) fs.unlinkSync(PID_FILE); } catch (_) { /* ignore */ }
   process.exit(0);

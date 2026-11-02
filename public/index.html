@@ -296,6 +296,11 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
 .tpls{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .kind{display:grid;gap:10px}.kind .tpl{padding:16px}.kind .tpl b{font-size:16px}.kind .tpl[disabled]{opacity:.55;cursor:default}
 .tag{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.02em;border:1px solid var(--line);border-radius:6px;padding:0 5px;margin-right:6px;color:var(--mut);vertical-align:1px}
+.svcrow{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.svcrow .grow b{display:block;font-weight:500;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.svcrow .grow small{display:block;font:12px var(--mono);color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.svcrow .btn.sm{padding:0 10px}.svcrow .btn svg{width:15px;height:15px}
+.badge.web{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 40%,transparent)}
 .vol{display:flex;gap:8px;align-items:baseline;font-size:13px;padding:6px 0;border-top:1px solid var(--line)}.vol:first-child{border-top:0}
 .vol code{flex:0 0 auto}.vol span{color:var(--mut);font-family:var(--mono);font-size:11.5px;word-break:break-all}
 @media (max-width:380px){.tpls{grid-template-columns:1fr}}
@@ -311,6 +316,39 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
 .secret{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font:12.5px var(--mono)}
 .secret:last-child{border-bottom:0}
 .news li{margin:6px 0;font-size:14px}
+/* terminal plein écran */
+#term{position:fixed;left:0;right:0;top:0;height:100%;z-index:30;display:flex;flex-direction:column;background:var(--xbg);color:var(--xfg);animation:termIn .22s var(--ease)}
+#term[hidden]{display:none}
+@keyframes termIn{from{opacity:0;transform:translateY(16px)}}
+#term.out{animation:termOut .16s ease-in forwards}@keyframes termOut{to{opacity:0;transform:translateY(16px)}}
+.xbar{display:flex;align-items:center;gap:4px;padding:6px 6px;padding-top:calc(6px + env(safe-area-inset-top));background:var(--xhead);border-bottom:1px solid var(--xline)}
+.xbar .icon{color:var(--xfg)}.xbar .icon:hover{background:var(--xline)}
+.xtabs{flex:1;display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;min-width:0}
+.xtab{display:flex;align-items:center;gap:6px;height:32px;padding:0 4px 0 10px;border-radius:9px;border:0;background:transparent;color:var(--xmut);font:12.5px var(--mono);cursor:pointer;white-space:nowrap;flex:none;transition:background .15s,color .15s}
+.xtab svg{width:15px;height:15px}
+.xtab.on{background:var(--xline);color:var(--xfg)}
+.xtab.dead{opacity:.55;text-decoration:line-through}
+.xtab .x{width:22px;height:22px;border-radius:6px;display:grid;place-items:center}.xtab .x:hover{background:var(--xline)}
+.xtab .x svg{width:13px;height:13px}
+#xScreen{flex:1;min-height:0;padding:6px 2px 2px 8px;overflow:hidden;touch-action:pan-y}
+#xScreen .xterm{height:100%}
+#xScreen .xterm-viewport{scrollbar-width:thin}
+.xkeys{display:flex;gap:5px;padding:6px;overflow-x:auto;scrollbar-width:none;background:var(--xhead);border-top:1px solid var(--xline);padding-bottom:calc(6px + env(safe-area-inset-bottom));flex:none}
+.xkeys button{flex:1 0 auto;min-width:42px;height:38px;padding:0 8px;border:0;border-radius:8px;background:var(--xline);color:var(--xfg);font:13px var(--mono);cursor:pointer;transition:transform .1s,background .15s}
+.xkeys button:active{transform:scale(.92)}
+.xkeys button.on{background:var(--xacc);color:var(--xbg);font-weight:600}
+.xkeys .sep{flex:none;width:1px;background:var(--xline);margin:4px 2px}
+.xpop{position:absolute;right:8px;top:calc(52px + env(safe-area-inset-top));width:min(340px,calc(100vw - 16px));max-height:calc(100% - 120px);overflow:auto;background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:16px;box-shadow:0 16px 48px rgba(0,0,0,.4);padding:14px;z-index:2;animation:paneIn .16s var(--ease)}
+.xpop h4{margin:4px 0 8px;font-size:12px;font-weight:500;color:var(--faint);text-transform:uppercase;letter-spacing:.06em}
+.xpop .opt{display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;border:0;border-radius:10px;background:none;cursor:pointer;text-align:left;font-size:14px}
+.xpop .opt:hover{background:var(--hover)}
+.xpop .opt .av{width:30px;height:30px;border-radius:9px}.xpop .opt .av svg{width:16px;height:16px}
+.xthemes{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:12px}
+.xthemes button{height:52px;border-radius:10px;border:2px solid transparent;cursor:pointer;font:11px var(--mono);display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;padding:6px 8px;gap:3px}
+.xthemes button.on{border-color:var(--fg)}
+.xthemes button i{display:flex;gap:2px}.xthemes button i b{width:8px;height:8px;border-radius:2px}
+@media (min-width:960px){#term{left:272px}}
+
 /* tablette et grand écran : apps en grille, feuilles plus larges, panneau latéral en paysage */
 @media (min-width:720px){
   .wrap{max-width:980px;padding:0 24px}
@@ -381,6 +419,7 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
   <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></symbol>
   <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="i-term" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M7 9.5l3 2.5-3 2.5M12.5 15H17"/></symbol>
   <symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></symbol>
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/></symbol>
@@ -395,6 +434,8 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
   <div class="nh">Créer</div>
   <button class="ni" data-go="addNode"><svg><use href="#i-code"/></svg>App Node.js</button>
   <button class="ni" data-go="addCt"><svg><use href="#i-layers"/></svg>Conteneur (image Docker)</button>
+  <div class="nh">Outils</div>
+  <button class="ni" data-go="terminal"><svg><use href="#i-term"/></svg>Terminal<span class="cnt" id="navTerm"></span></button>
   <div class="nh">Services</div>
   <button class="ni" data-go="containers"><svg><use href="#i-layers"/></svg>Conteneurs<span class="cnt ct" id="navCt"></span></button>
   <button class="ni" data-go="db"><svg><use href="#i-db"/></svg>Bases de données</button>
@@ -416,6 +457,7 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
   <button class="icon" id="btnNav" aria-label="Menu"><svg><use href="#i-menu"/></svg></button>
   <div class="brand">droidnode <span id="ver"></span></div>
   <button class="chip" id="gitChip"><svg><use href="#i-key"/></svg>Connecter Git</button>
+  <button class="icon" id="btnTerm" aria-label="Terminal"><svg><use href="#i-term"/></svg></button>
   <button class="icon" id="btnNet" aria-label="Réseau"><svg><use href="#i-wifi"/></svg></button>
   <button class="icon solid" id="btnAdd" aria-label="Ajouter"><svg><use href="#i-plus"/></svg></button>
 </div></header>
@@ -435,6 +477,17 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
 </main>
 
 <dialog id="dlg"><div class="grab" id="dlgGrab"></div><div class="sheet-h" id="dlgH"><span id="dlgI"></span><div class="ttl"><h2 id="dlgT"></h2><small id="dlgS" hidden></small></div><button class="icon" id="dlgX" aria-label="Fermer"><svg><use href="#i-x"/></svg></button></div><div class="sheet-b" id="dlgB"></div></dialog>
+<div id="term" hidden>
+  <div class="xbar">
+    <button class="icon" id="xBack" aria-label="Fermer le terminal (il continue en arrière-plan)"><svg><use href="#i-x"/></svg></button>
+    <div class="xtabs" id="xTabs"></div>
+    <button class="icon" id="xNew" aria-label="Nouveau terminal"><svg><use href="#i-plus"/></svg></button>
+    <button class="icon" id="xMenu" aria-label="Réglages du terminal"><svg><use href="#i-more"/></svg></button>
+  </div>
+  <div id="xScreen"></div>
+  <div class="xkeys" id="xKeys"></div>
+  <div class="xpop" id="xPop" hidden></div>
+</div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -482,6 +535,26 @@ async function act(btn, fn, ok) {
 }
 /** Ports ouverts par l'app (détectés), sinon le port réglé. */
 const portsText = (a) => (a.ports && a.ports.length ? a.ports.map((p) => ':' + p.port).join(' ') : a.port ? ':' + a.port : '');
+const portUrl = (p, host = '127.0.0.1', port = p.port) => `${p.https ? 'https' : 'http'}://${host}:${port}/`;
+/** Partage Wi-Fi de ce port de l'app (le partage « app » sans port précis vaut pour son port principal). */
+const shareOfPort = (a, p) => netState.shares.find((x) => x.app === a.name && (x.appPort ? x.appPort === p.port : a.ports[0] && a.ports[0].port === p.port));
+/** Services ouverts par l'app : interfaces web (titre de la page) et autres ports, à ouvrir ou partager. */
+function servicesCard(a) {
+  const ip = netState.addresses[0] && netState.addresses[0].ip;
+  return `<div class="card svc" style="margin:0 0 12px;padding:6px 14px">${a.ports.map((p) => {
+    const sh = shareOfPort(a, p);
+    return `<div class="svcrow">
+      <span class="badge ${p.web ? 'web' : ''}">${p.web ? (p.https ? 'https' : 'web') : 'tcp'}</span>
+      <div class="grow"><b>${esc(p.title || (p.web ? 'Interface web' : p.web === false ? 'Service (pas une page web)' : 'Port ouvert'))}</b>
+        <small>127.0.0.1:${p.port}${p.requested && p.requested !== p.port ? ` · au lieu de ${p.requested}` : ''}${sh && ip ? ` · Wi-Fi ${esc(ip)}:${sh.port}` : ''}</small></div>
+      ${p.web ? `<a class="btn sm" href="${portUrl(p)}" target="_blank" rel="noopener">${ic('ext')}Ouvrir</a>` : ''}
+      ${sh ? `<button class="btn sm" data-cp="${esc(ip ? portUrl(p, ip, sh.port) : '')}" title="Copier l’adresse Wi-Fi">${ic('wifi')}${ic('copy')}</button>`
+        : `<button class="btn sm" data-share="${p.port}" title="Rendre accessible aux autres appareils du Wi-Fi">${ic('wifi')}Wi-Fi</button>`}
+    </div>`;
+  }).join('')}
+    <div class="row" style="padding:8px 0 6px;gap:6px"><span class="hint grow" style="margin:0">${a.ports.some((p) => p.web) ? 'Interface détectée automatiquement.' : 'Ports détectés automatiquement.'}</span>
+      <button class="btn sm ghost" id="aNet">${ic('globe')}Internet</button><button class="btn sm ghost" id="aDiag">Vitesse</button></div></div>`;
+}
 const portLinks = (a) => (a.ports || []).map((p) => `<a class="url" href="http://127.0.0.1:${p.port}/" target="_blank">127.0.0.1:${p.port}</a>${p.requested !== p.port ? ` <span class="hint">(au lieu de ${p.requested}, interdit sur Android)</span>` : ''}`).join('<br>');
 const dur = (ms) => { const s = ms / 1000 | 0; return s < 60 ? s + 's' : s < 3600 ? (s / 60 | 0) + 'm' : s < 86400 ? (s / 3600 | 0) + 'h' + String((s % 3600) / 60 | 0).padStart(2, '0') : (s / 86400 | 0) + 'j'; };
 const STATUS = { running: 'en ligne', stopped: 'arrêtée', crashed: 'plantée', restarting: 'redémarre' };
@@ -600,7 +673,7 @@ async function refresh() {
       ${avatar(a)}
       <div class="grow"><div class="title">${esc(a.name)}</div><div class="sub">${meta}${shareOf(a.name)?.enabled ? ' · wi-fi' : ''}${tunnelOf(a.name)?.url ? ' · internet' : ''}${a.updateAvailable ? ' · <span class="up">maj dispo</span>' : ''}${(a.requiredSecrets || []).some((k2) => !(a.secrets || {})[k2]) ? ' · <span class="up">secret à fournir</span>' : ''}</div>
         <div class="sub k">${esc(origin(a) || '')}</div></div>
-      ${port ? `<a class="toggle go" href="http://127.0.0.1:${port}/" target="_blank" rel="noopener" aria-label="Ouvrir dans le navigateur">${ic('ext')}</a>` : ''}
+      ${port && a.ports[0] && a.ports[0].web ? `<a class="toggle go" href="${portUrl(a.ports[0])}" target="_blank" rel="noopener" aria-label="Ouvrir ${esc(a.ports[0].title || 'l’interface web')}">${ic('ext')}</a>` : ''}
       <button class="toggle" data-a="${on ? 'stop' : 'start'}" aria-label="${on ? 'Arrêter' : 'Démarrer'}">${ic(on ? 'stop' : 'play')}</button>
     </div>`;
   }).join('')}</div>`;
@@ -670,18 +743,20 @@ function openApp(n, tab = 'logs') {
       <p class="hint" style="margin:6px 0 0">${esc(a.lastUpdate.to.slice(0, 7))} : ${esc(a.lastUpdate.error)}. L’app est revenue à ${esc(a.lastUpdate.from.slice(0, 7))} et fonctionne.</p></div>` : ''}
     <div class="actions">
       <button class="btn ${on ? '' : 'go'}" id="aRun">${ic(on ? 'stop' : 'play')}${on ? 'Arrêter' : 'Démarrer'}</button>
-      ${port ? `<a class="btn" href="http://127.0.0.1:${port}/" target="_blank" rel="noopener">${ic('ext')}Ouvrir</a>` : ''}
+      ${port && a.ports[0] && a.ports[0].web ? `<a class="btn" href="${portUrl(a.ports[0])}" target="_blank" rel="noopener">${ic('ext')}Ouvrir</a>` : ''}
       <button class="btn" id="aRestart">${ic('restart')}Redémarrer</button>
       ${a.repo || a.container ? `<button class="btn" id="aPull">${ic('pull')}${a.container ? 'Mettre à jour l’image' : 'Mettre à jour'}</button>` : ''}
       ${!a.repo && a.source ? `<button class="btn" id="aSrc">${ic(a.source.type === 'archive' ? 'upload' : 'pull')}${{ archive: 'Nouvelle archive', url: 'Mettre à jour', npm: 'Mettre à jour', local: 'Synchroniser' }[a.source.type]}</button>` : ''}
     </div>
-    ${a.ports && a.ports.length ? `<div class="row" style="margin:0 0 12px;align-items:flex-start"><p class="hint grow" style="margin:0">Ouvert sur :<br>${portLinks(a)}</p>
-      <button class="btn sm" id="aDiag">Vitesse</button></div>` : ''}
+    ${a.ports && a.ports.length ? servicesCard(a) : ''}
     <div class="tabs"><button data-t="logs">Logs</button><button data-t="act">Activité</button>${a.container ? '<button data-t="ct">Conteneur</button>' : '<button data-t="git">Git</button>'}<button data-t="files">Fichiers</button>${a.database && a.database.enabled ? '<button data-t="db">Base</button>' : ''}<button data-t="term">Terminal</button><button data-t="tasks">Tâches${a.tasks ? ` <span class="badge">${a.tasks}</span>` : ''}</button><button data-t="settings">Réglages</button></div>
     <div id="pane"></div>`, { icon: avatar(a), sub: `${a.busy ? a.busy + '…' : STATUS[a.status] || a.status} · ${origin(a) || ''}` });
   $('#aRun', b).onclick = (e) => act(e.currentTarget, () => api('POST', `${u}/${on ? 'stop' : 'start'}`)).then(() => setTimeout(() => openApp(n, cur), 150));
   $('#aRetry', b) && ($('#aRetry', b).onclick = (e) => act(e.currentTarget, () => api('POST', u + '/reinstall'), 'Installation réussie').then(async () => { apps = await api('GET', '/api/apps').catch(() => apps); openApp(n, 'logs'); }));
   $('#aDiag', b) && ($('#aDiag', b).onclick = () => openDiag(n));
+  $('#aNet', b) && ($('#aNet', b).onclick = () => openApp(n, 'settings'));
+  b.querySelectorAll('.svc [data-share]').forEach((x) => { x.onclick = (e) => act(e.currentTarget, () => api('POST', '/api/network/shares', { app: n, appPort: Number(x.dataset.share) }), 'Accessible sur le Wi-Fi').then(() => setTimeout(() => openApp(n, cur), 300)); });
+  b.querySelectorAll('.svc [data-cp]').forEach((x) => { x.onclick = () => x.dataset.cp && copy(x.dataset.cp, 'Adresse Wi-Fi copiée'); });
   $('#aRestart', b).onclick = (e) => act(e.currentTarget, () => api('POST', u + '/restart'), 'Redémarrée');
   if ($('#aPull', b)) $('#aPull', b).onclick = async (e) => {
     const btn = e.currentTarget;
@@ -1029,7 +1104,11 @@ function dbSql(n, box, st, go, info) {
 const termState = {}; // app -> { id, text, next, done, code, command }
 async function paneTerm(n, el) {
   const u = '/api/apps/' + enc(n);
+  const ta = apps.find((x) => x.name === n) || {};
   el.innerHTML = `
+    <button class="btn primary block" id="tLive" style="margin-bottom:6px">${ic('term')}Ouvrir le terminal ${ta.container ? 'dans le conteneur' : 'de l’app'}</button>
+    <p class="hint" style="margin:0 2px 14px">Un vrai terminal (couleurs, vim, top, nano…)${ta.container ? ' : bash ou sh de l’image, en root.' : ' dans le dossier de l’app, avec ses variables.'} Il continue en arrière-plan.</p>
+    <div class="section" style="margin-top:0">Commande rapide</div>
     <form id="tF" class="row" style="margin:0 0 8px"><input id="tCmd" class="grow" style="font-family:var(--mono)" placeholder="${(apps.find((x) => x.name === n) || {}).container ? 'apk add curl · apt-get install …' : 'npm run admin -- liste'}" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="go">
       <button class="btn primary" id="tRun">${ic('play')}Lancer</button></form>
     <label class="check" style="margin:0 0 8px"><input type="checkbox" id="tPause"><span class="grow">Arrêter l’app pendant la commande, puis la relancer<span class="hint" id="tPauseH" style="display:block;margin:0"></span></span></label>
@@ -1038,6 +1117,7 @@ async function paneTerm(n, el) {
     <form id="tIn" class="row" style="margin-top:8px" hidden><input id="tStdin" class="grow" placeholder="Réponse à la commande" autocapitalize="off" autocomplete="off" spellcheck="false" enterkeyhint="send"><button class="btn sm">Envoyer</button><button type="button" class="btn sm ghost" id="tEof" title="Fin de saisie (Ctrl-D)">Fin</button></form>
     <div class="row" style="margin-top:10px"><span class="hint grow" id="tState"></span>
       <button class="btn sm ghost" id="tStop" hidden>Arrêter</button><button class="btn sm ghost" id="tCp">${ic('copy')}Copier</button><button class="btn sm ghost" id="tSh">Partager</button></div>`;
+  $('#tLive', el).onclick = () => xOpen(n);
   const out = $('#tOut', el); const cmd = $('#tCmd', el);
   const chip = (c, label) => `<button type="button" class="btn sm" data-c="${esc(c)}" style="font-family:var(--mono);white-space:nowrap;flex:none">${esc(label || c)}</button>`;
   api('GET', u + '/exec').then((info) => {
@@ -1521,8 +1601,9 @@ async function paneContainer(n, el) {
     <div class="card">${(c.mounts || []).length ? c.mounts.map((v) => `<div class="vol"><code>${esc(v.guest)}</code><span class="grow">${esc(v.named ? 'volumes/' + v.host.split('/volumes/').pop() : v.host)}</span></div>`).join('')
       : '<p class="hint" style="margin:0">Aucun : tout est effacé si le conteneur est recréé. Ajoutez un volume dans Réglages pour garder des données.</p>'}
       <p class="hint">Visibles dans l’onglet Fichiers (dossier <code>volumes/</code>) et inclus dans les sauvegardes. Le reste du système du conteneur est dans <code>rootfs/</code>.</p></div>
-    <div class="actions" style="margin-top:12px"><button class="btn" id="cUp">${ic('pull')}Mettre à jour l’image</button><button class="btn" id="cRe">${ic('restart')}Recréer le conteneur</button></div>
-    <p class="hint">Terminal : les commandes s’exécutent dans le conteneur (<code>apk add …</code>, <code>apt-get install …</code>).</p>`;
+    <div class="actions" style="margin-top:12px"><button class="btn primary" id="cTerm">${ic('term')}Terminal</button><button class="btn" id="cUp">${ic('pull')}Mettre à jour l’image</button><button class="btn" id="cRe">${ic('restart')}Recréer le conteneur</button></div>
+    <p class="hint">Le terminal s’ouvre DANS le conteneur, en root : <code>apk add …</code>, <code>apt-get install …</code>, vim, top…</p>`;
+  $('#cTerm', el).onclick = () => xOpen(n);
   $('#cUp', el).onclick = (e) => act(e.currentTarget, () => api('POST', `/api/apps/${enc(n)}/update`), (r) => r.updated ? 'Image mise à jour, conteneur recréé' : 'Déjà à jour').then(() => setTimeout(() => openApp(n, 'ct'), 200));
   $('#cRe', el).onclick = (e) => recreateContainer(e.currentTarget, n).then(() => setTimeout(() => openApp(n, 'ct'), 200));
 }
@@ -2370,13 +2451,245 @@ function live() {
   es.addEventListener('event', (e) => { const ev = JSON.parse(e.data); if (ev.notify && !document.hidden) toast(ev.message, ev.level === 'error'); });
 }
 
+// ---------- terminal interactif (vrai pseudo-terminal, xterm.js) ----------
+// Thèmes : Graphite et Tokyo Night repris des palettes de NexusSSH, puis des classiques.
+const XTHEMES = {
+  graphite: { name: 'Graphite', bg: '#0B0B0D', head: '#111113', fg: '#E4E4E7', mut: '#8B8B94', acc: '#8EA2FF', sel: 'rgba(142,162,255,.3)',
+    ansi: ['#1E1E22', '#E5484D', '#3FB27F', '#D9A441', '#5B8DEF', '#B07CE8', '#3AAFB9', '#D4D4D8', '#71717A', '#F2777A', '#6CCB9A', '#EBC06D', '#8EA2FF', '#CBA2F2', '#6FD0D8', '#FAFAFA'] },
+  tokyo: { name: 'Tokyo Night', bg: '#1A1B26', head: '#16161E', fg: '#C0CAF5', mut: '#565F89', acc: '#7DCFFF', sel: '#364A82',
+    ansi: ['#15161E', '#F7768E', '#9ECE6A', '#E0AF68', '#7AA2F7', '#BB9AF7', '#7DCFFF', '#A9B1D6', '#414868', '#FF9E64', '#B9F27C', '#FFDB8E', '#7AA2F7', '#FF007C', '#00E8C6', '#C0CAF5'] },
+  dracula: { name: 'Dracula', bg: '#282A36', head: '#21222C', fg: '#F8F8F2', mut: '#6272A4', acc: '#BD93F9', sel: 'rgba(189,147,249,.3)',
+    ansi: ['#21222C', '#FF5555', '#50FA7B', '#F1FA8C', '#BD93F9', '#FF79C6', '#8BE9FD', '#F8F8F2', '#6272A4', '#FF6E6E', '#69FF94', '#FFFFA5', '#D6ACFF', '#FF92DF', '#A4FFFF', '#FFFFFF'] },
+  nord: { name: 'Nord', bg: '#2E3440', head: '#292E39', fg: '#D8DEE9', mut: '#7B88A1', acc: '#88C0D0', sel: 'rgba(136,192,208,.3)',
+    ansi: ['#3B4252', '#BF616A', '#A3BE8C', '#EBCB8B', '#81A1C1', '#B48EAD', '#88C0D0', '#E5E9F0', '#4C566A', '#BF616A', '#A3BE8C', '#EBCB8B', '#81A1C1', '#B48EAD', '#8FBCBB', '#ECEFF4'] },
+  matrix: { name: 'Phosphore', bg: '#030A04', head: '#051007', fg: '#4BF27A', mut: '#2E7A45', acc: '#4BF27A', sel: 'rgba(75,242,122,.25)',
+    ansi: ['#04140A', '#E5484D', '#4BF27A', '#C8F27A', '#36C98A', '#7AE0A4', '#5CF2C8', '#B8F5C8', '#1F5A33', '#FF7A7A', '#7CFF9E', '#E0FF9E', '#5CE8A8', '#9EF2C0', '#8CFFE0', '#E8FFF0'] },
+  paper: { name: 'Clair', bg: '#FDF6E3', head: '#F3ECD6', fg: '#3B4A52', mut: '#93A1A1', acc: '#268BD2', sel: 'rgba(38,139,210,.22)',
+    ansi: ['#073642', '#DC322F', '#859900', '#B58900', '#268BD2', '#D33682', '#2AA198', '#EEE8D5', '#586E75', '#CB4B16', '#6C8A00', '#9C7600', '#1F6FAE', '#6C71C4', '#22857C', '#FDF6E3'] },
+};
+const X = { term: null, fit: null, list: [], cur: null, es: null, ctrl: false, alt: false, keysOn: true, chain: Promise.resolve(), queue: '', qt: null, rt: null, dead: new Set() };
+try { Object.assign(X, JSON.parse(localStorage.getItem('dn_term') || '{}')); } catch (_) {}
+X.theme = XTHEMES[X.theme] ? X.theme : 'graphite'; X.font = Math.min(26, Math.max(9, Number(X.font) || (window.innerWidth < 500 ? 12.5 : 14)));
+const xsave = () => { try { localStorage.setItem('dn_term', JSON.stringify({ theme: X.theme, font: X.font, keysOn: X.keysOn })); } catch (_) {} };
+const loadScript = (src) => new Promise((ok, ko) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => ko(new Error('Chargement de ' + src + ' impossible')); document.head.appendChild(s); });
+async function loadXterm() {
+  if (window.Terminal && window.FitAddon) return;
+  const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/vendor/xterm.css'; document.head.appendChild(l);
+  await loadScript('/vendor/xterm.js'); await loadScript('/vendor/addon-fit.js');
+}
+function xApplyTheme() {
+  const t = XTHEMES[X.theme]; const el = $('#term');
+  el.style.setProperty('--xbg', t.bg); el.style.setProperty('--xhead', t.head); el.style.setProperty('--xfg', t.fg);
+  el.style.setProperty('--xmut', t.mut); el.style.setProperty('--xacc', t.acc);
+  el.style.setProperty('--xline', `color-mix(in srgb, ${t.fg} 12%, transparent)`);
+  if (!X.term) return;
+  const a = t.ansi;
+  X.term.options.theme = { background: t.bg, foreground: t.fg, cursor: t.acc, cursorAccent: t.bg, selectionBackground: t.sel,
+    black: a[0], red: a[1], green: a[2], yellow: a[3], blue: a[4], magenta: a[5], cyan: a[6], white: a[7],
+    brightBlack: a[8], brightRed: a[9], brightGreen: a[10], brightYellow: a[11], brightBlue: a[12], brightMagenta: a[13], brightCyan: a[14], brightWhite: a[15] };
+}
+const xFit = () => { if (!X.term || $('#term').hidden) return; try { X.fit.fit(); } catch (_) {} };
+/** Clavier envoyé au terminal : regroupé (quelques ms) et dans l'ordre. */
+function xSend(d) {
+  if (!X.cur) return;
+  if (X.dead.has(X.cur)) { if (d === '\r') xOpen(X.list.find((x) => x.id === X.cur)?.app || null, { fresh: true }); return; }
+  X.queue += d;
+  if (X.qt) return;
+  X.qt = setTimeout(() => {
+    const data = X.queue; const id = X.cur; X.queue = ''; X.qt = null;
+    X.chain = X.chain.then(() => api('POST', `/api/terminals/${id}/input`, { data })).catch((e) => toast(e.message, true));
+  }, 6);
+}
+/** Ctrl et Alt « collants » de la barre de touches : s'appliquent à la touche suivante. */
+function xMod(d) {
+  if (X.ctrl && d.length === 1) {
+    const c = d.toUpperCase().charCodeAt(0);
+    if (c >= 64 && c <= 95) d = String.fromCharCode(c - 64); else if (d === ' ') d = '\x00'; else if (d === '?') d = '\x7f';
+  }
+  if (X.alt) d = '\x1b' + d;
+  if (X.ctrl || X.alt) { X.ctrl = X.alt = false; xKeys(); }
+  return d;
+}
+const XKEYS = [['Esc', '\x1b'], ['Tab', '\t'], ['Ctrl', 'ctrl'], ['Alt', 'alt'], ['sep'], ['←', 'D'], ['↑', 'A'], ['↓', 'B'], ['→', 'C'], ['sep'],
+  ['^C', '\x03'], ['^D', '\x04'], ['^Z', '\x1a'], ['^L', '\x0c'], ['sep'], ['Début', 'H'], ['Fin', 'F'], ['PgUp', '\x1b[5~'], ['PgDn', '\x1b[6~'], ['sep'],
+  ['|', '|'], ['/', '/'], ['-', '-'], ['~', '~'], ['_', '_'], ['$', '$'], ['&', '&'], ['>', '>'], ['*', '*'], ['"', '"'], ["'", "'"], ['`', '`'], ['{', '{'], ['}', '}'], ['[', '['], [']', ']']];
+function xKeys() {
+  const el = $('#xKeys'); el.hidden = !X.keysOn;
+  el.innerHTML = XKEYS.map(([l, v], i) => (l === 'sep' ? '<span class="sep"></span>' : `<button data-k="${i}" class="${(v === 'ctrl' && X.ctrl) || (v === 'alt' && X.alt) ? 'on' : ''}">${esc(l)}</button>`)).join('');
+}
+$('#xKeys').addEventListener('pointerdown', (e) => e.preventDefault()); // le clavier du téléphone reste ouvert
+$('#xKeys').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-k]'); if (!b) return;
+  const [, v] = XKEYS[b.dataset.k];
+  if (v === 'ctrl') { X.ctrl = !X.ctrl; xKeys(); return; }
+  if (v === 'alt') { X.alt = !X.alt; xKeys(); return; }
+  if (/^[ABCDHF]$/.test(v)) {
+    // flèches, Début, Fin : avec modificateurs (Ctrl+→ = mot suivant), mode « application » respecté
+    const mod = 1 + (X.alt ? 2 : 0) + (X.ctrl ? 4 : 0);
+    const app = X.term && X.term.modes && X.term.modes.applicationCursorKeysMode;
+    xSend(mod > 1 ? `\x1b[1;${mod}${v}` : `${app ? '\x1bO' : '\x1b['}${v}`);
+    if (mod > 1) { X.ctrl = X.alt = false; xKeys(); }
+  } else xSend(v.length === 1 && v >= ' ' ? xMod(v) : v);
+  X.term && X.term.focus();
+});
+async function xPaste() {
+  let t = '';
+  try { t = await navigator.clipboard.readText(); } catch (_) { t = prompt('Collez le texte à envoyer au terminal :') || ''; }
+  if (t && X.term) X.term.paste(t);
+}
+function xCopy() { const t = X.term && X.term.getSelection(); if (t) copy(t, 'Sélection copiée'); else toast('Sélectionnez du texte (appui long) d’abord'); }
+function xZoom(d) { X.font = Math.min(26, Math.max(9, Math.round((X.font + d) * 2) / 2)); if (X.term) { X.term.options.fontSize = X.font; xFit(); } xsave(); }
+
+function xInit() {
+  if (X.term) return;
+  X.term = new window.Terminal({ fontFamily: 'ui-monospace, "JetBrains Mono", "Cascadia Mono", Menlo, "DejaVu Sans Mono", monospace', fontSize: X.font,
+    cursorBlink: true, scrollback: 5000, allowProposedApi: true, macOptionIsMeta: true, rightClickSelectsWord: true, smoothScrollDuration: 80 });
+  X.fit = new window.FitAddon.FitAddon(); X.term.loadAddon(X.fit);
+  X.term.open($('#xScreen'));
+  xApplyTheme();
+  X.term.onData((d) => xSend(xMod(d)));
+  X.term.onResize(({ cols, rows }) => {
+    clearTimeout(X.rt);
+    X.rt = setTimeout(() => { if (X.cur && !X.dead.has(X.cur)) api('POST', `/api/terminals/${X.cur}/resize`, { cols, rows }).catch(() => {}); }, 120);
+  });
+  // raccourcis de clavier physique (comme un terminal de bureau ; Ctrl+lettre reste au programme)
+  X.term.attachCustomKeyEventHandler((e) => {
+    if (e.type !== 'keydown') return true;
+    const k = e.key.toLowerCase();
+    if (e.ctrlKey && e.shiftKey && k === 'v') { xPaste(); return false; }
+    if (e.ctrlKey && e.shiftKey && k === 'c') { xCopy(); return false; }
+    if (e.ctrlKey && e.shiftKey && k === 't') { xNewMenu(); return false; }
+    if (e.ctrlKey && e.shiftKey && k === 'w') { if (X.cur) xClose(X.cur); return false; }
+    if (e.ctrlKey && e.key === 'Tab') { xCycle(e.shiftKey ? -1 : 1); return false; }
+    if (e.ctrlKey && (e.key === '=' || e.key === '+')) { xZoom(1); return false; }
+    if (e.ctrlKey && e.key === '-') { xZoom(-1); return false; }
+    if (e.ctrlKey && e.key === '0') { X.font = window.innerWidth < 500 ? 12.5 : 14; xZoom(0); return false; }
+    return true;
+  });
+  // pincer pour zoomer (téléphone, tablette)
+  let d0 = 0; let f0 = X.font;
+  const dist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  $('#xScreen').addEventListener('touchstart', (e) => { if (e.touches.length === 2) { d0 = dist(e.touches); f0 = X.font; } }, { passive: true });
+  $('#xScreen').addEventListener('touchmove', (e) => { if (e.touches.length === 2 && d0) { const f = Math.round(f0 * dist(e.touches) / d0 * 2) / 2; if (f !== X.font) { X.font = f0; xZoom(f - f0); } } }, { passive: true });
+  $('#xScreen').addEventListener('touchend', () => { d0 = 0; });
+  new ResizeObserver(() => xFit()).observe($('#xScreen'));
+  // clavier du téléphone : la zone du terminal suit la partie visible de l'écran
+  const vv = window.visualViewport;
+  if (vv) vv.addEventListener('resize', () => { $('#term').style.height = vv.height + 'px'; xFit(); if (X.term) X.term.scrollToBottom(); });
+}
+
+function xTabs() {
+  const el = $('#xTabs');
+  el.innerHTML = X.list.map((t) => {
+    const a = t.app && apps.find((x) => x.name === t.app);
+    return `<button class="xtab ${t.id === X.cur ? 'on' : ''} ${X.dead.has(t.id) ? 'dead' : ''}" data-id="${t.id}">${ic(!t.app ? 'term' : a && a.container ? 'layers' : 'code')}${esc(t.title)}<span class="x" data-x="${t.id}" aria-label="Fermer">${ic('x')}</span></button>`;
+  }).join('');
+  const on = el.querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  $('#navTerm').textContent = X.list.filter((t) => !X.dead.has(t.id)).length || '';
+}
+$('#xTabs').onclick = (e) => {
+  const x = e.target.closest('[data-x]'); if (x) { e.stopPropagation(); xClose(x.dataset.x); return; }
+  const t = e.target.closest('[data-id]'); if (t && t.dataset.id !== X.cur) xAttach(t.dataset.id);
+};
+function xCycle(d) { if (X.list.length < 2) return; const i = X.list.findIndex((t) => t.id === X.cur); xAttach(X.list[(i + d + X.list.length) % X.list.length].id); }
+
+/** Affiche une session : son écran actuel d'abord, puis la suite en direct. */
+function xAttach(id) {
+  if (X.es) { X.es.close(); X.es = null; }
+  X.cur = id; X.term.reset(); xTabs();
+  const es = X.es = new EventSource(streamUrl(`/api/terminals/${id}/stream`));
+  es.addEventListener('init', (e) => {
+    // init arrive aussi quand le flux se reconnecte tout seul : on repart d'un écran vide
+    const s = JSON.parse(e.data); X.term.reset(); X.term.write(s.screen);
+    xFit();
+    if (X.term.cols !== s.cols || X.term.rows !== s.rows) api('POST', `/api/terminals/${id}/resize`, { cols: X.term.cols, rows: X.term.rows }).catch(() => {});
+    X.term.focus();
+  });
+  es.addEventListener('data', (e) => X.term.write(JSON.parse(e.data)));
+  es.addEventListener('exit', (e) => {
+    const { code } = JSON.parse(e.data); X.dead.add(id); xTabs();
+    X.term.write(`\r\n\x1b[2m[terminé${code ? ` (code ${code})` : ''} — Entrée pour en ouvrir un nouveau]\x1b[0m\r\n`);
+  });
+  es.onerror = () => { if (es.readyState === 2 && X.es === es) { X.dead.add(id); xTabs(); } };
+}
+async function xClose(id) {
+  await api('DELETE', `/api/terminals/${id}`).catch(() => {});
+  X.dead.delete(id);
+  X.list = X.list.filter((t) => t.id !== id);
+  if (X.cur === id) { if (X.list.length) xAttach(X.list[X.list.length - 1].id); else { X.cur = null; xHide(); return; } }
+  xTabs();
+}
+async function xRefreshList() {
+  const r = await api('GET', '/api/terminals');
+  X.list = r.sessions; for (const t of r.sessions) if (t.exited) X.dead.add(t.id);
+  return r;
+}
+/** Ouvre le terminal : celui de l'app (ou du téléphone) s'il tourne déjà, sinon un nouveau. */
+async function xOpen(app = null, { fresh = false } = {}) {
+  try { await loadXterm(); } catch (e) { toast(e.message, true); return; }
+  const el = $('#term');
+  if (el.hidden) { el.classList.remove('out'); el.hidden = false; if (dlg.open) dlg.close(); }
+  xInit(); xApplyTheme(); xKeys();
+  if (window.visualViewport) el.style.height = window.visualViewport.height + 'px';
+  let r;
+  try { r = await xRefreshList(); } catch (e) { toast(e.message, true); return; }
+  if (!r.available) { toast('Terminal indisponible sur cet appareil', true); xHide(); return; }
+  xFit();
+  const existing = !fresh && X.list.filter((t) => t.app === app && !X.dead.has(t.id)).pop();
+  if (existing) { xAttach(existing.id); return; }
+  try {
+    const t = await api('POST', '/api/terminals', { app, cols: X.term.cols, rows: X.term.rows });
+    X.list.push(t); xAttach(t.id);
+  } catch (e) { toast(e.message, true); if (!X.list.length) xHide(); else xTabs(); }
+}
+function xHide() {
+  const el = $('#term'); if (el.hidden) return;
+  if (X.es) { X.es.close(); X.es = null; }
+  $('#xPop').hidden = true;
+  el.classList.add('out'); setTimeout(() => { el.hidden = true; el.classList.remove('out'); }, 160);
+  xTabs();
+}
+function xPop(html) { const p = $('#xPop'); p.innerHTML = html; p.hidden = false; return p; }
+document.addEventListener('pointerdown', (e) => { const p = $('#xPop'); if (!p.hidden && !p.contains(e.target) && !e.target.closest('#xNew,#xMenu')) p.hidden = true; });
+function xNewMenu() {
+  const p = xPop(`<h4>Nouveau terminal</h4>
+    <button class="opt" data-a=""><span class="av">${ic('term')}</span><span class="grow"><b>Téléphone</b><br><small class="hint" style="margin:0">Dossier personnel · node, npm${info.python ? ', python' : ''}</small></span></button>
+    ${apps.map((a) => `<button class="opt" data-a="${esc(a.name)}">${avatar(a, false)}<span class="grow"><b>${esc(a.name)}</b><br><small class="hint" style="margin:0">${a.container ? 'dans le conteneur' : 'dossier de l’app'}</small></span></button>`).join('')}`);
+  p.onclick = (e) => { const b = e.target.closest('[data-a]'); if (!b) return; p.hidden = true; xOpen(b.dataset.a || null, { fresh: true }); };
+}
+function xMenu() {
+  const p = xPop(`<h4>Thème</h4>
+    <div class="xthemes">${Object.entries(XTHEMES).map(([k, t]) => `<button data-t="${k}" class="${k === X.theme ? 'on' : ''}" style="background:${t.bg};color:${t.fg}"><i>${[1, 2, 3, 4, 5].map((n) => `<b style="background:${t.ansi[n]}"></b>`).join('')}</i>${esc(t.name)}</button>`).join('')}</div>
+    <h4>Texte</h4>
+    <div class="row" style="margin-bottom:12px"><button class="btn sm" data-z="-1">A−</button><span class="grow" style="text-align:center;font:13px var(--mono)">${X.font} px</span><button class="btn sm" data-z="1">A+</button></div>
+    <button class="opt" data-do="paste">${ic('copy')}Coller <span class="hint grow" style="text-align:right;margin:0">Ctrl+Maj+V</span></button>
+    <button class="opt" data-do="copy">${ic('copy')}Copier la sélection <span class="hint grow" style="text-align:right;margin:0">Ctrl+Maj+C</span></button>
+    <button class="opt" data-do="clear">${ic('x')}Effacer l’écran</button>
+    <button class="opt" data-do="keys">${ic('more')}${X.keysOn ? 'Masquer' : 'Afficher'} la barre de touches</button>
+    <p class="hint">Pincez pour zoomer. Ctrl+Maj+T : nouvel onglet, Ctrl+Tab : onglet suivant, Ctrl+= / Ctrl+− : taille. Les terminaux continuent quand vous fermez cet écran.</p>`);
+  p.onclick = (e) => {
+    const t = e.target.closest('[data-t]'); if (t) { X.theme = t.dataset.t; xApplyTheme(); xsave(); xMenu(); return; }
+    const z = e.target.closest('[data-z]'); if (z) { xZoom(Number(z.dataset.z)); xMenu(); return; }
+    const d = e.target.closest('[data-do]'); if (!d) return;
+    p.hidden = true;
+    if (d.dataset.do === 'paste') xPaste(); else if (d.dataset.do === 'copy') xCopy();
+    else if (d.dataset.do === 'clear') X.term.clear();
+    else if (d.dataset.do === 'keys') { X.keysOn = !X.keysOn; xKeys(); xsave(); setTimeout(xFit, 50); }
+    X.term.focus();
+  };
+}
+$('#xBack').onclick = xHide;
+$('#xNew').onclick = xNewMenu;
+$('#xMenu').onclick = xMenu;
+$('#btnTerm').onclick = () => xOpen(null);
+
 // ---------- menu latéral ----------
 const nav = $('#nav'); const shade = $('#navShade');
 const navOpen = (on) => { nav.classList.toggle('open', on); shade.classList.toggle('open', on); };
 $('#btnNav').onclick = () => navOpen(true);
 shade.onclick = () => navOpen(false);
 nav.querySelectorAll('.ni,.nh').forEach((x, i) => x.style.setProperty('--i', i));
-const NAV = { apps: () => {}, addNode: () => openAddNode(), addCt: () => openAddContainer(), containers: openContainers, alerts: openAlerts, db: openDatabases, net: openNetwork, internet: openInternet, git: openGitSettings, backups: openBackups, journal: openJournal, system: openSystem, add: openAdd,
+const NAV = { apps: () => {}, terminal: () => xOpen(null), addNode: () => openAddNode(), addCt: () => openAddContainer(), containers: openContainers, alerts: openAlerts, db: openDatabases, net: openNetwork, internet: openInternet, git: openGitSettings, backups: openBackups, journal: openJournal, system: openSystem, add: openAdd,
   updateAll: () => act(null, () => api('POST', '/api/update-all'), (r) => Object.entries(r).map(([k, v]) => `${k} : ${v.error ? 'erreur' : v.updated ? 'mise à jour' : 'à jour'}`).join(' · ') || 'Aucune app Git') };
 nav.addEventListener('click', (e) => {
   const b = e.target.closest('[data-go]'); if (!b) return;
@@ -2393,7 +2706,7 @@ api('GET', '/api/info').then((i) => {
   if (seen && seen !== i.version && !dlg.open) openWhatsNew();
 }).catch(() => {});
 // bouton retour Android : ferme d'abord la feuille ouverte
-window.dnBack = () => { if (dlg.open) { dlg.close(); return true; } if (nav.classList.contains('open')) { navOpen(false); return true; } return false; };
+window.dnBack = () => { if (!$('#term').hidden) { if (!$('#xPop').hidden) $('#xPop').hidden = true; else xHide(); return true; } if (dlg.open) { dlg.close(); return true; } if (nav.classList.contains('open')) { navOpen(false); return true; } return false; };
 refresh(); loadGit(); live();
 // filet de sécurité : le flux en direct déclenche les rafraîchissements ; sans lui, toutes les 3 s
 setInterval(() => { if (!dlg.open && !document.hidden && (!liveOk || Date.now() - lastRefresh > 15000)) refresh(); }, 3000);
