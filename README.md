@@ -22,6 +22,10 @@ vos serveurs Node.js — directement sur le téléphone, **sans Termux ni rien d
 - **Activité** : processeur et mémoire de chaque app en direct ; **notifications** (plantages, mises à jour),
   **widget** et **tuile** des réglages rapides
 - PostgreSQL intégré, **secrets** masqués, fichier `.env` lu, **sauvegarde complète** en un fichier
+- **Python sans conteneur** : apps Python (Flask, FastAPI, Django, bots, scripts) lancées directement sur le
+  téléphone, environnement virtuel et pip gérés tout seuls
+- **Terminal** : un vrai terminal (couleurs, vim, top, nano…) sur le téléphone, dans le dossier d'une app ou
+  dans un conteneur, avec barre de touches, onglets et thèmes
 - **Conteneurs** : n'importe quelle image Docker (EJBCA, Nginx, Redis, MariaDB, n8n, Alpine, Debian…)
   lancée sur le téléphone **sans root ni machine virtuelle**, supervisée comme une app
 - **Modèles** prêts à l'emploi : serveur Node.js, API Express, site statique, API + PostgreSQL, bots Telegram et Discord
@@ -88,6 +92,47 @@ un, et démarre l'app, comme sur un ordinateur. Les ports ouverts par l'app sont
 443 → 8443. Un dossier créé sans son parent dans le dossier de l'app (ex. `data/pglite` sur un clone
 neuf, `data/` n'étant pas dans Git) est créé avec lui. Le champ **Port** reste disponible pour imposer
 `PORT`. Touchez une app pour ses **Logs**, son onglet **Git** et ses **Réglages**.
+
+## Python (sans conteneur)
+
+Touchez **＋ → App Python** : dépôt Git, archive, dossier du téléphone ou modèle (**Serveur Python**, sans
+rien à installer ; **API Flask**). Un projet Python est reconnu tout seul (`requirements.txt`,
+`pyproject.toml`, fichiers `.py`, sans `package.json`). DroidNode crée un environnement virtuel (`.venv`) et
+lance `pip install`, puis la bonne commande :
+
+- `Procfile` (`web: …`) s'il y en a un ;
+- Django : `python3 manage.py runserver 0.0.0.0:$PORT` ;
+- FastAPI : `python3 -m uvicorn main:app` ; Flask : `python3 -m flask --app app run` ;
+- sinon le fichier principal (`app.py`, `main.py`, `server.py`, `bot.py`…).
+
+Comme pour Node.js : les ports ouverts sont détectés (et 80 → 8080 sur Android), logs en direct, santé,
+mises à jour Git (`pip install` si `requirements.txt` change), base PostgreSQL créée d'office si l'app utilise
+`psycopg`/`asyncpg`, partage Wi-Fi, accès Internet, terminal dans le dossier de l'app avec le `.venv` actif.
+
+Python (paquets `python` et `python-pip` de Termux) est livré dans l'APK : `python3` et `pip` sont aussi
+disponibles dans le terminal du téléphone. Limite : les paquets à compiler en C sans roue (wheel) précompilée
+pour Android ne s'installent pas (pas de compilateur sur le téléphone) ; les paquets en Python pur, oui.
+
+## Terminal
+
+Bouton **terminal** en haut (ou menu **Terminal**, ou onglet **Terminal** d'une app) : un vrai terminal
+(pseudo-terminal), où `vim`, `nano`, `top`, `htop`, la complétion et les couleurs marchent.
+
+- **Téléphone** : shell dans le dossier personnel, avec `node`, `npm`, `python3`, `pip` ;
+- **App** : dans son dossier, avec ses variables (`PORT`, base, secrets) et `node_modules/.bin` / `.venv` ;
+- **Conteneur** : **dans** le conteneur (bash ou sh de l'image, en root) : `apk add`, `apt-get install`…
+
+Plusieurs terminaux en onglets ; ils continuent quand l'écran est fermé (on les retrouve en revenant).
+Barre de touches (Esc, Tab, Ctrl et Alt collants, flèches, ^C, symboles), thèmes (Graphite, Tokyo Night,
+Dracula, Nord, Phosphore, Clair), pincer pour zoomer. Au clavier physique : Ctrl+Maj+V coller, Ctrl+Maj+C
+copier, Ctrl+Maj+T nouvel onglet, Ctrl+Tab onglet suivant, Ctrl+= / Ctrl+− taille.
+
+## Interfaces web détectées
+
+Chaque port ouvert par une app ou un conteneur est testé : s'il s'agit d'une page web (http, ou https même
+auto-signé comme EJBCA), la fiche de l'app l'affiche avec le titre de la page, un bouton **Ouvrir** et
+**Wi-Fi** pour la rendre accessible aux autres appareils, port par port. L'interface web passe en premier
+pour le partage Wi-Fi et l'accès Internet.
 
 ## Conteneurs (images Docker)
 
@@ -322,6 +367,8 @@ APK
 ├── libpgbundle.so      PostgreSQL (paquet Termux), extrait au 1er lancement
 ├── libcloudflared.so   cloudflared (paquet Termux) : tunnels pour l'accès depuis Internet
 ├── libprootbundle.so   proot + libtalloc (paquet Termux) : conteneurs, extrait au 1er lancement
+├── libpybundle.so      Python + pip (paquets Termux) : apps Python, extrait au 1er lancement
+├── libdnpty.so         pseudo-terminal du terminal interactif (src/native/dnpty.c)
 └── assets/nodejs-project.zip
     ├── src/            démon DroidNode : API, supervision, Git (isomorphic-git), relais réseau,
     │                   santé, mesures /proc, tunnels, webhooks, sauvegardes
@@ -403,6 +450,9 @@ npm test                  # bout en bout : apps, Git, réseau, santé, retour ar
 | GET/POST | `/api/apps/:nom/exec` | terminal : scripts et historique / lancer `{command}` → `{id}` |
 | GET/POST | `/api/apps/:nom/exec/:id?from=`, `…/input`, `…/kill` | sortie (par morceaux), réponse `{data, eof}`, arrêt |
 | POST | `/api/update-all`, `/api/shutdown` | |
+| GET/POST | `/api/terminals` | terminaux ouverts / ouvrir `{app, cols, rows}` (app absente : téléphone) |
+| GET | `/api/terminals/:id/stream` | écran en direct (Server-Sent Events : `init` avec l'écran actuel, `data`, `exit`) |
+| POST/DELETE | `/api/terminals/:id/input`, `…/resize`, `/api/terminals/:id` | clavier `{data}`, taille `{cols, rows}`, fermer |
 | GET | `/api/containers`, `/api/containers/inspect?image=` | conteneurs : état (proot, processeur, cache, images proposées) ; description d'une image avant création |
 | POST | `/api/containers/prune`, `/api/apps/:nom/recreate` | effacer les couches inutilisées ; recréer un conteneur (volumes gardés) |
 | GET/POST/DELETE | `/api/git/accounts[/:hôte]` | comptes Git (tokens masqués) |

@@ -180,6 +180,35 @@ async function run(manager) {
       return `BusyBox ${body.trim()} sur le port ${port} · ${manager.jobOutput('selftest-ct', id).out.trim().replace(/\n/g, ' · ')}`;
     } finally { await manager.remove('selftest-ct', true).catch(() => {}); }
   }, { soft: true });
+  await step('Python : interpréteur, venv, serveur du modèle', async () => {
+    const pyrt = require('../python');
+    const py = pyrt.python();
+    if (!py) throw new Error('Python absent de l’APK');
+    await manager.add({ name: 'selftest-py', template: 'python-http', port: 18997, start: true });
+    try {
+      let body = '';
+      for (let i = 0; i < 60 && !/Ça marche/.test(body); i++) { body = await get(18997).catch(() => ''); if (!/Ça marche/.test(body)) await sleep(500); }
+      if (!/Ça marche/.test(body)) throw new Error(`réponse : ${body || 'aucune'}\n${manager.readLogs('selftest-py', 30)}`);
+      const r = await sh(`cd ${JSON.stringify(tmp)} && ${py.bin} -m venv v && v/bin/python -c "import ssl,sqlite3,json;print('venv-ok', ssl.OPENSSL_VERSION)"`, tmp, 120000);
+      if (!/venv-ok/.test(r.out)) throw new Error(`venv : ${r.out.slice(-600)}`);
+      return `Python ${py.version} · ${r.out.split('\n').pop()}`;
+    } finally { await manager.remove('selftest-py', true).catch(() => {}); }
+  }, { soft: true });
+  await step('terminal : pseudo-terminal (dnpty)', async () => {
+    const { Terminals } = require('../terminals');
+    const t = new Terminals(manager);
+    if (!t.available()) throw new Error('dnpty absent de l’APK');
+    const s = t.create({ cols: 40, rows: 12 });
+    let out = '';
+    const res = { socket: { setNoDelay() {} }, writeHead() {}, write(c) { out += c; } };
+    const req = new (require('events'))();
+    t.stream(s.id, req, res);
+    t.input(s.id, 'stty size; echo pty-$((6*7))\n');
+    for (let i = 0; i < 40 && !/pty-42/.test(out); i++) await sleep(250);
+    t.close(s.id); req.emit('close');
+    if (!/pty-42/.test(out) || !/12 40/.test(out)) throw new Error(out.slice(-600));
+    return 'shell interactif 40×12 OK';
+  }, { soft: true });
   await step('Git : probe + clone (isomorphic-git)', async () => {
     const url = 'https://github.com/octocat/Hello-World.git';
     const p = await git.probe(url);

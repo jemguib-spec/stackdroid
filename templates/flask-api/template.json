@@ -1,0 +1,1 @@
+{ "title": "API Flask", "description": "Une API REST en Python avec Flask : /api/notes (lister, ajouter, supprimer), installée avec pip.", "order": 8, "healthPath": "/health", "icon": "py", "lang": "python" }

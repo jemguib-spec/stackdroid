@@ -3,6 +3,14 @@
 Les nouveautés de chaque version de DroidNode. L'app les affiche une fois après une mise à jour
 (menu **Système → Quoi de neuf**).
 
+## 1.6.0 — 2026-11-02
+
+- **Python sans conteneur** : nouvelle « App Python » (Git, archive, dossier ou modèle). Environnement virtuel et pip gérés tout seuls, commande trouvée toute seule (Flask, FastAPI, Django, Procfile, fichier principal), ports détectés, santé, mises à jour, base PostgreSQL. Modèles « Serveur Python » et « API Flask ».
+- **Un vrai terminal** : vim, nano, top, couleurs et complétion fonctionnent. Sur le téléphone, dans le dossier d’une app, ou dans un conteneur (en root). Onglets, terminaux qui continuent en arrière-plan, barre de touches (Esc, Tab, Ctrl, Alt, flèches, ^C…), six thèmes dont Graphite et Tokyo Night, pincer pour zoomer, raccourcis au clavier physique.
+- **Interfaces web détectées** : chaque port ouvert est testé ; une page web (même en https auto-signé, comme EJBCA) s’affiche avec son titre, un bouton Ouvrir et un partage Wi-Fi port par port. Le partage et l’accès Internet visent d’office l’interface web.
+- Accueil : filtre et compteur Python ; menu « Outils → Terminal », « Créer → App Python ».
+- Logs sans codes couleur parasites.
+
 ## 1.5.0 — 2026-11-02
 
 - **Nouvel accueil** : vue d’ensemble (en ligne, apps Node.js, conteneurs), filtre Tout / Node.js / Conteneurs, recherche dès 5 apps. Chaque app a son icône (Node.js en vert, conteneur en bleu) avec son état, sa source (dépôt, image…) et un bouton pour l’ouvrir dans le navigateur.

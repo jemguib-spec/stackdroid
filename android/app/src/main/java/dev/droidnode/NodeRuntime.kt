@@ -34,6 +34,7 @@ object NodeRuntime {
         for (d in listOf(homeDir(ctx), File(homeDir(ctx), "logs"), File(ctx.filesDir, "home"), File(ctx.filesDir, "npm-cache"))) d.mkdirs()
         preparePostgres(ctx)
         prepareProot(ctx)
+        extractBundle(ctx, "libpybundle.so", "python.stamp", "bin/python3") // Python (scripts/termux-python.py)
         prepareNetworkFiles(ctx, project)
 
         // Liens recréés à chaque lancement : le dossier des bibliothèques change à chaque mise à jour de l'APK.
@@ -126,6 +127,8 @@ object NodeRuntime {
         val bin = binDir(ctx).path
         val extra = mutableMapOf<String, String>()
         if (cloudflaredBin(ctx).isFile) extra["DROIDNODE_CLOUDFLARED"] = cloudflaredBin(ctx).path
+        val python = File(ctx.filesDir, "bin/python3")
+        if (python.exists()) extra["DROIDNODE_PYTHON"] = python.path
         // terminal interactif : vrai pseudo-terminal (src/native/dnpty.c)
         val pty = File(ctx.applicationInfo.nativeLibraryDir, "libdnpty.so")
         if (pty.isFile) extra["DROIDNODE_PTY"] = pty.path

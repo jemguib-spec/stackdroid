@@ -23,6 +23,7 @@ const alerts = require('./alerts');
 const settings = require('./settings');
 const containers = require('./containers');
 const { Terminals } = require('./terminals');
+const pyrt = require('./python');
 
 const cfg = loadConfig();
 const manager = new Manager();
@@ -115,7 +116,7 @@ const routes = [
   ['GET', /^\/api\/info$/, async () => ({
     name: 'droidnode', version: pkg.version, port, android: !!process.env.DROIDNODE_ANDROID, node: process.version, pid: process.pid,
     uptime: Math.round(process.uptime()), platform: process.platform, apps: Object.keys(manager.apps).length,
-    hooksPort: webhooks.port, cloudflared: tunnels.available(), postgres: postgres.available(), containers: containers.available(), terminal: terminals.available(), system: manager.stats.system(),
+    hooksPort: webhooks.port, cloudflared: tunnels.available(), postgres: postgres.available(), containers: containers.available(), terminal: terminals.available(), python: pyrt.python() ? pyrt.python().version : null, system: manager.stats.system(),
   })],
   ['GET', /^\/api\/changelog$/, async () => changelog()],
   ['GET', /^\/api\/summary$/, async () => summary()],

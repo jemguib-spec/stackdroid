@@ -1,0 +1,1 @@
+{ "title": "Serveur Python", "description": "Un serveur web en Python pur (bibliothèque standard), sans rien à installer.", "order": 7, "healthPath": "/health", "icon": "py", "lang": "python" }

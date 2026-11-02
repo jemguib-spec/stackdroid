@@ -11,16 +11,16 @@
   --bg:#fafaf9;--surface:#fff;--fg:#1c1917;--mut:#78716c;--faint:#a8a29e;--line:#e7e5e4;--hover:#f5f5f4;
   --accent:#1c1917;--on-accent:#fafaf9;--ok:#16a34a;--warn:#d97706;--err:#dc2626;
   --mono:ui-monospace,SFMono-Regular,"JetBrains Mono",Menlo,monospace;
-  --r:14px;--viz:#2a78d6;--node:#3f8f3a;--ct:#2563eb;
+  --r:14px;--viz:#2a78d6;--node:#3f8f3a;--ct:#2563eb;--py:#b7791f;
   --ease:cubic-bezier(.2,.8,.2,1);--sel:#fff;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]){
   --bg:#0c0c0d;--surface:#161618;--fg:#ededec;--mut:#a1a09c;--faint:#6b6a67;--line:#26262a;--hover:#1e1e21;
-  --accent:#ededec;--on-accent:#0c0c0d;--ok:#4ade80;--warn:#fbbf24;--err:#f87171;--viz:#3987e5;--node:#7cc674;--ct:#6ea2ff;--sel:#2c2c31;
+  --accent:#ededec;--on-accent:#0c0c0d;--ok:#4ade80;--warn:#fbbf24;--err:#f87171;--viz:#3987e5;--node:#7cc674;--ct:#6ea2ff;--py:#f2c14e;--sel:#2c2c31;
 }}
 :root[data-theme=dark]{
   --bg:#0c0c0d;--surface:#161618;--fg:#ededec;--mut:#a1a09c;--faint:#6b6a67;--line:#26262a;--hover:#1e1e21;
-  --accent:#ededec;--on-accent:#0c0c0d;--ok:#4ade80;--warn:#fbbf24;--err:#f87171;--viz:#3987e5;--node:#7cc674;--ct:#6ea2ff;--sel:#2c2c31;
+  --accent:#ededec;--on-accent:#0c0c0d;--ok:#4ade80;--warn:#fbbf24;--err:#f87171;--viz:#3987e5;--node:#7cc674;--ct:#6ea2ff;--py:#f2c14e;--sel:#2c2c31;
 }
 :root[data-theme=dark]{color-scheme:dark}:root[data-theme=light]{color-scheme:light}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -90,6 +90,7 @@ button:focus:not(:focus-visible){outline:none}
 .av svg{width:20px;height:20px}
 .av.node{background:color-mix(in srgb,var(--node) 13%,transparent);color:var(--node)}
 .av.ct{background:color-mix(in srgb,var(--ct) 13%,transparent);color:var(--ct)}
+.av.py{background:color-mix(in srgb,var(--py) 15%,transparent);color:var(--py)}
 .av .dot{position:absolute;right:-3px;bottom:-3px;width:13px;height:13px;border:2.5px solid var(--surface);box-shadow:none}
 .av .dot.running::after{content:"";position:absolute;inset:-5px;border-radius:50%;border:2px solid var(--ok);opacity:0;animation:ping 2.4s var(--ease) infinite}
 @keyframes ping{0%{transform:scale(.5);opacity:.6}70%,100%{transform:scale(1.3);opacity:0}}
@@ -101,11 +102,13 @@ button:focus:not(:focus-visible){outline:none}
 .bar .seg button b{font:500 11.5px var(--mono);color:var(--faint);margin-left:5px}
 .bar .seg button.on b{color:var(--mut)}
 .bar input{height:38px;flex:1 1 160px;width:auto}
-.overview{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0 0}
+.overview{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0 0}
+@media (max-width:420px){.overview{gap:6px}.ov{padding:8px 8px}.ov b{font-size:18px}.ov span{font-size:11px}}
 .ov{border:1px solid var(--line);border-radius:12px;padding:9px 12px;background:var(--surface);min-width:0}
 .ov b{display:block;font-size:20px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.2}
 .ov span{font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
-.ov.node b{color:var(--node)}.ov.ct b{color:var(--ct)}
+.ov.node b{color:var(--node)}.ov.ct b{color:var(--ct)}.ov.py b{color:var(--py)}
+.kind .tpl.py:hover{border-color:color-mix(in srgb,var(--py) 50%,var(--line))}
 .start{display:grid;gap:10px;max-width:420px;margin:18px auto 0;text-align:left}
 .toggle:hover{border-color:var(--faint)}
 .empty{text-align:center;padding:48px 16px;color:var(--mut);animation:fadeIn .3s var(--ease)}
@@ -358,7 +361,7 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
   #apps .list .item:hover{border-color:var(--faint)}
   .overview{gap:12px}.ov{padding:12px 16px}.ov b{font-size:24px}
   .bar .seg{flex:0 1 420px}
-  .kind{grid-template-columns:1fr 1fr}
+  .kind{grid-template-columns:repeat(3,1fr)}
   .start{max-width:720px}
   .tpls{grid-template-columns:repeat(3,1fr)}
   dialog{max-width:720px;max-height:90vh}
@@ -379,6 +382,7 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
   pre{height:calc(100vh - 330px)}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after,dialog::backdrop{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+@media (max-width:440px){.chip{font-size:0;gap:0;padding:0 9px}.chip .avatar{font-size:10px}.brand span{display:none}}
 </style>
 </head>
 <body>
@@ -419,6 +423,7 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
   <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></symbol>
   <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="i-py" viewBox="0 0 24 24"><path d="M12 3H9.5A3 3 0 0 0 6.5 6v2.5H12v1H5.5a2.5 2.5 0 0 0-2.5 2.5v2.5a2.5 2.5 0 0 0 2.5 2.5h1.5v-2.5a3 3 0 0 1 3-3h4.5a2.5 2.5 0 0 0 2.5-2.5V6a3 3 0 0 0-3-3z"/><path d="M12 21h2.5a3 3 0 0 0 3-3v-2.5H12v-1h6.5a2.5 2.5 0 0 0 2.5-2.5V9.5A2.5 2.5 0 0 0 18.5 7H17v2.5a3 3 0 0 1-3 3H9.5A2.5 2.5 0 0 0 7 15v3a3 3 0 0 0 3 3z"/><circle cx="9.5" cy="5.6" r=".5"/><circle cx="14.5" cy="18.4" r=".5"/></symbol>
   <symbol id="i-term" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M7 9.5l3 2.5-3 2.5M12.5 15H17"/></symbol>
   <symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></symbol>
@@ -433,6 +438,7 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
   <button class="ni on" data-go="apps"><svg><use href="#i-box"/></svg>Apps<span class="cnt" id="navApps"></span></button>
   <div class="nh">Créer</div>
   <button class="ni" data-go="addNode"><svg><use href="#i-code"/></svg>App Node.js</button>
+  <button class="ni" data-go="addPy"><svg><use href="#i-py"/></svg>App Python</button>
   <button class="ni" data-go="addCt"><svg><use href="#i-layers"/></svg>Conteneur (image Docker)</button>
   <div class="nh">Outils</div>
   <button class="ni" data-go="terminal"><svg><use href="#i-term"/></svg>Terminal<span class="cnt" id="navTerm"></span></button>
@@ -494,6 +500,8 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
 // thème choisi (Système → Apparence) ; par défaut celui du téléphone
 try { const th = localStorage.getItem('dn_theme'); if (th === 'light' || th === 'dark') document.documentElement.dataset.theme = th; } catch (_) {}
 const $ = (s, el = document) => el.querySelector(s);
+/** Retire les codes couleur des terminaux (\x1b[31m…) des logs affichés en texte. */
+const stripAnsi = (t) => String(t).replace(/\x1b\[[0-9;?]*[ -\/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)|\x1b[()][A-Z0-9]|\r(?!\n)/g, '');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ic = (n, cls = '') => `<svg class="${cls}"><use href="#i-${n}"/></svg>`;
 const enc = encodeURIComponent;
@@ -589,11 +597,13 @@ async function loadGit() {
 
 let lastRefresh = 0;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const kindOf = (a) => (a && a.container ? 'ct' : 'node');
+const kindOf = (a) => (a && a.container ? 'ct' : a && a.lang === 'python' ? 'py' : 'node');
+const KIND_ICON = { node: 'code', py: 'py', ct: 'layers' };
+const KIND_NAME = { node: 'Node.js', py: 'Python', ct: 'Conteneur' };
 const statusClass = (a) => (a.busy ? 'busy' : a.installError || (a.health && a.health.ok === false) ? 'crashed' : a.status);
 /** Icône du type d'app (Node.js ou conteneur), avec son état en pastille. */
-const avatar = (a, dot = true) => `<span class="av ${kindOf(a)}">${ic(a && a.container ? 'layers' : 'code')}${dot && a ? `<span class="dot ${esc(statusClass(a))}"></span>` : ''}</span>`;
-const kindAvatar = (k) => `<span class="av ${k}">${ic(k === 'ct' ? 'layers' : 'code')}</span>`;
+const avatar = (a, dot = true) => `<span class="av ${kindOf(a)}">${ic(KIND_ICON[kindOf(a)])}${dot && a ? `<span class="dot ${esc(statusClass(a))}"></span>` : ''}</span>`;
+const kindAvatar = (k) => `<span class="av ${k}">${ic(KIND_ICON[k] || 'code')}</span>`;
 /** D'où vient l'app : image, dépôt, archive, paquet, dossier… */
 const origin = (a) => (a.container ? a.container.ref
   : a.repo ? a.repo.replace(/^https?:\/\/(www\.)?/, '').replace(/\.git$/, '')
@@ -604,10 +614,12 @@ const mainPort = (a) => (a.ports && a.ports[0] ? a.ports[0].port : a.status === 
 const kindCards = () => `<div class="kind">
   <button class="tpl node" data-k="node">${kindAvatar('node')}<div class="grow"><b>App Node.js</b><span>Votre code JavaScript : installé, lancé et mis à jour comme sur un ordinateur.</span>
     <ul><li>Dépôt Git</li><li>Modèle</li><li>Archive</li><li>npm</li><li>Dossier</li></ul></div></button>
+  <button class="tpl py" data-k="py" ${info.python === null ? 'disabled' : ''}>${kindAvatar('py')}<div class="grow"><b>App Python</b><span>${info.python === null ? 'Python est introuvable sur cet appareil.' : 'Directement sur le téléphone, sans conteneur : environnement virtuel et pip gérés pour vous.'}</span>
+    <ul><li>Flask</li><li>FastAPI</li><li>Django</li><li>Bots</li><li>Scripts</li></ul></div></button>
   <button class="tpl ct" data-k="ct" ${info.containers === false ? 'disabled' : ''}>${kindAvatar('ct')}<div class="grow"><b>Conteneur</b><span>${info.containers === false ? 'Indisponible sur cet appareil (proot introuvable).' : 'N’importe quelle image Docker, sans root ni machine virtuelle.'}</span>
     <ul><li>EJBCA</li><li>Nginx</li><li>Redis</li><li>MariaDB</li><li>n8n</li><li>Debian…</li></ul></div></button>
 </div>`;
-const pickKind = (e) => { const it = e.target.closest('.kind .tpl'); if (!it || it.disabled) return false; if (it.dataset.k === 'ct') openAddContainer(); else openAddNode(); return true; };
+const pickKind = (e) => { const it = e.target.closest('.kind .tpl'); if (!it || it.disabled) return false; if (it.dataset.k === 'ct') openAddContainer(); else openAddNode(it.dataset.k === 'py' ? 'python' : 'node'); return true; };
 
 let filter = 'all'; let query = '';
 try { filter = localStorage.getItem('dn_filter') || 'all'; } catch (_) {}
@@ -619,9 +631,10 @@ function drawBar() {
   if (!$('#flt', bar)) {
     bar.innerHTML = `<div class="overview">
         <button class="ov tpl" data-f="all"><b id="ovRun"></b><span>en ligne</span></button>
-        <button class="ov tpl node" data-f="node"><b id="ovNode"></b><span>apps Node.js</span></button>
-        <button class="ov tpl ct" data-f="ct"><b id="ovCt"></b><span>conteneurs</span></button></div>
-      <div class="bar"><div class="seg" id="flt"><button data-f="all">Tout<b id="fAll"></b></button><button data-f="node">Node.js<b id="fNode"></b></button><button data-f="ct">Conteneurs<b id="fCt"></b></button></div>
+        <button class="ov tpl node" data-f="node"><b id="ovNode"></b><span>Node.js</span></button>
+        <button class="ov tpl py" data-f="py"><b id="ovPy"></b><span>Python</span></button>
+        <button class="ov tpl ct" data-f="ct" title="Conteneurs (images Docker)"><b id="ovCt"></b><span>Docker</span></button></div>
+      <div class="bar"><div class="seg" id="flt"><button data-f="all">Tout<b id="fAll"></b></button><button data-f="node">Node.js<b id="fNode"></b></button><button data-f="py">Python<b id="fPy"></b></button><button data-f="ct">Conteneurs<b id="fCt"></b></button></div>
         <input id="appQ" type="search" placeholder="Rechercher…" autocomplete="off" autocapitalize="off" spellcheck="false" hidden></div>`;
     bar.onclick = (e) => {
       const f = e.target.closest('[data-f]'); if (!f) return;
@@ -630,10 +643,10 @@ function drawBar() {
     };
     $('#appQ', bar).oninput = (e) => { query = e.target.value.trim().toLowerCase(); shown.clear(); refresh(); };
   }
-  const n = apps.filter((a) => !a.container).length; const c = apps.length - n;
+  const n = apps.filter((a) => kindOf(a) === 'node').length; const pyn = apps.filter((a) => kindOf(a) === 'py').length; const c = apps.filter((a) => a.container).length;
   $('#ovRun', bar).textContent = `${apps.filter((a) => a.status === 'running').length}/${apps.length}`;
-  $('#ovNode', bar).textContent = n; $('#ovCt', bar).textContent = c;
-  $('#fAll', bar).textContent = apps.length; $('#fNode', bar).textContent = n; $('#fCt', bar).textContent = c;
+  $('#ovNode', bar).textContent = n; $('#ovPy', bar).textContent = pyn; $('#ovCt', bar).textContent = c;
+  $('#fAll', bar).textContent = apps.length; $('#fNode', bar).textContent = n; $('#fPy', bar).textContent = pyn; $('#fCt', bar).textContent = c;
   bar.querySelectorAll('#flt button').forEach((x) => x.classList.toggle('on', x.dataset.f === filter));
   $('#appQ', bar).hidden = apps.length < 5 && !query;
 }
@@ -657,8 +670,8 @@ async function refresh() {
   const list = apps.filter((a) => (filter === 'all' || kindOf(a) === filter)
     && (!query || `${a.name} ${origin(a)}`.toLowerCase().includes(query)));
   if (!list.length) {
-    el.innerHTML = `<div class="empty" style="padding:36px 16px"><p>${query ? `Aucune app ne correspond à « ${esc(query)} ».` : filter === 'ct' ? 'Aucun conteneur pour l’instant.' : 'Aucune app Node.js pour l’instant.'}</p>
-      ${query ? '' : `<button class="btn" data-add="${filter}">${ic('plus')}${filter === 'ct' ? 'Nouveau conteneur' : 'Nouvelle app Node.js'}</button>`}</div>`;
+    el.innerHTML = `<div class="empty" style="padding:36px 16px"><p>${query ? `Aucune app ne correspond à « ${esc(query)} ».` : filter === 'ct' ? 'Aucun conteneur pour l’instant.' : `Aucune app ${KIND_NAME[filter] || ''} pour l’instant.`}</p>
+      ${query ? '' : `<button class="btn" data-add="${filter}">${ic('plus')}${filter === 'ct' ? 'Nouveau conteneur' : `Nouvelle app ${KIND_NAME[filter] || ''}`}</button>`}</div>`;
     return;
   }
   let k = 0;
@@ -681,7 +694,7 @@ async function refresh() {
 }
 $('#apps').addEventListener('click', (e) => {
   if (pickKind(e)) return;
-  const add = e.target.closest('[data-add]'); if (add) { if (add.dataset.add === 'ct') openAddContainer(); else openAddNode(); return; }
+  const add = e.target.closest('[data-add]'); if (add) { if (add.dataset.add === 'ct') openAddContainer(); else openAddNode(add.dataset.add === 'py' ? 'python' : 'node'); return; }
   if (e.target.closest('a.toggle')) return; // lien « ouvrir » : laissé au navigateur
   const item = e.target.closest('.item'); if (!item) return;
   const n = item.dataset.n; const t = e.target.closest('.toggle');
@@ -797,7 +810,7 @@ function paneLogs(n, el) {
   const pre = $('#lg', el); let text = ''; let first = true;
   const render = () => {
     const atBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 40;
-    pre.textContent = text.trim() ? text : 'Aucun log pour le moment.';
+    pre.textContent = text.trim() ? stripAnsi(text) : 'Aucun log pour le moment.';
     if (atBottom || first) pre.scrollTop = pre.scrollHeight; first = false;
   };
   const load = async () => {
@@ -1109,7 +1122,7 @@ async function paneTerm(n, el) {
     <button class="btn primary block" id="tLive" style="margin-bottom:6px">${ic('term')}Ouvrir le terminal ${ta.container ? 'dans le conteneur' : 'de l’app'}</button>
     <p class="hint" style="margin:0 2px 14px">Un vrai terminal (couleurs, vim, top, nano…)${ta.container ? ' : bash ou sh de l’image, en root.' : ' dans le dossier de l’app, avec ses variables.'} Il continue en arrière-plan.</p>
     <div class="section" style="margin-top:0">Commande rapide</div>
-    <form id="tF" class="row" style="margin:0 0 8px"><input id="tCmd" class="grow" style="font-family:var(--mono)" placeholder="${(apps.find((x) => x.name === n) || {}).container ? 'apk add curl · apt-get install …' : 'npm run admin -- liste'}" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="go">
+    <form id="tF" class="row" style="margin:0 0 8px"><input id="tCmd" class="grow" style="font-family:var(--mono)" placeholder="${(apps.find((x) => x.name === n) || {}).container ? 'apk add curl · apt-get install …' : (apps.find((x) => x.name === n) || {}).lang === 'python' ? 'pip install requests · python3 manage.py migrate' : 'npm run admin -- liste'}" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" enterkeyhint="go">
       <button class="btn primary" id="tRun">${ic('play')}Lancer</button></form>
     <label class="check" style="margin:0 0 8px"><input type="checkbox" id="tPause"><span class="grow">Arrêter l’app pendant la commande, puis la relancer<span class="hint" id="tPauseH" style="display:block;margin:0"></span></span></label>
     <div id="tChips" style="display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:6px;scrollbar-width:none"></div>
@@ -1449,7 +1462,7 @@ function paneSettings(n, el) {
   <div class="card" style="margin-top:16px"><h3>${ic('db')}Base PostgreSQL</h3><div id="appDb"></div></div>
   <div class="card" style="margin-top:16px"><h3>${ic('wifi')}Réseau local</h3><div id="appNet"></div></div>
   <div class="card" style="margin-top:16px"><h3>${ic('globe')}Accès depuis Internet</h3><div id="appTun"></div></div>
-  <div class="actions" style="margin-top:16px">${ct ? `<button class="btn sm" id="sRecreate">${ic('restart')}Recréer le conteneur</button>` : '<button class="btn sm" id="sInst">npm install</button>'}<button class="btn sm danger" id="sDel">Supprimer ${ct ? 'le conteneur' : 'l’app'}</button></div>`;
+  <div class="actions" style="margin-top:16px">${ct ? `<button class="btn sm" id="sRecreate">${ic('restart')}Recréer le conteneur</button>` : `<button class="btn sm" id="sInst">${a.lang === 'python' ? 'pip install' : 'npm install'}</button>`}<button class="btn sm danger" id="sDel">Supprimer ${ct ? 'le conteneur' : 'l’app'}</button></div>`;
   const reload = async (tab = 'settings') => { apps = await api('GET', '/api/apps').catch(() => apps); openApp(n, tab); };
   const drawSec = () => {
     const box = $('#appSec', el); const keys = Object.keys(a.secrets || {});
@@ -1694,6 +1707,11 @@ const STEPS = {
     { id: 'fs', t: 'Création du système de fichiers', re: /Création du système de fichiers|extraite/ },
     { id: 'run', t: 'Démarrage', re: /Démarrage du conteneur|Ports < 1024/ },
   ],
+  py: [
+    { id: 'src', t: 'Récupération du code', re: /git clone|Téléchargement|archive|Synchronis|copi/i },
+    { id: 'deps', t: 'Environnement Python (pip)', re: /-m venv|pip install|Pas de dépendances Python/ },
+    { id: 'run', t: 'Démarrage', re: /Démarrage :/ },
+  ],
   node: [
     { id: 'src', t: 'Récupération du code', re: /git clone|Téléchargement|archive|Synchronis|copi/i },
     { id: 'deps', t: 'Dépendances (npm install)', re: /\$ npm (ci|install)|Pas de package\.json/ },
@@ -1701,7 +1719,7 @@ const STEPS = {
     { id: 'run', t: 'Démarrage', re: /Démarrage :/ },
   ],
 };
-const cleanLine = (l) => l.replace(/^\[droidnode [^\]]+\]\s*/, '').trim();
+const cleanLine = (l) => stripAnsi(l).replace(/^\[droidnode [^\]]+\]\s*/, '').trim();
 
 /**
  * Lance l'ajout et montre chaque étape en direct (logs de l'app), avec une barre de progression
@@ -1819,7 +1837,7 @@ async function runInstall(body, kind, btn) {
   $('#iMsg', b).className = 'hint ok';
   $('#iMsg', b).textContent = body.start === false ? 'Prête. Démarrez-la quand vous voulez.' : 'C’est en marche.';
   const port = a && mainPort(a);
-  $('#iAct', b).innerHTML = `<button class="btn primary" id="iOpen">${ic(kind === 'ct' ? 'layers' : 'code')}Ouvrir ${kind === 'ct' ? 'le conteneur' : 'l’app'}</button>
+  $('#iAct', b).innerHTML = `<button class="btn primary" id="iOpen">${ic(KIND_ICON[kind])}Ouvrir ${kind === 'ct' ? 'le conteneur' : 'l’app'}</button>
     ${port ? `<a class="btn" href="http://127.0.0.1:${port}/" target="_blank" rel="noopener">${ic('ext')}Port ${port}</a>` : ''}`;
   $('#iOpen', b).onclick = () => openApp(body.name, kind === 'ct' ? 'ct' : 'logs');
 }
@@ -1831,11 +1849,11 @@ function openAdd() {
   b.querySelector('.kind').onclick = pickKind;
 }
 
-async function openAddNode() {
+async function openAddNode(lang = 'node') {
   await loadGit();
-  const gh = github();
-  const b = sheet('Nouvelle app Node.js', `
-    <div class="tabs"><button data-s="repos" ${gh ? '' : 'hidden'}>Mes dépôts</button><button data-s="url">URL Git</button><button data-s="tpl">Modèle</button><button data-s="zip">Archive</button><button data-s="npm">npm</button><button data-s="dir">Dossier</button></div>
+  const gh = github(); const isPy = lang === 'python';
+  const b = sheet(isPy ? 'Nouvelle app Python' : 'Nouvelle app Node.js', `
+    <div class="tabs"><button data-s="repos" ${gh ? '' : 'hidden'}>Mes dépôts</button><button data-s="url">URL Git</button><button data-s="tpl">Modèle</button><button data-s="zip">Archive</button>${isPy ? '' : '<button data-s="npm">npm</button>'}<button data-s="dir">Dossier</button></div>
     <form id="fAdd" autocomplete="off">
       <div id="srcRepos" hidden><input id="q" placeholder="Rechercher un dépôt…"><div class="repos" id="repoList"><p class="hint" style="padding:10px">Chargement…</p></div></div>
       <div id="srcUrl" hidden><input name="url" placeholder="utilisateur/projet ou https://…" inputmode="url"><p class="hint" id="probe">${gh || gitState.accounts.length ? 'Collez l’adresse du dépôt, public ou privé.' : 'Dépôt privé ? <a href="#" id="lnkGit">Connectez Git</a> d’abord.'}</p></div>
@@ -1855,18 +1873,19 @@ async function openAddNode() {
       <div class="row"><div class="grow"><label class="f">Nom</label><input name="name" required pattern="[a-zA-Z0-9][a-zA-Z0-9._\\-]*" placeholder="mon-api"></div>
         <div style="width:110px"><label class="f">Port</label><input name="port" type="number" inputmode="numeric" placeholder="auto"></div></div>
       <details><summary>Options avancées</summary>
-        <label class="f">Commande de lancement</label><input name="script" placeholder="auto (npm start)">
+        <label class="f">Commande de lancement</label><input name="script" placeholder="${isPy ? 'auto (python3 app.py, uvicorn, flask, Django…)' : 'auto (npm start)'}">
         <label class="f">Commande de build</label><input name="build" placeholder="auto">
-        <label class="check"><input type="checkbox" name="install" checked>Installer les dépendances (npm install)</label>
+        <label class="check"><input type="checkbox" name="install" checked>Installer les dépendances (${isPy ? 'environnement virtuel + pip' : 'npm install'})</label>
         <label class="check"><input type="checkbox" name="autostart">Démarrer avec DroidNode</label>
       </details>
       <label class="check"><input type="checkbox" name="start" checked>Démarrer après l’installation</label>
       <button class="btn primary block" id="addBtn">Installer</button>
-      <p class="hint">Le clonage et l’installation peuvent prendre une minute : vous suivrez chaque étape.</p>
-    </form>`, { icon: kindAvatar('node'), sub: 'Git, modèle, archive, npm ou dossier' });
+      <p class="hint">${isPy ? 'Un projet Python est reconnu tout seul (requirements.txt, pyproject.toml, *.py) : ' : ''}Le clonage et l’installation peuvent prendre une minute : vous suivrez chaque étape.</p>
+    </form>`, { icon: kindAvatar(isPy ? 'py' : 'node'), sub: isPy ? `Python ${info.python || ''} · Git, modèle, archive ou dossier` : 'Git, modèle, archive, npm ou dossier' });
   const f = $('#fAdd', b); let src = gh ? 'repos' : 'url'; let probeT; let probeId = 0; let tpl = null;
-  const TPL_ICON = { box: 'box', code: 'code', globe: 'globe', db: 'db', chat: 'chat' };
-  api('GET', '/api/templates').then((list) => {
+  const TPL_ICON = { box: 'box', code: 'code', globe: 'globe', db: 'db', chat: 'chat', py: 'py' };
+  api('GET', '/api/templates').then((all) => {
+    const list = all.filter((t) => (t.lang || 'node') === lang);
     const box = $('#tplList', b);
     box.innerHTML = list.map((t) => `<button type="button" class="tpl" data-id="${esc(t.id)}"><b>${ic(TPL_ICON[t.icon] || 'box')}${esc(t.title)}</b><span>${esc(t.description)}</span></button>`).join('');
     box.onclick = (e) => {
@@ -1959,7 +1978,7 @@ async function openAddNode() {
       else return toast('Choisissez un fichier ou collez une adresse', true);
     } else if (src === 'npm') { body.npm = d.get('npmpkg').trim(); if (!body.npm) return toast('Indiquez un paquet npm', true); }
     else { body.repo = f.url.value.trim(); body.branch = d.get('branch') || undefined; if (!body.repo) return toast(src === 'repos' ? 'Choisissez un dépôt' : 'Indiquez une URL', true); }
-    runInstall(body, 'node', $('#addBtn', b));
+    runInstall(body, isPy ? 'py' : 'node', $('#addBtn', b));
   };
 }
 $('#btnAdd').onclick = openAdd;
@@ -2582,7 +2601,7 @@ function xTabs() {
   const el = $('#xTabs');
   el.innerHTML = X.list.map((t) => {
     const a = t.app && apps.find((x) => x.name === t.app);
-    return `<button class="xtab ${t.id === X.cur ? 'on' : ''} ${X.dead.has(t.id) ? 'dead' : ''}" data-id="${t.id}">${ic(!t.app ? 'term' : a && a.container ? 'layers' : 'code')}${esc(t.title)}<span class="x" data-x="${t.id}" aria-label="Fermer">${ic('x')}</span></button>`;
+    return `<button class="xtab ${t.id === X.cur ? 'on' : ''} ${X.dead.has(t.id) ? 'dead' : ''}" data-id="${t.id}">${ic(!t.app ? 'term' : KIND_ICON[kindOf(a)])}${esc(t.title)}<span class="x" data-x="${t.id}" aria-label="Fermer">${ic('x')}</span></button>`;
   }).join('');
   const on = el.querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   $('#navTerm').textContent = X.list.filter((t) => !X.dead.has(t.id)).length || '';
@@ -2689,7 +2708,7 @@ const navOpen = (on) => { nav.classList.toggle('open', on); shade.classList.togg
 $('#btnNav').onclick = () => navOpen(true);
 shade.onclick = () => navOpen(false);
 nav.querySelectorAll('.ni,.nh').forEach((x, i) => x.style.setProperty('--i', i));
-const NAV = { apps: () => {}, terminal: () => xOpen(null), addNode: () => openAddNode(), addCt: () => openAddContainer(), containers: openContainers, alerts: openAlerts, db: openDatabases, net: openNetwork, internet: openInternet, git: openGitSettings, backups: openBackups, journal: openJournal, system: openSystem, add: openAdd,
+const NAV = { apps: () => {}, terminal: () => xOpen(null), addNode: () => openAddNode('node'), addPy: () => openAddNode('python'), addCt: () => openAddContainer(), containers: openContainers, alerts: openAlerts, db: openDatabases, net: openNetwork, internet: openInternet, git: openGitSettings, backups: openBackups, journal: openJournal, system: openSystem, add: openAdd,
   updateAll: () => act(null, () => api('POST', '/api/update-all'), (r) => Object.entries(r).map(([k, v]) => `${k} : ${v.error ? 'erreur' : v.updated ? 'mise à jour' : 'à jour'}`).join(' · ') || 'Aucune app Git') };
 nav.addEventListener('click', (e) => {
   const b = e.target.closest('[data-go]'); if (!b) return;
