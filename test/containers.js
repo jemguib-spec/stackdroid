@@ -115,6 +115,9 @@ function hostShell() {
   assert.strictEqual(r('localhost:5000/x/y').registry, 'localhost:5000');
   assert.throws(() => r(''), /Indiquez une image/);
   assert.throws(() => r('nginx@sha256:xyz'), /Empreinte/);
+  for (const [cmd, yes] of [[['bash'], true], [['/bin/sh', '-l'], true], [['/usr/bin/bash'], true], [['bash', '-c', 'x'], false], [['nginx'], false]]) {
+    assert.strictEqual(containers.interactive({ container: { image: { cmd } } }), yes, cmd.join(' '));
+  }
   assert.deepStrictEqual(containers.splitArgs(`sh -c "echo 'a b' \\"c\\"" ''`), ['sh', '-c', `echo 'a b' "c"`, '']);
 
   // --- image de test ---
@@ -223,6 +226,26 @@ function hostShell() {
     await m.start('demo');
     await logs(/custom-cmd/);
     assert.deepStrictEqual(m.view('demo').container.mounts.map((x) => x.guest), ['/data', '/cache']);
+    // image « système » (commande = shell interactif) : reste allumée au lieu de redémarrer en boucle
+    process.env.DROIDNODE_FAKE_CGROUP = '1';
+    await m.stop('demo');
+    m.update_config('demo', { container: { cmd: '/bin/sh -l' } });
+    assert.strictEqual(containers.interactive(m.apps.demo), true);
+    await m.start('demo');
+    await logs(/Image système/);
+    await new Promise((r) => setTimeout(r, 1500));
+    assert.strictEqual(m.runtime('demo').status, 'running', 'toujours en marche');
+    assert.strictEqual(m.runtime('demo').restarts, 0);
+    assert.strictEqual(m.view('demo').container.interactive, true);
+    // cgroups fournis (Java, EJBCA les lisent au démarrage)
+    const j2 = (await m.runCommand('demo', 'read a < /sys/fs/cgroup/memory.max; read b < /sys/fs/cgroup/memory/memory.limit_in_bytes; echo "cg=$a/$b"')).id;
+    for (let i = 0; i < 50 && !m.job('demo', j2).done; i++) await new Promise((ok) => setTimeout(ok, 100));
+    assert.match(m.jobOutput('demo', j2).out, new RegExp(`cg=${os.totalmem()}/${os.totalmem()}`));
+    await m.stop('demo');
+    assert.strictEqual(m.runtime('demo').status, 'stopped');
+    m.update_config('demo', { container: { cmd: 'echo custom-cmd' } });
+    assert.strictEqual(containers.interactive(m.apps.demo), false);
+    delete process.env.DROIDNODE_FAKE_CGROUP;
     // sauvegarde : seulement les volumes (l'image se retélécharge)
     const { Backup } = require('../src/backup');
     const bk = await new Backup({ manager: m, network: { shares: [] }, tunnels: { conf: {} }, version: 't' }).build({ databases: false });

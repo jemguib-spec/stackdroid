@@ -635,7 +635,9 @@ class Manager {
       const blocked = cp.filter((x) => x.blocked); const moved = cp.filter((x) => x.port !== x.requested);
       if (blocked.length) this.sys(name, `Attention : port(s) ${blocked.map((x) => x.requested).join(', ')} interdits sans root sur Android ; réglez le service sur un port ≥ 1024 (variables d'environnement ou fichier de configuration dans un volume)`);
       if (moved.length) this.sys(name, `Ports < 1024 interdits sans root : ${moved.map((x) => `${x.requested} → ${x.port}`).join(', ')}`);
-      child = spawn(l.cmd, l.args, { cwd: l.cwd, env: l.env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+      // entrée gardée ouverte (jamais écrite) : un programme qui la lit attend au lieu de s'arrêter
+      child = spawn(l.cmd, l.args, { cwd: l.cwd, env: l.env, detached: true, stdio: ['pipe', 'pipe', 'pipe'] });
+      child.stdin.on('error', () => {});
       rt.cports = [];
       setTimeout(() => this.probeContainerPorts(name), 1500).unref?.();
     } else {
@@ -1245,6 +1247,7 @@ class Manager {
       mounts: containers.volumes(app).map((v) => ({ guest: v.guest, host: v.host, named: v.named })),
       declaredPorts: containers.ports(app),
       ready: containers.ready(app),
+      interactive: c.image ? containers.interactive(app) : false,
       available: containers.available(),
     };
   }

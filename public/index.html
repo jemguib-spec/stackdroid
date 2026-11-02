@@ -1594,6 +1594,9 @@ async function paneContainer(n, el) {
   const a = apps.find((x) => x.name === n); const c = a.container; const img = c.image || {};
   const open = new Set((a.ports || []).map((p) => p.port));
   el.innerHTML = `
+    ${c.interactive ? `<div class="card" style="margin:0 0 12px;border-color:color-mix(in srgb,var(--ct) 45%,var(--line))"><b>${ic('term')} Image système</b>
+      <p class="hint" style="margin:6px 0 10px">${esc(c.ref)} n’a pas de service à lancer (sa commande est un shell). Le conteneur reste allumé et prêt : utilisez-le par le Terminal (apt, apk, python…), ou réglez une commande à lancer dans Réglages.</p>
+      <button class="btn primary sm" id="cTerm2">${ic('term')}Ouvrir le terminal</button></div>` : ''}
     ${!c.available ? '<div class="card errbox" style="margin:0 0 12px"><b>Conteneurs indisponibles</b><p class="hint" style="margin:6px 0 0">proot est introuvable sur cet appareil.</p></div>' : ''}
     <dl class="kv">
       <dt>Image</dt><dd>${esc(c.ref)}</dd>
@@ -1617,6 +1620,7 @@ async function paneContainer(n, el) {
     <div class="actions" style="margin-top:12px"><button class="btn primary" id="cTerm">${ic('term')}Terminal</button><button class="btn" id="cUp">${ic('pull')}Mettre à jour l’image</button><button class="btn" id="cRe">${ic('restart')}Recréer le conteneur</button></div>
     <p class="hint">Le terminal s’ouvre DANS le conteneur, en root : <code>apk add …</code>, <code>apt-get install …</code>, vim, top…</p>`;
   $('#cTerm', el).onclick = () => xOpen(n);
+  $('#cTerm2', el) && ($('#cTerm2', el).onclick = () => xOpen(n));
   $('#cUp', el).onclick = (e) => act(e.currentTarget, () => api('POST', `/api/apps/${enc(n)}/update`), (r) => r.updated ? 'Image mise à jour, conteneur recréé' : 'Déjà à jour').then(() => setTimeout(() => openApp(n, 'ct'), 200));
   $('#cRe', el).onclick = (e) => recreateContainer(e.currentTarget, n).then(() => setTimeout(() => openApp(n, 'ct'), 200));
 }

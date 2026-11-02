@@ -12,6 +12,7 @@
 //  - Données : les dossiers « VOLUME » de l'image (et ceux ajoutés à la main) vivent dans
 //    <app>/volumes et sont conservés quand le conteneur est recréé ou que l'image est mise à jour.
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const zlib = require('zlib');
@@ -557,11 +558,29 @@ function splitArgs(s) {
 
 /** Commande lancée dans le conteneur : ENTRYPOINT + CMD (chacun remplaçable). */
 function argv(app) {
+  const a = imageArgv(app);
+  // Image « système » (debian, ubuntu, alpine…) : sa commande n'est qu'un shell interactif, qui
+  // s'arrête aussitôt sans clavier (comme docker run sans -it). Le conteneur reste donc allumé,
+  // prêt, et on s'en sert par le Terminal (ou en réglant une commande).
+  if (interactive(app)) {
+    // attente sans aucun programme externe : l'entrée reste ouverte (le démon n'y écrit jamais)
+    return ['/bin/sh', '-c', `echo "[DroidNode] Image système (${a.join(' ')}) : le conteneur reste prêt. Ouvrez le Terminal pour l'utiliser, ou réglez une commande à lancer."; while read -r _; do :; done`];
+  }
+  return a;
+}
+/** ENTRYPOINT + CMD tels que réglés (ou ceux de l'image). */
+function imageArgv(app) {
   const c = app.container || {}; const img = c.image || {};
   const ep = c.entrypoint != null && c.entrypoint !== '' ? splitArgs(c.entrypoint) : (img.entrypoint || []);
   const cmd = c.cmd != null && c.cmd !== '' ? splitArgs(c.cmd) : (img.cmd || []);
   const a = [...ep, ...cmd];
   return a.length ? a : ['/bin/sh'];
+}
+const SHELL_RE = /^(\/usr)?(\/bin\/)?(bash|sh|ash|dash|zsh|fish|ksh|mksh)$/;
+/** La commande n'est qu'un shell interactif (bash, sh -l…) : rien à lancer en service. */
+function interactive(app) {
+  const a = imageArgv(app);
+  return SHELL_RE.test(a[0] || '') && a.slice(1).every((x) => /^-(l|i|il|li|-login)$/.test(x));
 }
 
 /** « 1000 », « 1000:1000 », « nginx », « app:app » → « uid:gid » d'après /etc/passwd et /etc/group du rootfs. */
@@ -594,6 +613,60 @@ function ports(app) {
     // sans root, un port < 1024 est refusé : proot le décale (80 → 2080), sinon le service ne pourra pas l'ouvrir
     return shift ? { requested: p, port: p + shift } : { requested: p, port: p, blocked: true };
   });
+}
+
+/**
+ * cgroups : Android n'en donne pas aux apps. Beaucoup d'images les lisent au démarrage pour régler
+ * la mémoire (Java, EJBCA : « Expected cgroup file not found ») : on fournit des fichiers plausibles,
+ * en v2 et en v1 — mémoire = RAM du téléphone, processeur sans limite.
+ */
+function fakeCgroup() {
+  const real = ['/sys/fs/cgroup/memory.max', '/sys/fs/cgroup/memory/memory.limit_in_bytes'].some((f) => { try { fs.readFileSync(f); return true; } catch (_) { return false; } });
+  if (real && !isAndroid && process.env.DROIDNODE_FAKE_CGROUP !== '1') return null;
+  const dir = path.join(CACHE, 'cgroup');
+  const mem = String(os.totalmem());
+  const cpus = Math.max(1, (os.cpus() || []).length);
+  const files = {
+    // v2 (racine unifiée)
+    'cgroup.controllers': 'cpuset cpu io memory pids\n',
+    'cgroup.subtree_control': '',
+    'cgroup.procs': '',
+    'memory.max': `${mem}\n`,
+    'memory.high': 'max\n',
+    'memory.low': '0\n',
+    'memory.min': '0\n',
+    'memory.current': `${Math.round(os.totalmem() - os.freemem())}\n`,
+    'memory.swap.max': 'max\n',
+    'memory.stat': 'anon 0\nfile 0\n',
+    'cpu.max': 'max 100000\n',
+    'cpu.weight': '100\n',
+    'cpuset.cpus.effective': `0-${cpus - 1}\n`,
+    'pids.max': 'max\n',
+    // v1 (une hiérarchie par contrôleur)
+    'memory/memory.limit_in_bytes': `${mem}\n`,
+    'memory/memory.usage_in_bytes': `${Math.round(os.totalmem() - os.freemem())}\n`,
+    'memory/memory.max_usage_in_bytes': `${mem}\n`,
+    'memory/memory.soft_limit_in_bytes': '9223372036854771712\n',
+    'memory/memory.memsw.limit_in_bytes': '9223372036854771712\n',
+    'memory/memory.stat': 'cache 0\nrss 0\nhierarchical_memory_limit ' + mem + '\n',
+    'cpu/cpu.cfs_quota_us': '-1\n',
+    'cpu/cpu.cfs_period_us': '100000\n',
+    'cpu/cpu.shares': '1024\n',
+    'cpuacct/cpuacct.usage': '0\n',
+    'cpuset/cpuset.cpus': `0-${cpus - 1}\n`,
+    'pids/pids.max': 'max\n',
+  };
+  try {
+    for (const [f, text] of Object.entries(files)) {
+      const p = path.join(dir, f);
+      fs.mkdirSync(path.dirname(p), { recursive: true });
+      fs.writeFileSync(p, text);
+    }
+    // anciens noms combinés : cpu,cpuacct
+    const combo = path.join(dir, 'cpu,cpuacct');
+    if (!fs.existsSync(combo)) fs.symlinkSync('cpu', combo);
+  } catch (_) { return null; }
+  return dir;
 }
 
 /** /proc illisibles sur Android : remplacés par des fichiers plausibles (comme proot-distro). */
@@ -643,6 +716,8 @@ function launch(app, env = {}, command = null, { raw = false } = {}) {
   const binds = ['/dev', '/proc', '/sys', '/dev/urandom:/dev/random',
     `${path.join(meta, 'shm')}:/dev/shm`, `${path.join(meta, 'resolv.conf')}:/etc/resolv.conf`, `${path.join(meta, 'hosts')}:/etc/hosts`];
   if (isAndroid) binds.push(...fakeProc());
+  const cg = fakeCgroup();
+  if (cg) binds.push(`${cg}:/sys/fs/cgroup`);
   for (const v of volumes(app)) { fs.mkdirSync(v.host, { recursive: true }); binds.push(`${v.host}:${v.guest}`); }
   for (const b of binds) args.push('-b', b);
   if (p.ports && isAndroid) args.push('-p'); // ports < 1024 → +2000 (bind, et connexions à 127.0.0.1)
@@ -681,8 +756,9 @@ function shellOf(app) {
 
 /** Description courte de la commande, pour les logs. */
 function describe(app) {
-  const a = argv(app);
-  return a.map((x) => (/[\s"']/.test(x) ? JSON.stringify(x) : x)).join(' ');
+  const a = imageArgv(app);
+  const txt = a.map((x) => (/[\s"']/.test(x) ? JSON.stringify(x) : x)).join(' ');
+  return interactive(app) ? `${txt} (image système : reste prête, à utiliser par le Terminal)` : txt;
 }
 
 /** Garde de l'image ce qui sert au lancement (stocké dans apps.json). */
@@ -729,6 +805,6 @@ function status() {
 
 module.exports = {
   CACHE, BLOBS, SUGGESTIONS, parseRef, platform, inspect, pullLayers, buildRootfs, applyLayer, layerStream, within,
-  volumes, seedVolumes, shellOf, proot, resetProot, available, ready, rootfsOf, launch, describe, argv, splitArgs, resolveUser,
+  volumes, seedVolumes, shellOf, interactive, proot, resetProot, available, ready, rootfsOf, launch, describe, argv, splitArgs, resolveUser,
   ports, imageConf, prune, cacheSize, status, fmt, rmrf,
 };
