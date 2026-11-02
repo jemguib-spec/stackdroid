@@ -26,7 +26,8 @@ spec.loader.exec_module(tn)
 OLD = b'/data/data/com.termux/files/usr'
 NEW = b'/data/data/dev.droidnode/files/'
 assert len(OLD) == len(NEW)
-PACKAGES = ['python', 'python-pip']
+# python-ensurepip-wheels : pip pour « python -m venv » (ensurepip), séparé de python chez Termux
+PACKAGES = ['python', 'python-pip', 'python-ensurepip-wheels']
 SKIP_PKGS = {'ca-certificates', 'termux-tools', 'termux-exec', 'termux-keyring', 'dash', 'bash', 'coreutils',
              'command-not-found', 'termux-am', 'termux-am-socket', 'clang', 'make', 'pkg-config', 'ndk-sysroot',
              'binutils', 'binutils-bin', 'binutils-libs', 'libllvm', 'lld', 'llvm', 'tk', 'tcl', 'libx11', 'libxft'}

@@ -26,7 +26,7 @@ import org.json.JSONObject
 import java.io.File
 import kotlin.concurrent.thread
 
-/** Écran unique : l'interface web de DroidNode dans une WebView, servie par le démon local. */
+/** Écran unique : l'interface web de StackDroid dans une WebView, servie par le démon local. */
 class MainActivity : Activity() {
     private lateinit var web: WebView
     @Volatile private var waiting = false
@@ -119,7 +119,7 @@ class MainActivity : Activity() {
               p{opacity:.6;margin:0 24px}
               pre{opacity:.7;font-size:11px;text-align:left;white-space:pre-wrap;margin:16px;max-height:50vh;overflow:auto}
             </style>
-            <div><b>droidnode</b><p>${esc(msg)}</p>${if (detail.isNotEmpty()) "<pre>${esc(detail)}</pre>" else ""}</div>
+            <div><b>stackdroid</b><p>${esc(msg)}</p>${if (detail.isNotEmpty()) "<pre>${esc(detail)}</pre>" else ""}</div>
         """.trimIndent()
         web.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
     }
@@ -176,7 +176,7 @@ class MainActivity : Activity() {
                 val resp = try {
                     val bytes = contentResolver.openInputStream(uri)!!.use { it.readBytes() }
                     val r = NodeRuntime.api(this, "POST", "/api/backups/upload", bytes, "application/octet-stream", 120_000)
-                    r?.second ?: JSONObject().put("error", "DroidNode ne répond pas").toString()
+                    r?.second ?: JSONObject().put("error", "StackDroid ne répond pas").toString()
                 } catch (e: Exception) { JSONObject().put("error", "Lecture du fichier impossible : ${e.message}").toString() }
                 runOnUiThread { web.evaluateJavascript("window.dnImported && window.dnImported(${JSONObject.quote(resp)})", null) }
             }
@@ -193,7 +193,7 @@ class MainActivity : Activity() {
     /** Fonctions natives accessibles depuis l'interface web (window.DroidNodeApp). */
     inner class Bridge {
         @JavascriptInterface fun copy(text: String) {
-            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("DroidNode", text))
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("StackDroid", text))
         }
         /** Partage un texte (logs…) vers une autre app : messagerie, e-mail, Drive… */
         @JavascriptInterface fun share(title: String, text: String) = runOnUiThread {
@@ -213,7 +213,7 @@ class MainActivity : Activity() {
         }
         @JavascriptInterface fun stopServer() = runOnUiThread {
             NodeService.stop(this@MainActivity)
-            splash("DroidNode est arrêté.", "")
+            splash("StackDroid est arrêté.", "")
             finishAndRemoveTask()
         }
         /** Token de l'API : l'interface n'a jamais besoin de le demander à l'utilisateur. */
@@ -222,7 +222,7 @@ class MainActivity : Activity() {
         @JavascriptInterface fun reconnect() = runOnUiThread {
             if (!waiting) { splash("Reconnexion au moteur Node.js…"); waitForServer() }
         }
-        /** Enregistre une sauvegarde (fichier de DroidNode) où l'utilisateur veut : Téléchargements, Drive… */
+        /** Enregistre une sauvegarde (fichier de StackDroid) où l'utilisateur veut : Téléchargements, Drive… */
         @JavascriptInterface fun exportFile(path: String, name: String) = runOnUiThread {
             val f = File(path).canonicalFile
             val dir = File(NodeRuntime.homeDir(this@MainActivity), "backups").canonicalPath + File.separator

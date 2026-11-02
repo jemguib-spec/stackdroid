@@ -1,6 +1,6 @@
 // Bot Telegram sans dépendance (API HTTP de Telegram, « long polling » : aucun port à ouvrir).
 // 1. Sur Telegram, écrivez à @BotFather : /newbot, puis copiez le token.
-// 2. Dans DroidNode : Réglages de l'app → Secrets → TELEGRAM_TOKEN=<token>, puis redémarrez.
+// 2. Dans StackDroid : Réglages de l'app → Secrets → TELEGRAM_TOKEN=<token>, puis redémarrez.
 const token = process.env.TELEGRAM_TOKEN;
 if (!token) {
   console.error('TELEGRAM_TOKEN manquant : ajoutez-le dans Réglages → Secrets, puis redémarrez l’app.');
@@ -17,7 +17,7 @@ const api = async (method, body) => {
 
 function reply(text) {
   const t = (text || '').trim();
-  if (t === '/start') return 'Bonjour ! Je tourne sur un téléphone Android avec DroidNode. Envoyez-moi un message.';
+  if (t === '/start') return 'Bonjour ! Je tourne sur un téléphone Android avec StackDroid. Envoyez-moi un message.';
   if (t === '/heure') return `Il est ${new Date().toLocaleTimeString('fr-FR')}.`;
   return `Vous avez dit : « ${t} »`;
 }

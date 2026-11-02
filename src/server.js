@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-// Démon DroidNode : API HTTP + interface web, supervise les apps.
+// Démon StackDroid : API HTTP + interface web, supervise les apps.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -407,7 +407,7 @@ process.on('SIGHUP', () => {}); // survivre à la fermeture de la session Termux
 process.on('uncaughtException', (e) => log.error('démon', `Exception non gérée : ${e.stack || e.message}`));
 process.on('unhandledRejection', (e) => log.error('démon', `Promesse rejetée : ${e && (e.stack || e.message || e)}`));
 
-// Dans l'app Android, un autre programme (ancienne version Termux, autre build de DroidNode…) peut
+// Dans l'app Android, un autre programme (ancienne version Termux, autre build de StackDroid…) peut
 // déjà occuper le port : on prend le suivant libre et on l'écrit dans ui.json pour que l'app le trouve.
 const UI_FILE = path.join(HOME, 'ui.json');
 let port = cfg.port;

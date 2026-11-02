@@ -85,7 +85,7 @@ async function diagnose({ app, ports, pid, pgPid }) {
     res.http.push(await measure(p, '/'));
   }
   res.timerLagMs = await timerLag();
-  res.procs.push(procInfo(process.pid, 'démon DroidNode'));
+  res.procs.push(procInfo(process.pid, 'démon StackDroid'));
   if (pid) for (const p of tree(pid)) res.procs.push(procInfo(p, p === pid ? 'app (shell)' : 'app'));
   if (pgPid) res.procs.push(procInfo(pgPid, 'PostgreSQL'));
   // verdict

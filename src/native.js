@@ -1,6 +1,6 @@
 'use strict';
 // Modules natifs (compilés en C/C++ par node-gyp) : impossibles à compiler sur le téléphone.
-// Quand une installation échoue à cause d'eux, DroidNode propose un remplaçant en JavaScript/WASM.
+// Quand une installation échoue à cause d'eux, StackDroid propose un remplaçant en JavaScript/WASM.
 // Si le remplaçant a la même API, il est installé sous le même nom grâce aux alias npm
 // ("bcrypt": "npm:bcryptjs@^2.4.3") : le code de l'app (require('bcrypt')) marche sans modification.
 const fs = require('fs');
@@ -10,7 +10,7 @@ const KNOWN = {
   bcrypt: { to: 'bcryptjs', version: '^2.4.3', alias: true, why: 'même API, en JavaScript pur' },
   'bcrypt-nodejs': { to: 'bcryptjs', version: '^2.4.3', alias: true, why: 'même API, en JavaScript pur' },
   argon2: { to: '@node-rs/argon2', version: '^2.0.2', alias: false, why: 'binaire précompilé pour Android ; API proche (hash, verify)' },
-  sqlite3: { to: 'sql.js', version: '^1.12.0', alias: false, why: 'SQLite compilé en WASM (API différente), ou PostgreSQL intégré à DroidNode' },
+  sqlite3: { to: 'sql.js', version: '^1.12.0', alias: false, why: 'SQLite compilé en WASM (API différente), ou PostgreSQL intégré à StackDroid' },
   'better-sqlite3': { to: 'node:sqlite', version: null, alias: false, why: 'module SQLite intégré à Node.js 22+ (require(\'node:sqlite\'), API proche, synchrone), ou sql.js' },
   canvas: { to: '@napi-rs/canvas', version: '^0.1.65', alias: false, why: 'binaire précompilé pour Android ; API proche de canvas' },
   sharp: { to: 'jimp', version: '^1.6.0', alias: false, why: 'traitement d’images en JavaScript pur (API différente)' },

@@ -1,4 +1,4 @@
-# Chargé au démarrage de chaque programme Python des apps lancées par DroidNode (PYTHONPATH).
+# Chargé au démarrage de chaque programme Python des apps lancées par StackDroid (PYTHONPATH).
 # Équivalent de src/preload.js pour Node.js :
 #   - note chaque port TCP réellement ouvert (DROIDNODE_PORTS_FILE), pour que l'interface affiche
 #     les bonnes adresses et que partages Wi-Fi et tunnels sachent où aller, sans rien régler ;
@@ -47,7 +47,7 @@ try:
                     new = (address[0], _remap(port)) + tuple(address[2:])
                     _requested[id(self)] = port
                     import sys
-                    sys.stderr.write('[DroidNode] port %d interdit sur Android sans root : utilisation du port %d\n' % (port, _remap(port)))
+                    sys.stderr.write('[StackDroid] port %d interdit sur Android sans root : utilisation du port %d\n' % (port, _remap(port)))
                     address = new
         except Exception:
             pass

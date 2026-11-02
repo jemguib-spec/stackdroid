@@ -22,7 +22,7 @@ const { HOME, isAndroid } = require('./paths');
 const CACHE = path.join(HOME, 'containers');
 const BLOBS = path.join(CACHE, 'blobs');
 const DOCKER_HUB = 'registry-1.docker.io';
-const UA = 'droidnode';
+const UA = 'StackDroid';
 const ACCEPT = [
   'application/vnd.oci.image.index.v1+json',
   'application/vnd.docker.distribution.manifest.list.v2+json',
@@ -564,7 +564,7 @@ function argv(app) {
   // prêt, et on s'en sert par le Terminal (ou en réglant une commande).
   if (interactive(app)) {
     // attente sans aucun programme externe : l'entrée reste ouverte (le démon n'y écrit jamais)
-    return ['/bin/sh', '-c', `echo "[DroidNode] Image système (${a.join(' ')}) : le conteneur reste prêt. Ouvrez le Terminal pour l'utiliser, ou réglez une commande à lancer."; while read -r _; do :; done`];
+    return ['/bin/sh', '-c', `echo "[StackDroid] Image système (${a.join(' ')}) : le conteneur reste prêt. Ouvrez le Terminal pour l'utiliser, ou réglez une commande à lancer."; while read -r _; do :; done`];
   }
   return a;
 }
@@ -676,7 +676,7 @@ function fakeProc() {
     loadavg: '0.12 0.07 0.02 2/165 765\n',
     stat: 'cpu  1957 0 2877 93280 262 342 254 87 0 0\ncpu0 31 0 226 12027 82 10 4 9 0 0\nintr 63361 0\nctxt 38014093\nbtime 1694292441\nprocesses 26442\nprocs_running 1\nprocs_blocked 0\nsoftirq 75663 0 5903 6 25375 10774 0 243 11685 0 21677\n',
     uptime: '124.08 932.80\n',
-    version: 'Linux version 6.1.0-droidnode (droidnode@localhost) #1 SMP PREEMPT_DYNAMIC\n',
+    version: 'Linux version 6.1.0-stackdroid (stackdroid@localhost) #1 SMP PREEMPT_DYNAMIC\n',
     vmstat: 'nr_free_pages 1743136\nnr_zone_inactive_anon 179281\nnr_zone_active_anon 7183\n',
   };
   const binds = [];

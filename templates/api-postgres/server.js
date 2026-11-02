@@ -1,4 +1,4 @@
-// API Express + PostgreSQL. DroidNode crée la base de l'app et fournit DATABASE_URL automatiquement.
+// API Express + PostgreSQL. StackDroid crée la base de l'app et fournit DATABASE_URL automatiquement.
 const express = require('express');
 const { Pool } = require('pg');
 

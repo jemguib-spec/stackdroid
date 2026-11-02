@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Installe des paquets Termux SUR LE TÉLÉPHONE, à la demande (Rust, Go, PHP, Ruby, Java, C/C++…),
-dans l'espace de DroidNode : Termux n'est PAS nécessaire. Lancé par src/toolchains.js.
+dans l'espace de StackDroid : Termux n'est PAS nécessaire. Lancé par src/toolchains.js.
 
   python3 termux_install.py --prefix DIR --arch ARCH --state FICHIER.json [--repo URL] paquet…
 
@@ -36,7 +36,7 @@ def say(msg):
 def fetch(url, what=None):
     for i in range(5):
         try:
-            req = urllib.request.Request(url, headers={'User-Agent': 'DroidNode'})
+            req = urllib.request.Request(url, headers={'User-Agent': 'StackDroid'})
             with urllib.request.urlopen(req, timeout=120) as r:
                 total = int(r.headers.get('Content-Length') or 0)
                 buf = io.BytesIO(); got = 0; last = 0

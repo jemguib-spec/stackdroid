@@ -1,6 +1,6 @@
 /*
  * dnpty : lance une commande dans un vrai pseudo-terminal (PTY) et relaie ses entrées et sorties,
- * pour le terminal interactif de DroidNode (Node.js ne sait pas ouvrir de PTY sans module natif).
+ * pour le terminal interactif de StackDroid (Node.js ne sait pas ouvrir de PTY sans module natif).
  *
  *   dnpty COLONNES LIGNES COMMANDE [ARGUMENTS...]
  *

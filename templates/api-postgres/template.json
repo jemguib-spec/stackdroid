@@ -1,1 +1,1 @@
-{ "title": "API + PostgreSQL", "description": "Une API Express branchée sur sa propre base PostgreSQL, créée automatiquement par DroidNode (DATABASE_URL).", "order": 4, "healthPath": "/health", "icon": "db" }
+{ "title": "API + PostgreSQL", "description": "Une API Express branchée sur sa propre base PostgreSQL, créée automatiquement par StackDroid (DATABASE_URL).", "order": 4, "healthPath": "/health", "icon": "db" }

@@ -1,7 +1,7 @@
 'use strict';
-// Mise à jour instantanée : à chaque « git push », le serveur Git prévient DroidNode, qui met l'app à jour.
+// Mise à jour instantanée : à chaque « git push », le serveur Git prévient StackDroid, qui met l'app à jour.
 //
-// - GitHub (compte connecté) : DroidNode crée lui-même le webhook du dépôt (le token « repo » le permet)
+// - GitHub (compte connecté) : StackDroid crée lui-même le webhook du dépôt (le token « repo » le permet)
 //   et le tient à jour quand l'adresse du tunnel change. Signature HMAC-SHA256 vérifiée.
 // - Autres serveurs (GitLab, Gitea…) : adresse + secret à coller dans les réglages du dépôt
 //   (en-tête X-Gitlab-Token, ou ?key=<secret> dans l'adresse).

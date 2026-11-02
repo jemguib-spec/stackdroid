@@ -9,11 +9,11 @@ const credentials = require('./credentials');
 const settings = require('./settings');
 const { hunks } = require('./diff');
 
-const AUTHOR = { name: 'DroidNode', email: 'droidnode@localhost' };
+const AUTHOR = { name: 'StackDroid', email: 'droidnode@localhost' };
 
 /**
  * Identité des commits faits depuis le téléphone : réglée dans Comptes Git, sinon le compte GitHub
- * connecté (adresse « noreply » de GitHub), sinon « DroidNode ».
+ * connecté (adresse « noreply » de GitHub), sinon « StackDroid ».
  */
 function author() {
   const a = settings.get('gitAuthor');

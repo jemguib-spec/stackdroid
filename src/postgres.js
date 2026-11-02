@@ -1,5 +1,5 @@
 'use strict';
-// PostgreSQL intégré à DroidNode : une seule instance (127.0.0.1), une base et un rôle par app.
+// PostgreSQL intégré à StackDroid : une seule instance (127.0.0.1), une base et un rôle par app.
 //
 // Sur Android, les binaires viennent du paquet postgresql de Termux, embarqué dans l'APK et extrait
 // par l'app dans ses données (DROIDNODE_PG_BIN). Sur ordinateur (développement, tests), on utilise
@@ -90,7 +90,7 @@ class Postgres {
     } finally { fs.rmSync(pw, { force: true }); }
     // réglages pour un téléphone : peu de mémoire, pas d'écoute réseau hors 127.0.0.1
     fs.appendFileSync(path.join(DATA, 'postgresql.conf'), [
-      '', '# DroidNode',
+      '', '# StackDroid',
       "listen_addresses = '127.0.0.1'",
       'max_connections = 40',
       'shared_buffers = 64MB',

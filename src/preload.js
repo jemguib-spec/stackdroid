@@ -1,5 +1,5 @@
 'use strict';
-// Chargé dans chaque processus Node.js des apps lancées par DroidNode (NODE_OPTIONS=--require).
+// Chargé dans chaque processus Node.js des apps lancées par StackDroid (NODE_OPTIONS=--require).
 //
 // 1. Ports : note chaque port réellement ouvert par l'app (DROIDNODE_PORTS_FILE) pour que l'interface
 //    affiche les bonnes adresses sans rien régler. Sur Android (DROIDNODE_COMPAT=1), un port < 1024
@@ -44,7 +44,7 @@ net.Server.prototype.listen = function listen(...args) {
     requested = Number(a0.port); args[0] = { ...a0, port: remap(requested) };
   }
   if (requested !== null && remap(requested) !== requested) {
-    process.emitWarning(`[DroidNode] port ${requested} interdit sur Android sans root : utilisation du port ${remap(requested)}`);
+    process.emitWarning(`[StackDroid] port ${requested} interdit sur Android sans root : utilisation du port ${remap(requested)}`);
   }
   this.once('listening', () => {
     const addr = this.address();

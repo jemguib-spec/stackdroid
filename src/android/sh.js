@@ -1,5 +1,5 @@
 'use strict';
-// « dnsh » : shell utilisé par DroidNode et npm dans l'app Android.
+// « dnsh » : shell utilisé par StackDroid et npm dans l'app Android.
 //
 // Android interdit d'exécuter des fichiers stockés dans les données de l'app (règle W^X) :
 // node_modules/.bin/nodemon, next, vite… ne peuvent donc pas être lancés directement.

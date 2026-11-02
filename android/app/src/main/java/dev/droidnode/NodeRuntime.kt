@@ -8,7 +8,7 @@ import java.util.zip.ZipInputStream
 
 /**
  * Prépare et décrit l'environnement Node.js embarqué :
- *  - extrait le code de DroidNode (assets/nodejs-project.zip) dans les données de l'app ;
+ *  - extrait le code de StackDroid (assets/nodejs-project.zip) dans les données de l'app ;
  *  - crée les liens node / npm / npx / dnsh vers libnodebin.so (seul endroit où Android permet l'exécution) ;
  *  - fournit les variables d'environnement du démon.
  */

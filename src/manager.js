@@ -1,5 +1,5 @@
 'use strict';
-// Cœur de DroidNode : registre des apps, supervision des processus, mises à jour Git.
+// Cœur de StackDroid : registre des apps, supervision des processus, mises à jour Git.
 const fs = require('fs');
 const crypto = require('crypto');
 const path = require('path');
@@ -114,7 +114,7 @@ class Manager {
     bus.appLog(name, text);
   }
   sys(name, msg) {
-    this.log(name, `[droidnode ${new Date().toISOString()}] ${msg}\n`);
+    this.log(name, `[stackdroid ${new Date().toISOString()}] ${msg}\n`);
     // les événements (pas les commandes $ …) vont aussi dans le journal du démon
     if (msg.startsWith('$ ')) return;
     const level = /ÉCHEC|échou|Erreur|introuvable/i.test(msg) ? 'error'
@@ -272,7 +272,7 @@ class Manager {
   async setup(name, install = true) {
     const app = this.get(name);
     if (app.container) return this.containerSetup(name);
-    // seuls les dossiers clonés par DroidNode (dans APPS_DIR) peuvent être effacés / reclonés
+    // seuls les dossiers clonés par StackDroid (dans APPS_DIR) peuvent être effacés / reclonés
     const owned = app.dir.startsWith(APPS_DIR + path.sep);
     try {
       if (owned && app.repo && !(await git.isRepo(app.dir))) {
@@ -369,7 +369,7 @@ class Manager {
     delete this.apps[name];
     delete this.rt[name];
     this.save();
-    // on ne supprime les fichiers que s'ils ont été clonés par DroidNode
+    // on ne supprime les fichiers que s'ils ont été clonés par StackDroid
     if (deleteFiles && app.dir.startsWith(APPS_DIR + path.sep)) containers.rmrf(app.dir);
     // couches d'image qui ne servent plus à aucun conteneur
     if (app.container) { const r = containers.prune(this.apps); if (r.removed) logger.info(name, `Cache des images : ${containers.fmt(r.freed)} libérés`); }
@@ -447,7 +447,7 @@ class Manager {
 
   /** Base de données embarquée (un seul processus à la fois) : PGlite, SQLite… */
   embeddedDb(app) {
-    if (this.usesPostgres(app)) return null; // la base de l'app est le PostgreSQL de DroidNode
+    if (this.usesPostgres(app)) return null; // la base de l'app est le PostgreSQL de StackDroid
     try {
       const pkg = JSON.parse(fs.readFileSync(path.join(app.dir, 'package.json'), 'utf8'));
       const deps = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies, ...pkg.optionalDependencies });
@@ -477,7 +477,7 @@ class Manager {
     const db = this.embeddedDb(app);
     const pause = running && (opts.pause ?? !!db);
     if (pause) {
-      add(`[DroidNode] Arrêt de l'app pendant la commande${db ? ` (base de données ${db} : un seul programme à la fois)` : ''}…\n`);
+      add(`[StackDroid] Arrêt de l'app pendant la commande${db ? ` (base de données ${db} : un seul programme à la fois)` : ''}…\n`);
       await this.stop(name);
     }
     let p;
@@ -493,8 +493,8 @@ class Manager {
     p.on('close', async (code, signal) => {
       job.child = null;
       if (pause) {
-        add('\n[DroidNode] Redémarrage de l\'app…\n');
-        await this.start(name).then(() => add('[DroidNode] App relancée.\n'), (e) => add(`[DroidNode] Relance impossible : ${e.message}\n`));
+        add('\n[StackDroid] Redémarrage de l\'app…\n');
+        await this.start(name).then(() => add('[StackDroid] App relancée.\n'), (e) => add(`[StackDroid] Relance impossible : ${e.message}\n`));
       }
       job.done = true; job.code = code ?? (signal ? `signal ${signal}` : null);
       // gardé 30 min pour pouvoir relire / copier le résultat
@@ -581,7 +581,7 @@ class Manager {
    */
   probeWeb(port) {
     const once = (mod) => new Promise((resolve) => {
-      const req = mod.get({ host: '127.0.0.1', port, path: '/', rejectUnauthorized: false, headers: { 'user-agent': 'DroidNode', accept: 'text/html,*/*' } }, (r) => {
+      const req = mod.get({ host: '127.0.0.1', port, path: '/', rejectUnauthorized: false, headers: { 'user-agent': 'StackDroid', accept: 'text/html,*/*' } }, (r) => {
         let body = ''; r.setEncoding('utf8');
         r.on('data', (c) => { if (body.length < 65536) body += c; });
         const done = () => {
@@ -887,7 +887,7 @@ class Manager {
     if (!port) return Promise.resolve({ ok: false, error: 'aucun port ouvert' });
     const t = Date.now();
     return new Promise((resolve) => {
-      const req = require('http').get({ host: '127.0.0.1', port, path: app.healthPath || '/', headers: { 'user-agent': 'DroidNode-health' } }, (r) => {
+      const req = require('http').get({ host: '127.0.0.1', port, path: app.healthPath || '/', headers: { 'user-agent': 'StackDroid-health' } }, (r) => {
         r.resume();
         resolve({ ok: r.statusCode < 500, status: r.statusCode, ms: Date.now() - t });
       });
@@ -1107,7 +1107,7 @@ class Manager {
     });
   }
 
-  /** Retour à la version d'avant la dernière mise à jour sans Git (gardée en mémoire jusqu'au redémarrage de DroidNode). */
+  /** Retour à la version d'avant la dernière mise à jour sans Git (gardée en mémoire jusqu'au redémarrage de StackDroid). */
   async rollbackSource(name) {
     const app = this.get(name);
     const snap = this.snapshots && this.snapshots[name];
@@ -1236,7 +1236,7 @@ class Manager {
       }
       if (!remote) throw Object.assign(new Error('Indiquez une adresse de dépôt ou choisissez GitHub'), { status: 400 });
       // modifications pas encore commitées : on les inclut dans un commit
-      if ((await git.changes(app.dir)).length) await git.commit(app.dir, { message: 'Publication depuis DroidNode' });
+      if ((await git.changes(app.dir)).length) await git.commit(app.dir, { message: 'Publication depuis StackDroid' });
       await git.setRemote(app.dir, remote);
       await this.gitPushInner(name);
       app.repo = remote; app.git = true; app.branch = await git.currentBranch(app.dir);

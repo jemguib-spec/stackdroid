@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Récupère le Node.js compilé pour Android par le projet Termux (paquet nodejs-lts) et ses
-bibliothèques, puis les rend embarquables dans l'APK de DroidNode (Termux n'est PAS nécessaire
+bibliothèques, puis les rend embarquables dans l'APK de StackDroid (Termux n'est PAS nécessaire
 sur le téléphone : on réutilise seulement les fichiers compilés).
 
   python3 scripts/termux-node.py <arch termux> <dossier de sortie>

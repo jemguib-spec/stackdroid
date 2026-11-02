@@ -1,5 +1,5 @@
 'use strict';
-// DroidNode 1.3 : Git en écriture (diff, commit, push, annulation, mise de côté, fusion, init, publication),
+// StackDroid 1.3 : Git en écriture (diff, commit, push, annulation, mise de côté, fusion, init, publication),
 // sources hors Git (archive envoyée, archive en ligne, paquet npm, dossier du téléphone + synchro auto),
 // retour arrière des sources, tâches planifiées, alertes externes, tunnel à adresse fixe, modules natifs.
 const { execFileSync } = require('child_process');

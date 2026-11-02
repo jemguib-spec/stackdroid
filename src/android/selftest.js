@@ -147,9 +147,25 @@ async function run(manager) {
       let url = null;
       for (let i = 0; i < 90 && !url; i++) { url = t.url('selftest'); if (!url) await sleep(1000); }
       if (!url) throw new Error(`pas d’adresse : ${(t.view('selftest') || {}).error || 'délai dépassé'}`);
+      // adresse toute neuve : le DNS d'Android garde en cache « nom inexistant » un moment. On résout
+      // donc le nom par Cloudflare (DNS sur HTTPS) et on se connecte à l'adresse IP obtenue.
+      const host = new URL(url).hostname;
+      const doh = async () => {
+        const j = await fetch(`https://1.1.1.1/dns-query?name=${host}&type=A`, { headers: { accept: 'application/dns-json' } }).then((r) => r.json());
+        const a = (j.Answer || []).find((x) => x.type === 1);
+        if (!a) throw new Error(`DNS : ${host} pas encore publié`);
+        return a.data;
+      };
+      const viaIp = (ip) => new Promise((resolve, reject) => {
+        const rq = require('https').get({ host: ip, servername: host, path: '/', headers: { host } }, (r) => {
+          let b = ''; r.setEncoding('utf8'); r.on('data', (c) => { b += c; }); r.on('end', () => resolve(b));
+        });
+        rq.on('error', reject); rq.setTimeout(15000, () => rq.destroy(new Error('délai dépassé')));
+      });
       let text = '';
       for (let i = 0; i < 20 && !/Ça marche/.test(text); i++) {
-        text = await fetch(url).then((r) => r.text()).catch((e) => String(e)); if (!/Ça marche/.test(text)) await sleep(3000);
+        text = await doh().then(viaIp).catch((e) => `${e.message}${e.cause ? ` (${e.cause.code || e.cause.message})` : ''}`);
+        if (!/Ça marche/.test(text)) await sleep(3000);
       }
       if (!/Ça marche/.test(text)) throw new Error(`${url} : ${text.slice(0, 200)}`);
       return url;
@@ -189,7 +205,7 @@ async function run(manager) {
       let body = '';
       for (let i = 0; i < 60 && !/Ça marche/.test(body); i++) { body = await get(18997).catch(() => ''); if (!/Ça marche/.test(body)) await sleep(500); }
       if (!/Ça marche/.test(body)) throw new Error(`réponse : ${body || 'aucune'}\n${manager.readLogs('selftest-py', 30)}`);
-      const r = await sh(`cd ${JSON.stringify(tmp)} && ${py.bin} -m venv v && v/bin/python -c "import ssl,sqlite3,json;print('venv-ok', ssl.OPENSSL_VERSION)"`, tmp, 120000);
+      const r = await sh(`cd ${JSON.stringify(tmp)} && ${py.bin} -m venv v 2>&1 && v/bin/python -m pip --version 2>&1 && v/bin/python -c "import ssl,sqlite3,json;print('venv-ok', ssl.OPENSSL_VERSION)"`, tmp, 120000);
       if (!/venv-ok/.test(r.out)) throw new Error(`venv : ${r.out.slice(-600)}`);
       return `Python ${py.version} · ${r.out.split('\n').pop()}`;
     } finally { await manager.remove('selftest-py', true).catch(() => {}); }
@@ -200,7 +216,7 @@ async function run(manager) {
     if (!t.available()) throw new Error('dnpty absent de l’APK');
     const s = t.create({ cols: 40, rows: 12 });
     let out = '';
-    const res = { socket: { setNoDelay() {} }, writeHead() {}, write(c) { out += c; } };
+    const res = { socket: { setNoDelay() {} }, writeHead() {}, write(c) { out += c; }, end() {} }; // réponse HTTP simulée (flux SSE)
     const req = new (require('events'))();
     t.stream(s.id, req, res);
     t.input(s.id, 'stty size; echo pty-$((6*7))\n');

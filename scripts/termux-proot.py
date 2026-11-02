@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Récupère proot compilé pour Android par le projet Termux (paquet proot) et sa bibliothèque
-(libtalloc), pour les conteneurs de DroidNode. Termux n'est PAS nécessaire sur le téléphone.
+(libtalloc), pour les conteneurs de StackDroid. Termux n'est PAS nécessaire sur le téléphone.
 
   python3 scripts/termux-proot.py <arch termux> <archive de sortie .zip>
 

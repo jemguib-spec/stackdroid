@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Récupère PostgreSQL compilé pour Android par le projet Termux (paquet postgresql) et ses
-bibliothèques, et en fait une archive que DroidNode extrait dans ses données sur le téléphone.
+bibliothèques, et en fait une archive que StackDroid extrait dans ses données sur le téléphone.
 Termux n'est PAS nécessaire : on réutilise seulement les fichiers compilés.
 
   python3 scripts/termux-postgres.py <arch termux> <archive de sortie .zip>

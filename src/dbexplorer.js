@@ -21,7 +21,7 @@ class DbExplorer {
     const c = new Client({ connectionString: this.opts.url(app), types: RAW, statement_timeout: TIMEOUT_MS, application_name: 'droidnode-explorer' });
     await c.connect();
     try { return await fn(c); } catch (e) {
-      // erreur SQL (code SQLSTATE à 5 caractères) : c'est la requête qui est en cause, pas DroidNode
+      // erreur SQL (code SQLSTATE à 5 caractères) : c'est la requête qui est en cause, pas StackDroid
       if (!e.status && /^[0-9A-Z]{5}$/.test(e.code || '')) throw err(e.position ? `${e.message} (position ${e.position})` : e.message);
       throw e;
     } finally { c.end().catch(() => {}); }

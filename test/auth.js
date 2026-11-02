@@ -1,6 +1,6 @@
 'use strict';
 // Vérifie la connexion Git par token : un serveur Git HTTP local exige une authentification Basic,
-// DroidNode doit cloner (isomorphic-git, onAuth) sans jamais écrire le token dans l'URL ni dans .git/config.
+// StackDroid doit cloner (isomorphic-git, onAuth) sans jamais écrire le token dans l'URL ni dans .git/config.
 const { execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');

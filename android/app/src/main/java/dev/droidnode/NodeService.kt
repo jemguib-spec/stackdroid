@@ -25,7 +25,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 /**
- * Service au premier plan qui fait tourner le démon DroidNode (node src/server.js) en continu :
+ * Service au premier plan qui fait tourner le démon StackDroid (node src/server.js) en continu :
  * notification permanente, verrous de veille CPU/Wi-Fi, relance automatique si le démon s'arrête.
  */
 class NodeService : Service() {
@@ -59,7 +59,7 @@ class NodeService : Service() {
         running = true
         Prefs.setRunning(this, true)
         val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Serveur DroidNode", NotificationManager.IMPORTANCE_LOW).apply {
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Serveur StackDroid", NotificationManager.IMPORTANCE_LOW).apply {
             description = "Indique que les serveurs Node.js tournent en arrière-plan"
             setShowBadge(false)
         })
@@ -112,7 +112,7 @@ class NodeService : Service() {
         val stop = PendingIntent.getService(this, 1, Intent(this, NodeService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("DroidNode est actif")
+            .setContentTitle("StackDroid est actif")
             .setContentText(text)
             .setContentIntent(open)
             .setOngoing(true)

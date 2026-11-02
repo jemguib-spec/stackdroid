@@ -5,7 +5,7 @@ import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 
-/** Tuile des réglages rapides : DroidNode activé ou coupé d'un geste, et le nombre d'apps en ligne. */
+/** Tuile des réglages rapides : StackDroid activé ou coupé d'un geste, et le nombre d'apps en ligne. */
 class ServerTile : TileService() {
     override fun onStartListening() { render() }
 
@@ -17,7 +17,7 @@ class ServerTile : TileService() {
 
     private fun render() {
         val t = qsTile ?: return
-        t.label = "DroidNode"
+        t.label = "StackDroid"
         t.icon = Icon.createWithResource(this, R.drawable.ic_notification)
         t.state = if (NodeService.running) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         if (Build.VERSION.SDK_INT >= 29) {

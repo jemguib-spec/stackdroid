@@ -1,5 +1,5 @@
 'use strict';
-// Réglages globaux de DroidNode (hors apps) : identité Git des commits, alertes externes…
+// Réglages globaux de StackDroid (hors apps) : identité Git des commits, alertes externes…
 // Fichier <DROIDNODE_HOME>/settings.json (0600 : il peut contenir des tokens d'alerte).
 const fs = require('fs');
 const path = require('path');

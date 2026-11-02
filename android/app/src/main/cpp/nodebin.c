@@ -33,7 +33,7 @@ int main(int argc, char **argv) {
   else if (strcmp(name, "npx") == 0) script = getenv("DROIDNODE_NPX_CLI");
   else if (strcmp(name, "dnsh") == 0) script = getenv("DROIDNODE_SH_JS");
   if (wrapper && script == NULL) {
-    fprintf(stderr, "%s : variable d'environnement manquante (lancé hors de DroidNode ?)\n", name);
+    fprintf(stderr, "%s : variable d'environnement manquante (lancé hors de StackDroid ?)\n", name);
     return 127;
   }
 

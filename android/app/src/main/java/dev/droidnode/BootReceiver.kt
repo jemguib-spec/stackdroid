@@ -4,7 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 
-/** Relance DroidNode au démarrage du téléphone et après une mise à jour de l'APK (si activé). */
+/** Relance StackDroid au démarrage du téléphone et après une mise à jour de l'APK (si activé). */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         when (intent.action) {

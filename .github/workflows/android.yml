@@ -93,7 +93,7 @@ jobs:
           else
             KEYSTORE_PASSWORD=$(openssl rand -hex 16)
             keytool -genkeypair -keystore "$RUNNER_TEMP/droidnode.keystore" -storepass "$KEYSTORE_PASSWORD" \
-              -keypass "$KEYSTORE_PASSWORD" -alias droidnode -keyalg RSA -keysize 2048 -validity 36500 -dname "CN=DroidNode"
+              -keypass "$KEYSTORE_PASSWORD" -alias droidnode -keyalg RSA -keysize 2048 -validity 36500 -dname "CN=StackDroid"
             echo "::warning::Aucune clé dans les secrets : APK signé avec une clé temporaire (désinstaller avant chaque mise à jour)."
           fi
           echo "::add-mask::$KEYSTORE_PASSWORD"
@@ -111,13 +111,13 @@ jobs:
           mkdir -p dist
           for f in android/app/build/outputs/apk/release/*.apk; do
             abi=$(basename "$f" | sed -E 's/app-(.*)-release\.apk/\1/')
-            cp "$f" "dist/droidnode-${abi}.apk"
+            cp "$f" "dist/stackdroid-${abi}.apk"
           done
           ls -la dist
 
       - uses: actions/upload-artifact@v4
         with:
-          name: droidnode-apk
+          name: stackdroid-apk
           path: dist/*.apk
           if-no-files-found: error
 
@@ -130,7 +130,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: droidnode-apk
+          name: stackdroid-apk
           path: dist
       - name: Activer KVM
         run: |
@@ -144,7 +144,7 @@ jobs:
           target: google_apis
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          script: sh scripts/android-selftest.sh dist/droidnode-x86_64.apk
+          script: sh scripts/android-selftest.sh dist/stackdroid-x86_64.apk
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -159,7 +159,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: droidnode-apk
+          name: stackdroid-apk
           path: dist
       - name: Publication (release « latest »)
         env:
@@ -169,8 +169,8 @@ jobs:
           gh release delete latest --yes --cleanup-tag || true
           # notes : la dernière section du CHANGELOG + le choix de l'APK
           awk '/^## /{n++} n==1' CHANGELOG.md > notes.md || true
-          printf '\n---\nInstallez **droidnode-arm64-v8a.apk** sur la plupart des téléphones (armeabi-v7a : anciens téléphones 32 bits ; x86_64 : émulateurs). Commit %s.\n' "${GITHUB_SHA::7}" >> notes.md
+          printf '\n---\nInstallez **stackdroid-arm64-v8a.apk** sur la plupart des téléphones (armeabi-v7a : anciens téléphones 32 bits ; x86_64 : émulateurs). Commit %s.\n' "${GITHUB_SHA::7}" >> notes.md
           gh release create latest dist/*.apk \
             --target "$GITHUB_SHA" \
-            --title "DroidNode $(node -p "require('./package.json').version") (dernière version)" \
+            --title "StackDroid $(node -p "require('./package.json').version") (dernière version)" \
             --notes-file notes.md

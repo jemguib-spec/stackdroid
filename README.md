@@ -1,4 +1,4 @@
-# DroidNode
+# StackDroid
 
 Une app Android qui installe, fait tourner **en arrière-plan** et **met à jour via Git**
 vos serveurs Node.js — directement sur le téléphone, **sans Termux ni rien d'autre à installer**.
@@ -43,16 +43,16 @@ vos serveurs Node.js — directement sur le téléphone, **sans Termux ni rien d
 ## Installation
 
 1. Sur le téléphone, ouvrez **<https://github.com/jemguib-spec/npm/releases/latest>**.
-2. Téléchargez **`droidnode-arm64-v8a.apk`** (la plupart des téléphones ;
+2. Téléchargez **`stackdroid-arm64-v8a.apk`** (la plupart des téléphones ;
    `armeabi-v7a` pour les anciens téléphones 32 bits).
 3. Ouvrez le fichier et autorisez l'installation (« sources inconnues »).
-4. Lancez **DroidNode** et acceptez les notifications.
+4. Lancez **StackDroid** et acceptez les notifications.
 
 > Si vous aviez installé une version précédente (via Termux, ou l'APK de la release
 > `android-latest`), désinstallez-la ou arrêtez-la : elle n'est plus nécessaire.
 
 La première ouverture prend quelques secondes (extraction du moteur Node.js).
-Pour une nouvelle version : menu **⋯ → Nouvelle version de DroidNode**, installez l'APK
+Pour une nouvelle version : menu **⋯ → Nouvelle version de StackDroid**, installez l'APK
 par-dessus (vos apps et réglages sont conservés si la clé de signature est configurée, voir
 « Clé de signature » plus bas).
 
@@ -66,7 +66,7 @@ Touchez **＋** :
 - **Mes dépôts** — après avoir connecté GitHub (bouton **Connecter Git** en haut), choisissez
   un dépôt dans la liste, privés compris ;
 - **URL Git** — collez `moi/projet`, `github.com/moi/projet` ou une adresse `https://…`.
-  DroidNode vérifie l'accès et propose les branches avant de cloner ;
+  StackDroid vérifie l'accès et propose les branches avant de cloner ;
 - **Modèle** — une app prête à modifier, sans dépôt : serveur Node.js, API Express, site statique,
   API + PostgreSQL, bot Telegram (sans dépendance), bot Discord. Un bot demande son token dans
   **Réglages → Secrets** avant de démarrer ;
@@ -75,7 +75,7 @@ Touchez **＋** :
   `github.com/moi/projet` suffit). Le dossier racine de l'archive (`projet-main/`) est retiré tout seul ;
 - **npm** — le code publié d'un paquet npm (`nom`, `nom@1.2.3`, `@scope/nom`) ;
 - **Dossier** — un dossier du téléphone (`/sdcard/Projets/mon-site`, l'accès aux fichiers est demandé
-  une fois). Il est **copié** dans DroidNode (le stockage partagé d'Android ne permet pas `npm install`) ;
+  une fois). Il est **copié** dans StackDroid (le stockage partagé d'Android ne permet pas `npm install`) ;
   avec **Synchroniser automatiquement**, chaque modification faite avec votre éditeur (Acode, Squircle,
   VS Code via un partage…) est recopiée et l'app redémarre. Sur ordinateur, l'app peut aussi tourner
   directement dans le dossier.
@@ -97,7 +97,7 @@ neuf, `data/` n'étant pas dans Git) est créé avec lui. Le champ **Port** rest
 
 Touchez **＋ → App Python** : dépôt Git, archive, dossier du téléphone ou modèle (**Serveur Python**, sans
 rien à installer ; **API Flask**). Un projet Python est reconnu tout seul (`requirements.txt`,
-`pyproject.toml`, fichiers `.py`, sans `package.json`). DroidNode crée un environnement virtuel (`.venv`) et
+`pyproject.toml`, fichiers `.py`, sans `package.json`). StackDroid crée un environnement virtuel (`.venv`) et
 lance `pip install`, puis la bonne commande :
 
 - `Procfile` (`web: …`) s'il y en a un ;
@@ -117,7 +117,7 @@ pour Android ne s'installent pas (pas de compilateur sur le téléphone) ; les p
 
 Node.js et Python sont intégrés à l'APK. Les autres langages se téléchargent **une seule fois, à la
 demande** (menu **Langages**, ou automatiquement à l'ajout d'un projet) : ce sont les paquets Android du
-projet Termux (Termux n'est pas nécessaire), installés dans l'espace de DroidNode par
+projet Termux (Termux n'est pas nécessaire), installés dans l'espace de StackDroid par
 `src/termux_install.py` (dépendances résolues, préfixe réécrit comme pour Node.js, Python et PostgreSQL).
 
 | Projet reconnu | Langage | Installation | Build | Lancement |
@@ -162,7 +162,7 @@ pendant la saisie : variante pour le téléphone, taille à télécharger, ports
 Donnez un nom, c'est tout : **Créer le conteneur** télécharge l'image (progression dans les logs), crée
 son système de fichiers et la démarre.
 
-Un conteneur est une app comme les autres : logs en direct, démarrage avec DroidNode, relance en cas de
+Un conteneur est une app comme les autres : logs en direct, démarrage avec StackDroid, relance en cas de
 plantage, contrôle de santé, activité (processeur, mémoire), partage Wi-Fi, accès Internet, tâches
 planifiées, alertes, sauvegardes. Ce qui change :
 
@@ -187,11 +187,11 @@ tourne directement sur le processeur du téléphone.
 
 Limites à connaître :
 
-- l'image doit être publiée pour ARM (`linux/arm64` sur la plupart des téléphones) ; sinon DroidNode
+- l'image doit être publiée pour ARM (`linux/arm64` sur la plupart des téléphones) ; sinon StackDroid
   le dit et liste les variantes disponibles. EJBCA, Nginx, Redis, MariaDB, PostgreSQL, n8n, Node, Python,
   Alpine, Debian… le sont ;
 - pas de réseau séparé : les ports du conteneur sont ceux du téléphone (`127.0.0.1`), les conteneurs et
-  les apps se joignent directement, et la base PostgreSQL de DroidNode est accessible. Les ports < 1024
+  les apps se joignent directement, et la base PostgreSQL de StackDroid est accessible. Les ports < 1024
   sont interdits sans root : proot les décale de 2000 (80 → 2080, 443 → 2443) ;
 - un conteneur = un service (pas de systemd, pas de docker-compose) : pour plusieurs services, créez
   plusieurs conteneurs ;
@@ -205,18 +205,18 @@ Onglet **Activité** d'une app : processeur (100 % = un cœur) et mémoire de l'
 sous-processus, avec les 5 dernières minutes en courbe (touchez la courbe pour lire une valeur),
 état du contrôle de santé, dernière mise à jour et événements récents.
 
-**Contrôle de santé** (Réglages → Contrôle de santé, ex. `/health`) : DroidNode interroge cette page
+**Contrôle de santé** (Réglages → Contrôle de santé, ex. `/health`) : StackDroid interroge cette page
 toutes les 30 s ; après 3 échecs de suite (erreur 5xx ou plus de 5 s sans réponse), l'app est
 redémarrée. Une app figée, qui tourne sans répondre, est ainsi détectée. Les modèles l'activent d'office.
 
 **Notifications Android** : plantages répétés, app qui ne répond plus, mise à jour réussie ou annulée,
 installation ratée, avec un bouton **Redémarrer**. La notification permanente indique le nombre d'apps
-en ligne. Ajoutez le **widget DroidNode** à l'écran d'accueil (état de chaque app et mémoire), et la
-**tuile DroidNode** aux réglages rapides pour l'activer ou le couper d'un geste.
+en ligne. Ajoutez le **widget StackDroid** à l'écran d'accueil (état de chaque app et mémoire), et la
+**tuile StackDroid** aux réglages rapides pour l'activer ou le couper d'un geste.
 
 ## Base de données PostgreSQL
 
-DroidNode embarque un vrai PostgreSQL (paquet Termux, comme Node.js). Une app qui utilise un pilote
+StackDroid embarque un vrai PostgreSQL (paquet Termux, comme Node.js). Une app qui utilise un pilote
 PostgreSQL (`pg`, `postgres`, Prisma…) et n'a pas sa propre `DATABASE_URL` reçoit automatiquement sa
 base et un rôle non superutilisateur : `DATABASE_URL`, `DATABASE_SSL=0` et `PG*` dans son environnement
 et dans son Terminal (`psql` y fonctionne). Menu **Bases de données** : état, bases et tailles, adresse à
@@ -253,7 +253,7 @@ indentation conservée, **Ctrl+S**), puis **Enregistrer et redémarrer** pour vo
 **Nouveau fichier** crée aussi les dossiers du chemin (`routes/api.js`) ; le bouton **⋯** d'un élément le
 renomme, le déplace ou le supprime. Le champ de recherche trouve un texte dans tous les fichiers
 (`node_modules` exclu) et ouvre la bonne ligne. Si le fichier a changé ailleurs pendant que vous l'éditiez
-(mise à jour Git, l'app elle-même…), DroidNode demande avant d'écraser. Le dossier `.git` n'est jamais
+(mise à jour Git, l'app elle-même…), StackDroid demande avant d'écraser. Le dossier `.git` n'est jamais
 affiché ni modifiable, et rien ne peut sortir du dossier de l'app (`..`, liens symboliques). Pour une app
 issue d'un dépôt, préférez un commit pour les changements durables : une modification locale peut
 bloquer la mise à jour Git si le même fichier change dans le dépôt.
@@ -271,12 +271,12 @@ boutons **Copier** et **Partager** (messagerie, e-mail, Drive…).
 - **Mettre à jour** : récupère les nouveaux commits (fast-forward), relance `npm install` si
   `package.json` ou le lockfile ont changé, exécute la commande de build, redémarre l'app.
 - **Retour arrière automatique** : si l'installation ou le build échoue, si l'app s'arrête dans les
-  15 s qui suivent son redémarrage ou si elle ne passe pas son contrôle de santé, DroidNode remet
+  15 s qui suivent son redémarrage ou si elle ne passe pas son contrôle de santé, StackDroid remet
   la version d'avant (fichiers, dépendances, build), la relance et vous prévient. Le commit fautif
   n'est pas réessayé automatiquement tant qu'un nouveau commit n'est pas publié.
   **Onglet Git → Revenir à la version précédente** fait la même chose à la main (et un second appui
   revient à la version récente).
-- **Mise à jour instantanée** (onglet Git) : à chaque `git push`, le dépôt prévient DroidNode, qui
+- **Mise à jour instantanée** (onglet Git) : à chaque `git push`, le dépôt prévient StackDroid, qui
   met l'app à jour en quelques secondes. Pour un dépôt GitHub (compte connecté), le webhook est créé
   et tenu à jour tout seul ; pour GitLab, Gitea… l'adresse et le secret sont affichés, à coller dans
   les réglages du dépôt. Utilise le tunnel Internet ci-dessous (seule la réception des webhooks,
@@ -314,7 +314,7 @@ Wi-Fi et le relaie vers l'app (même si elle n'écoute que sur `127.0.0.1`) ou v
 (`192.168.1.50:80`…). Chaque partage affiche son adresse (`http://192.168.1.23:13000`),
 les connexions en cours et le volume échangé. Seuls les appareils du réseau local sont acceptés,
 sauf si vous cochez l'option « hors réseau local ». Le trafic n'est pas chiffré : réservez cela
-aux réseaux de confiance. **Piloter DroidNode depuis un autre appareil** expose aussi l'interface
+aux réseaux de confiance. **Piloter StackDroid depuis un autre appareil** expose aussi l'interface
 (lien avec token à copier).
 
 Un partage peut avoir un **mot de passe** : le navigateur le demande (nom d'utilisateur libre).
@@ -324,14 +324,14 @@ Conseillé dès que le réseau n'est pas le vôtre.
 
 Onglet **Tâches** d'une app : une commande lancée à heures fixes dans son dossier, avec ses variables, secrets
 et sa base (`node scripts/nettoyage.js`, `npm run rapport`…). Planning au choix (toutes les 15 min, chaque jour
-à 3 h, au démarrage de DroidNode…) ou au format cron (`30 2 * * *`). **Lancer** l'exécute tout de suite ; la
+à 3 h, au démarrage de StackDroid…) ou au format cron (`30 2 * * *`). **Lancer** l'exécute tout de suite ; la
 sortie va dans les logs de l'app et la dernière est gardée avec la tâche. Une tâche en échec est notifiée. Pour
 une app à base embarquée (SQLite, PGlite…), l'app peut être arrêtée pendant la tâche. Les tâches font partie des
 sauvegardes.
 
 ## Alertes hors du téléphone
 
-Menu **Alertes** : DroidNode prévient aussi sur **ntfy** (le plus simple : l'app ntfy et un sujet secret),
+Menu **Alertes** : StackDroid prévient aussi sur **ntfy** (le plus simple : l'app ntfy et un sujet secret),
 **Telegram** (votre bot), **Discord** (webhook d'un salon) ou un **webhook** HTTP à vous, quand une app plante,
 ne répond plus, qu'une mise à jour est annulée, qu'une installation ou une tâche échoue. Niveau au choix (problèmes
 seulement, chaque plantage, ou tout). **Envoyer un test** vérifie chaque canal. Les tokens ne sont jamais
@@ -339,16 +339,16 @@ réaffichés, et une même alerte n'est pas répétée plus d'une fois toutes le
 
 ## Accès depuis Internet
 
-Menu **Accès Internet**, ou **Réglages → Accès depuis Internet** d'une app : DroidNode ouvre un tunnel
+Menu **Accès Internet**, ou **Réglages → Accès depuis Internet** d'une app : StackDroid ouvre un tunnel
 Cloudflare « rapide » (gratuit, sans compte) et affiche une adresse `https://…trycloudflare.com`
 qui mène à l'app depuis n'importe où, en 4G comme à l'autre bout du monde, sans ouvrir de port sur la
-box. Un **mot de passe** est conseillé (demandé par le navigateur). L'adresse change quand DroidNode
+box. Un **mot de passe** est conseillé (demandé par le navigateur). L'adresse change quand StackDroid
 redémarre. `cloudflared` (paquet Termux) est inclus dans l'APK.
 
 **Adresse fixe avec votre domaine** (Réglages → Accès depuis Internet → Adresse fixe) : créez un tunnel
 « Cloudflared » gratuit dans [Cloudflare Zero Trust](https://one.dash.cloudflare.com/) (domaine géré par
 Cloudflare), collez la commande d'installation affichée (elle contient le token) et votre adresse
-(`api.mondomaine.fr`). DroidNode indique alors le **service** à mettre dans « Public hostname » :
+(`api.mondomaine.fr`). StackDroid indique alors le **service** à mettre dans « Public hostname » :
 `http://localhost:<port>` (port fixe, choisi une fois). L'adresse ne change plus, même après un redémarrage.
 Le token reste sur le téléphone (jamais affiché, ni dans la liste des processus).
 
@@ -358,7 +358,7 @@ Menu **Sauvegardes** : un fichier `.dnbackup` contient les apps et leurs réglag
 apps sans Git (créées depuis un modèle), les bases PostgreSQL (`pg_dump`), les partages et, si vous
 le cochez, les secrets et comptes Git. **Enregistrer** le copie où vous voulez (Téléchargements,
 Drive…). **Restaurer** (sur ce téléphone ou un nouveau) ajoute ce qui manque : re-clone les dépôts,
-recrée les bases, sans rien écraser. DroidNode fait aussi une sauvegarde automatique chaque jour
+recrée les bases, sans rien écraser. StackDroid fait aussi une sauvegarde automatique chaque jour
 sur le téléphone (7 gardées).
 
 ## Journal du démon
@@ -370,7 +370,7 @@ connexions refusées, actions effectuées, erreurs. Filtres Tout / Infos / Alert
 
 | ✔ Fonctionne | ✖ Ne fonctionne pas |
 |---|---|
-| Serveurs Node.js : Express, Fastify, Hono, Koa, Socket.IO, bots Discord/Telegram… | Modules natifs à compiler sur place (node-gyp : `sqlite3`, `bcrypt`, `canvas`…) : utilisez les variantes en JS/WASM (`sql.js`, `bcryptjs`, PGlite…). Si l'installation échoue, DroidNode propose le remplaçant et, quand l'API est la même (`bcrypt` → `bcryptjs`, `node-sass` → `sass`), l'installe sous le même nom (alias npm) : le code ne change pas |
+| Serveurs Node.js : Express, Fastify, Hono, Koa, Socket.IO, bots Discord/Telegram… | Modules natifs à compiler sur place (node-gyp : `sqlite3`, `bcrypt`, `canvas`…) : utilisez les variantes en JS/WASM (`sql.js`, `bcryptjs`, PGlite…). Si l'installation échoue, StackDroid propose le remplaçant et, quand l'API est la même (`bcrypt` → `bcryptjs`, `node-sass` → `sass`), l'installe sous le même nom (alias npm) : le code ne change pas |
 | `npm install`, `npm start`, `npm run build`, TypeScript via `tsx` | Paquets sans binaire pour Android (rare : esbuild, rolldown, lightningcss en ont un) |
 | Outils avec binaire précompilé pour Android : esbuild, Vite, rolldown… | Ports < 1024 (interdits par Android sans root) |
 | Node.js 24 LTS (`--env-file`, `node --run`…) | Accès Git en SSH |
@@ -389,7 +389,7 @@ APK
 ├── libpybundle.so      Python + pip (paquets Termux) : apps Python, extrait au 1er lancement
 ├── libdnpty.so         pseudo-terminal du terminal interactif (src/native/dnpty.c)
 └── assets/nodejs-project.zip
-    ├── src/            démon DroidNode : API, supervision, Git (isomorphic-git), relais réseau,
+    ├── src/            démon StackDroid : API, supervision, Git (isomorphic-git), relais réseau,
     │                   santé, mesures /proc, tunnels, webhooks, sauvegardes
     ├── public/         interface web (affichée dans l'app)
     ├── templates/      modèles d'app
@@ -402,7 +402,7 @@ installés par npm dans `node_modules` (esbuild, rolldown…). L'app crée des l
 `dnsh` (`src/android/sh.js`) permet d'utiliser les commandes de `node_modules/.bin` en les faisant
 lancer par node. Un service au premier plan (notification) lance `node src/server.js` et le relance
 s'il s'arrête ; l'interface est une WebView sur `http://127.0.0.1:8090`. Si ce port est déjà pris
-par un autre programme (ancienne version Termux de DroidNode, autre build…), le démon prend le suivant
+par un autre programme (ancienne version Termux de StackDroid, autre build…), le démon prend le suivant
 et l'écrit dans `ui.json` ; l'app vérifie que c'est bien son démon (il doit accepter son token) avant
 d'afficher l'interface, et lui transmet le token directement : aucun token n'est jamais demandé.
 

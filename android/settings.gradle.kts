@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "DroidNode"
+rootProject.name = "StackDroid"
 include(":app")

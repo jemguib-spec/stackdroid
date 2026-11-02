@@ -1,5 +1,5 @@
 'use strict';
-// Sauvegarde et restauration complètes de DroidNode, en un seul fichier (.dnbackup = JSON compressé gzip) :
+// Sauvegarde et restauration complètes de StackDroid, en un seul fichier (.dnbackup = JSON compressé gzip) :
 //   - réglages des apps (dépôt, branche, commande, port, variables, secrets*, santé…) ;
 //   - fichiers des apps sans dépôt Git (créées depuis un modèle ou un dossier), hors node_modules ;
 //   - bases PostgreSQL (pg_dump de chaque app) ;
@@ -66,7 +66,7 @@ class Backup {
         if (conf.webhook) delete conf.webhook.secret;
       }
       out.apps[name] = conf;
-      // app sans dépôt Git dans le dossier de DroidNode : ses fichiers n'existent nulle part ailleurs
+      // app sans dépôt Git dans le dossier de StackDroid : ses fichiers n'existent nulle part ailleurs
       // conteneur : l'image se retélécharge, seules ses données (volumes) sont sauvegardées
       if (app.container) {
         const vols = path.join(app.dir, 'volumes');
@@ -88,7 +88,7 @@ class Backup {
   async create({ secrets = true, databases = true, auto = false } = {}) {
     const data = await this.build({ secrets, databases });
     const stamp = data.createdAt.replace(/[:]/g, '-').replace(/\..+$/, '');
-    const file = `${auto ? 'auto' : 'droidnode'}-${stamp}.dnbackup`;
+    const file = `${auto ? 'auto' : 'stackdroid'}-${stamp}.dnbackup`;
     fs.writeFileSync(path.join(DIR, file), zlib.gzipSync(JSON.stringify(data)), { mode: 0o600 });
     log.info('sauvegarde', `${file} : ${Object.keys(data.apps).length} app(s), ${Object.keys(data.databases).length} base(s)${data.warnings.length ? ` — ${data.warnings.join(' ; ')}` : ''}`);
     if (auto) this.prune();
@@ -129,7 +129,7 @@ class Backup {
     let text;
     try { text = (buf[0] === 0x1f && buf[1] === 0x8b ? zlib.gunzipSync(buf) : buf).toString('utf8'); } catch (_) { text = ''; }
     let data; try { data = JSON.parse(text); } catch (_) { data = null; }
-    if (!data || data.droidnode !== 'backup') throw Object.assign(new Error('Ce fichier n’est pas une sauvegarde DroidNode'), { status: 400 });
+    if (!data || data.droidnode !== 'backup') throw Object.assign(new Error('Ce fichier n’est pas une sauvegarde StackDroid'), { status: 400 });
     return data;
   }
 

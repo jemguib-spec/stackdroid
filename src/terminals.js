@@ -112,7 +112,7 @@ class Terminals {
     };
     child.stdout.on('data', out);
     child.stderr.on('data', out);
-    child.on('error', (e) => out(Buffer.from(`\r\n[DroidNode] ${e.message}\r\n`)));
+    child.on('error', (e) => out(Buffer.from(`\r\n[StackDroid] ${e.message}\r\n`)));
     child.stdin.on('error', () => {});
     child.stdio[3].on('error', () => {});
     child.on('exit', (code, signal) => {

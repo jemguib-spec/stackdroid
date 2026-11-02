@@ -1,7 +1,7 @@
 // Bot Discord (discord.js).
 // 1. https://discord.com/developers/applications → New Application → Bot → Reset Token, copiez le token ;
 //    activez « Message Content Intent », puis invitez le bot (OAuth2 → URL Generator → bot).
-// 2. Dans DroidNode : Réglages de l'app → Secrets → DISCORD_TOKEN=<token>, puis redémarrez.
+// 2. Dans StackDroid : Réglages de l'app → Secrets → DISCORD_TOKEN=<token>, puis redémarrez.
 const { Client, GatewayIntentBits } = require('discord.js');
 
 if (!process.env.DISCORD_TOKEN) {

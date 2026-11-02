@@ -12,7 +12,7 @@ import android.text.style.ForegroundColorSpan
 import android.widget.RemoteViews
 import org.json.JSONObject
 
-/** Widget de l'écran d'accueil : état des apps (en ligne, plantée…), touche pour ouvrir DroidNode. */
+/** Widget de l'écran d'accueil : état des apps (en ligne, plantée…), touche pour ouvrir StackDroid. */
 class StatusWidget : AppWidgetProvider() {
     companion object {
         fun updateAll(ctx: Context) {

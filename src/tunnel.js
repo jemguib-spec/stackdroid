@@ -74,7 +74,7 @@ class Tunnels {
   /** Crée / modifie un tunnel puis le démarre. key : nom de l'app, ou « hooks ». */
   async set(key, { app = null, kind = 'app', password, enabled = true, mode, token, hostname } = {}) {
     if (!this.available()) {
-      throw Object.assign(new Error('cloudflared n’est pas disponible sur cet appareil (installez-le ou utilisez l’APK DroidNode)'), { status: 501 });
+      throw Object.assign(new Error('cloudflared n’est pas disponible sur cet appareil (installez-le ou utilisez l’APK StackDroid)'), { status: 501 });
     }
     const c = { ...(this.conf[key] || { app, kind }) };
     if (password !== undefined) { if (password) c.auth = hashPassword(password); else delete c.auth; }

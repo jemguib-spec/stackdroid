@@ -200,7 +200,7 @@ function hostShell() {
     delete app.container.mainPort;
     delete process.env.DROIDNODE_CONTAINER_REMAP;
 
-    // --- lancement réel, supervisé par DroidNode (si proot est installé) ---
+    // --- lancement réel, supervisé par StackDroid (si proot est installé) ---
     if (!containers.available() || !shell) { console.log('proot absent : lancement non testé'); return; }
     const { Manager } = require('../src/manager');
     const m = new Manager();

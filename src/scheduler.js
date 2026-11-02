@@ -3,7 +3,7 @@
 // environnement (variables, secrets, base de données), à heures fixes. Ex. « 0 3 * * * » + « node scripts/nettoyage.js ».
 //
 // Planning : 5 champs « minute heure jour mois jour-de-semaine » (*, listes 1,2, plages 1-5, pas */15),
-// ou @hourly, @daily, @weekly, @monthly, @reboot (au démarrage de DroidNode).
+// ou @hourly, @daily, @weekly, @monthly, @reboot (au démarrage de StackDroid).
 // Les tâches sont rangées dans la config de l'app (app.tasks) : elles suivent donc les sauvegardes.
 const crypto = require('crypto');
 const { spawn } = require('child_process');
@@ -66,7 +66,7 @@ function next(expr, from = new Date()) {
 /** Description en français, pour l'interface. */
 function describe(expr) {
   const e = String(expr || '').trim().toLowerCase();
-  const known = { '@reboot': 'au démarrage de DroidNode', '@hourly': 'toutes les heures', '@daily': 'chaque jour à minuit', '@midnight': 'chaque jour à minuit', '@weekly': 'chaque dimanche à minuit', '@monthly': 'le 1er de chaque mois', '@yearly': 'chaque 1er janvier', '@annually': 'chaque 1er janvier' };
+  const known = { '@reboot': 'au démarrage de StackDroid', '@hourly': 'toutes les heures', '@daily': 'chaque jour à minuit', '@midnight': 'chaque jour à minuit', '@weekly': 'chaque dimanche à minuit', '@monthly': 'le 1er de chaque mois', '@yearly': 'chaque 1er janvier', '@annually': 'chaque 1er janvier' };
   if (known[e]) return known[e];
   const f = e.split(/\s+/); if (f.length !== 5) return e;
   const [mi, h, dom, mo, dow] = f;
@@ -173,7 +173,7 @@ class Scheduler {
         this.running[id].child = child;
         child.stdout.on('data', add); child.stderr.on('data', add);
         let to = null;
-        if (t.timeout) to = setTimeout(() => { add(`\n[DroidNode] Délai dépassé (${t.timeout} s) : arrêt\n`); this.kill(id); }, t.timeout * 1000);
+        if (t.timeout) to = setTimeout(() => { add(`\n[StackDroid] Délai dépassé (${t.timeout} s) : arrêt\n`); this.kill(id); }, t.timeout * 1000);
         child.on('error', (e) => { add(`${e.message}\n`); });
         child.on('close', (code, signal) => { clearTimeout(to); resolve({ code, signal }); });
       });

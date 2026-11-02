@@ -1,7 +1,7 @@
 """Serveur web minimal en Python (bibliothèque standard uniquement).
 
 Modifiez-le depuis l'onglet Fichiers ou le Terminal, ou poussez votre code sur Git.
-DroidNode donne le port dans la variable PORT et détecte tout seul le port ouvert.
+StackDroid donne le port dans la variable PORT et détecte tout seul le port ouvert.
 """
 import json
 import os
@@ -28,7 +28,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, json.dumps({"python": platform.python_version(), "heure": datetime.now().isoformat()}), "application/json")
         self._send(200, f"""<!doctype html><meta charset="utf-8"><title>Serveur Python</title>
 <body style="font-family:system-ui;max-width:40rem;margin:3rem auto;padding:0 1rem">
-<h1>Ça marche 🐍</h1><p>Python {platform.python_version()} sur DroidNode, port {PORT}.</p>
+<h1>Ça marche 🐍</h1><p>Python {platform.python_version()} sur StackDroid, port {PORT}.</p>
 <p>Essayez <a href="/api/info">/api/info</a>.</p></body>""")
 
     def log_message(self, fmt, *args):

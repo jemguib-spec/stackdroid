@@ -1,13 +1,13 @@
 """API REST avec Flask. Les notes sont gardées en mémoire (redémarrage = liste vide).
 
-Dépendances dans requirements.txt : DroidNode crée l'environnement (.venv) et lance pip tout seul.
+Dépendances dans requirements.txt : StackDroid crée l'environnement (.venv) et lance pip tout seul.
 """
 import os
 
 from flask import Flask, jsonify, request
 
 app = Flask(__name__)
-notes = [{"id": 1, "texte": "Bienvenue sur DroidNode"}]
+notes = [{"id": 1, "texte": "Bienvenue sur StackDroid"}]
 
 
 @app.get("/health")

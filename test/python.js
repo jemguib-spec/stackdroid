@@ -54,7 +54,7 @@ const mk = (files) => { const d = fs.mkdtempSync(path.join(tmp, 'p-')); for (con
     await m.add({ name: 'flask', template: 'flask-api', start: true });
     const fp = await until(() => (m.ports('flask')[0] || {}).port, 60000);
     const notes = await until(() => get(fp, '/api/notes').then((x) => x.status === 200 && JSON.parse(x.body)));
-    assert.strictEqual(notes[0].texte, 'Bienvenue sur DroidNode');
+    assert.strictEqual(notes[0].texte, 'Bienvenue sur StackDroid');
     await m.remove('flask', true);
     console.log('Flask (pip) OK');
   }

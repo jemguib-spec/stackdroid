@@ -3,7 +3,7 @@
 //   - archive envoyée depuis le téléphone (.zip, .tar.gz, .tgz) ;
 //   - archive en ligne (https://…/projet.zip, « Download ZIP » de GitHub/GitLab, release…) ;
 //   - paquet npm (le code publié d'un paquet, ex. un serveur prêt à lancer) ;
-//   - dossier du téléphone (/sdcard/…) : copié dans DroidNode, puis resynchronisé à la demande ou
+//   - dossier du téléphone (/sdcard/…) : copié dans StackDroid, puis resynchronisé à la demande ou
 //     automatiquement — pratique avec un éditeur de code Android (Acode, Squircle…).
 // Tout est en JavaScript (zlib de Node) : aucun binaire unzip/tar requis.
 const fs = require('fs');

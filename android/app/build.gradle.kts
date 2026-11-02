@@ -5,7 +5,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-// Racine du dépôt : le code Node.js de DroidNode (src/, public/, node_modules/) est embarqué tel quel.
+// Racine du dépôt : le code Node.js de StackDroid (src/, public/, node_modules/) est embarqué tel quel.
 val repoRoot: File = rootProject.projectDir.parentFile
 // Node.js pour Android (paquets Termux) préparé par scripts/termux-node.py : termux/<abi>/libnodeexe.so + lib*.so
 val termuxDir: File = file("termux")
@@ -126,7 +126,7 @@ val buildNodeBin by tasks.registering {
     }
 }
 
-/** Empaquette le code Node.js de DroidNode (+ node_modules : isomorphic-git, npm) dans les assets. */
+/** Empaquette le code Node.js de StackDroid (+ node_modules : isomorphic-git, npm) dans les assets. */
 val packNodeProject by tasks.registering(Zip::class) {
     archiveFileName.set("nodejs-project.zip")
     destinationDirectory.set(genAssetsDir)

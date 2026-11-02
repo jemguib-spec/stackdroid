@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-// CLI DroidNode : pilote le démon via son API HTTP locale.
+// CLI StackDroid : pilote le démon via son API HTTP locale.
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
@@ -12,15 +12,15 @@ const C = process.stdout.isTTY
   ? { g: '\x1b[32m', r: '\x1b[31m', y: '\x1b[33m', b: '\x1b[36m', d: '\x1b[2m', x: '\x1b[0m', B: '\x1b[1m' }
   : { g: '', r: '', y: '', b: '', d: '', x: '', B: '' };
 
-const HELP = `${C.B}droidnode${C.x} — serveurs Node.js en arrière-plan sur Android, avec Git
+const HELP = `${C.B}stackdroid${C.x} — serveurs Node.js en arrière-plan sur Android, avec Git
 
 ${C.B}Démon${C.x}
-  droidnode daemon start|stop|restart|status   Gérer le démon (lancé auto si besoin)
-  droidnode daemon logs [-n 100] [-f] [--level warn]   Journal du démon
-  droidnode ui                                  Ouvrir l'interface web (URL + token)
+  stackdroid daemon start|stop|restart|status   Gérer le démon (lancé auto si besoin)
+  stackdroid daemon logs [-n 100] [-f] [--level warn]   Journal du démon
+  stackdroid ui                                  Ouvrir l'interface web (URL + token)
 
 ${C.B}Apps${C.x}
-  droidnode add <nom> <url-git|dossier> [options]
+  stackdroid add <nom> <url-git|dossier> [options]
       --branch <b>      Branche à cloner
       --script "<cmd>"  Commande de lancement (défaut : auto, ex. "npm start")
       --build "<cmd>"   Commande de build après install/maj (ex. "npm run build")
@@ -30,50 +30,50 @@ ${C.B}Apps${C.x}
       --auto-update <m> Vérifier les commits distants toutes les <m> minutes
       --no-install      Ne pas lancer npm install
       --start           Démarrer tout de suite
-  droidnode ls                                  Lister les apps
-  droidnode start|stop|restart <nom>
-  droidnode logs <nom> [-n 100] [-f]            Afficher (et suivre) les logs
-  droidnode install <nom>                       npm install
-  droidnode set <nom> clé=valeur ...            Modifier (script, build, port, autostart,
+  stackdroid ls                                  Lister les apps
+  stackdroid start|stop|restart <nom>
+  stackdroid logs <nom> [-n 100] [-f]            Afficher (et suivre) les logs
+  stackdroid install <nom>                       npm install
+  stackdroid set <nom> clé=valeur ...            Modifier (script, build, port, autostart,
                                                 autorestart, autoUpdate, env.CLE=val)
-  droidnode rm <nom> [--files]                  Supprimer (--files : efface le clone)
-  droidnode templates                           Modèles d'app prêts à l'emploi
-  droidnode new <nom> <modèle> [--port n]       Créer une app depuis un modèle (sans Git)
-  droidnode secret <nom> CLE=valeur ...         Secrets (masqués partout ; CLE= pour supprimer)
-  droidnode health <nom> [/chemin|off]          Contrôle de santé (redémarre l'app si elle ne répond plus)
+  stackdroid rm <nom> [--files]                  Supprimer (--files : efface le clone)
+  stackdroid templates                           Modèles d'app prêts à l'emploi
+  stackdroid new <nom> <modèle> [--port n]       Créer une app depuis un modèle (sans Git)
+  stackdroid secret <nom> CLE=valeur ...         Secrets (masqués partout ; CLE= pour supprimer)
+  stackdroid health <nom> [/chemin|off]          Contrôle de santé (redémarre l'app si elle ne répond plus)
 
 ${C.B}Connexion Git${C.x}
-  droidnode login [token] [--host github.com]   Enregistrer un token (dépôts privés en HTTPS)
-  droidnode logout [hôte]                       Oublier le token
-  droidnode accounts                            Comptes et clé SSH configurés
-  droidnode repos                               Lister vos dépôts GitHub
-  droidnode probe <url>                         Tester l'accès à un dépôt et voir ses branches
+  stackdroid login [token] [--host github.com]   Enregistrer un token (dépôts privés en HTTPS)
+  stackdroid logout [hôte]                       Oublier le token
+  stackdroid accounts                            Comptes et clé SSH configurés
+  stackdroid repos                               Lister vos dépôts GitHub
+  stackdroid probe <url>                         Tester l'accès à un dépôt et voir ses branches
 
 ${C.B}Réseau${C.x} (accès depuis les autres appareils du Wi-Fi)
-  droidnode net                                 IP du téléphone, partages et connexions
-  droidnode share <nom> [--port n]              Exposer une app sur le réseau local
-  droidnode share --to <hôte:port> --port n     Relayer vers un autre appareil / service
-  droidnode share --ui                          Exposer l'interface DroidNode (port config+1)
-  droidnode unshare <nom|id>                    Fermer un partage
+  stackdroid net                                 IP du téléphone, partages et connexions
+  stackdroid share <nom> [--port n]              Exposer une app sur le réseau local
+  stackdroid share --to <hôte:port> --port n     Relayer vers un autre appareil / service
+  stackdroid share --ui                          Exposer l'interface StackDroid (port config+1)
+  stackdroid unshare <nom|id>                    Fermer un partage
       --public                                  Accepter aussi les IP hors réseau local
 
 ${C.B}Git${C.x}
-  droidnode git <nom>                           Branche, état, derniers commits
-  droidnode check <nom>                         Y a-t-il des commits distants ?
-  droidnode update <nom>|--all                  git pull + npm install + build + restart
-  droidnode checkout <nom> <branche>            Changer de branche puis mettre à jour
-  droidnode rollback <nom>                      Revenir à la version d'avant la dernière mise à jour
-  droidnode webhook <nom> [off]                 Mise à jour instantanée à chaque push (webhook)
+  stackdroid git <nom>                           Branche, état, derniers commits
+  stackdroid check <nom>                         Y a-t-il des commits distants ?
+  stackdroid update <nom>|--all                  git pull + npm install + build + restart
+  stackdroid checkout <nom> <branche>            Changer de branche puis mettre à jour
+  stackdroid rollback <nom>                      Revenir à la version d'avant la dernière mise à jour
+  stackdroid webhook <nom> [off]                 Mise à jour instantanée à chaque push (webhook)
 
 ${C.B}Internet${C.x} (tunnel Cloudflare, adresse https publique, sans compte)
-  droidnode tunnel <nom> [--password p]         Ouvrir l'accès depuis Internet
-  droidnode tunnel <nom> off                    Le fermer
-  droidnode tunnels                             Lister les tunnels
+  stackdroid tunnel <nom> [--password p]         Ouvrir l'accès depuis Internet
+  stackdroid tunnel <nom> off                    Le fermer
+  stackdroid tunnels                             Lister les tunnels
 
 ${C.B}Sauvegarde${C.x}
-  droidnode backup [--no-secrets]               Sauvegarder apps, fichiers, bases, partages
-  droidnode backups                             Lister les sauvegardes (auto chaque jour)
-  droidnode restore <fichier|nom>               Restaurer ce qui manque
+  stackdroid backup [--no-secrets]               Sauvegarder apps, fichiers, bases, partages
+  stackdroid backups                             Lister les sauvegardes (auto chaque jour)
+  stackdroid restore <fichier|nom>               Restaurer ce qui manque
 `;
 
 // ---------- HTTP ----------
@@ -143,7 +143,7 @@ function badge(st) {
   return `${col}● ${st}${C.x}`;
 }
 function printApps(apps) {
-  if (!apps.length) { console.log('Aucune app. Ajoutez-en une : droidnode add <nom> <url-git>'); return; }
+  if (!apps.length) { console.log('Aucune app. Ajoutez-en une : stackdroid add <nom> <url-git>'); return; }
   const rows = apps.map((a) => [a.name, badge(a.status) + (a.busy ? ` ${C.y}(${a.busy}…)${C.x}` : ''), a.pid || '-',
     (a.ports && a.ports.length ? a.ports.map((p) => p.port).join(',') : a.port) || '-', a.status === 'running' ? dur(a.uptime) : '-',
     a.stats ? `${a.stats.cpu}%` : '-', a.stats ? `${Math.round(a.stats.rssMb)} Mo` : '-', a.branch || '-', a.script]);
@@ -193,7 +193,7 @@ function parseArgs(argv) {
   return { pos, opt };
 }
 
-function need(v, what) { if (!v) throw new Error(`Argument manquant : ${what}\n(droidnode help)`); return v; }
+function need(v, what) { if (!v) throw new Error(`Argument manquant : ${what}\n(stackdroid help)`); return v; }
 
 // un chemin existant = dossier local ; sinon le démon normalise l'URL (user/repo, github.com/…, https)
 const looksLikeGit = (s) => /^(https?|ssh|git):\/\/|^git@/.test(s) || !fs.existsSync(s);
@@ -271,7 +271,7 @@ async function main() {
     case 'login': {
       const host = opt.host || 'github.com';
       if (host === 'github.com' && !a1) {
-        console.log(`Créez un token : ${C.b}https://github.com/settings/tokens/new?scopes=repo&description=DroidNode${C.x}`);
+        console.log(`Créez un token : ${C.b}https://github.com/settings/tokens/new?scopes=repo&description=StackDroid${C.x}`);
         console.log(`${C.d}(scope « repo » pour les dépôts privés ; ou un token fine-grained avec « Contents: read »)${C.x}`);
       }
       const token = a1 || await ask('Token : ');
@@ -282,14 +282,14 @@ async function main() {
     case 'logout': await api('DELETE', `/api/git/accounts/${enc(a1 || opt.host || 'github.com')}`); console.log('✔ Token supprimé'); return;
     case 'accounts': {
       const { accounts } = await api('GET', '/api/git/accounts');
-      if (!accounts.length) console.log(`Aucun token. ${C.d}droidnode login${C.x}`);
+      if (!accounts.length) console.log(`Aucun token. ${C.d}stackdroid login${C.x}`);
       for (const a of accounts) console.log(`${C.g}●${C.x} ${a.host}  ${C.B}${a.login}${C.x}  ${C.d}${a.token}${C.x}`);
       return;
     }
     case 'repos': {
       const repos = await api('GET', '/api/git/repos');
       for (const r of repos) console.log(`${r.private ? C.y + '🔒' : '  '}${C.x} ${C.B}${r.fullName}${C.x} ${C.d}${r.defaultBranch}${r.description ? ' — ' + r.description : ''}${C.x}`);
-      console.log(`${C.d}\ndroidnode add <nom> <propriétaire/dépôt>${C.x}`);
+      console.log(`${C.d}\nstackdroid add <nom> <propriétaire/dépôt>${C.x}`);
       return;
     }
     case 'probe': {
@@ -304,7 +304,7 @@ async function main() {
       if (!addresses.length) console.log(`  ${C.y}aucune (Wi-Fi coupé ?)${C.x}`);
       for (const a of addresses) console.log(`  ${a.ip}  ${C.d}${a.iface}${C.x}`);
       console.log(`\n${C.B}Partages${C.x}`);
-      if (!shares.length) console.log(`  aucun ${C.d}— droidnode share <nom>${C.x}`);
+      if (!shares.length) console.log(`  aucun ${C.d}— stackdroid share <nom>${C.x}`);
       for (const x of shares) {
         const st = !x.enabled ? `${C.d}○ désactivé${C.x}` : x.listening ? `${C.g}●${C.x}` : `${C.r}● ${x.error || 'fermé'}${C.x}`;
         console.log(`  ${st} ${C.B}${x.name}${C.x} ${C.d}(${x.id})${C.x}  :${x.port} → ${x.target || '?'}${x.lanOnly ? '' : `  ${C.y}public${C.x}`}`);
@@ -315,7 +315,7 @@ async function main() {
     }
     case 'share': {
       const body = { port: opt.port, lanOnly: !opt.public, ...(opt.password ? { password: opt.password } : {}) };
-      if (opt.ui) Object.assign(body, { name: 'DroidNode', host: '127.0.0.1', targetPort: cfg.port, port: opt.port || cfg.port + 1 });
+      if (opt.ui) Object.assign(body, { name: 'StackDroid', host: '127.0.0.1', targetPort: cfg.port, port: opt.port || cfg.port + 1 });
       else if (opt.to) { const i = opt.to.lastIndexOf(':'); Object.assign(body, { host: opt.to.slice(0, i), targetPort: Number(opt.to.slice(i + 1)), name: a1 }); }
       else body.app = need(a1, 'nom de l’app');
       const x = await api('POST', '/api/network/shares', body);
@@ -334,10 +334,10 @@ async function main() {
       if (looksLikeGit(src)) body.repo = src;
       else body.dir = path.resolve(src);
       console.log(`${C.b}→${C.x} Ajout de « ${name} » (${body.repo ? 'git clone' : 'dossier local'}${body.install === false ? '' : ' + npm install'})…`);
-      console.log(`${C.d}  suivre la progression : droidnode logs ${name} -f${C.x}`);
+      console.log(`${C.d}  suivre la progression : stackdroid logs ${name} -f${C.x}`);
       const app = await api('POST', '/api/apps', body);
       console.log(`${C.g}✔${C.x} « ${app.name} » ajoutée — ${app.dir}\n  commande : ${app.script}`);
-      if (!opt.start) console.log(`  lancer : droidnode start ${name}`);
+      if (!opt.start) console.log(`  lancer : stackdroid start ${name}`);
       return;
     }
     case 'start': case 'stop': case 'restart': {
@@ -367,7 +367,7 @@ async function main() {
       }
       const a = await api('PATCH', `/api/apps/${enc(name)}`, patch);
       console.log(JSON.stringify({ script: a.script, build: a.build, port: a.port, env: a.env, autostart: a.autostart, autorestart: a.autorestart, autoUpdate: a.autoUpdate }, null, 2));
-      console.log(`${C.d}(redémarrez l'app pour appliquer : droidnode restart ${name})${C.x}`);
+      console.log(`${C.d}(redémarrez l'app pour appliquer : stackdroid restart ${name})${C.x}`);
       return;
     }
     case 'rm': case 'remove': {
@@ -387,7 +387,7 @@ async function main() {
     }
     case 'check': {
       const r = await api('POST', `/api/apps/${enc(need(a1, 'nom'))}/check`);
-      console.log(r.behind ? `${C.y}${r.behind} nouveau(x) commit(s) disponible(s)${C.x} → droidnode update ${a1}` : `${C.g}✔${C.x} À jour`);
+      console.log(r.behind ? `${C.y}${r.behind} nouveau(x) commit(s) disponible(s)${C.x} → stackdroid update ${a1}` : `${C.g}✔${C.x} À jour`);
       return;
     }
     case 'update': case 'pull': {
@@ -409,14 +409,14 @@ async function main() {
     }
     case 'templates': {
       for (const t of await api('GET', '/api/templates')) console.log(`  ${C.B}${t.id.padEnd(16)}${C.x} ${t.title} ${C.d}— ${t.description}${C.x}`);
-      console.log(`${C.d}\ndroidnode new <nom> <modèle>${C.x}`);
+      console.log(`${C.d}\nstackdroid new <nom> <modèle>${C.x}`);
       return;
     }
     case 'new': {
       const name = need(a1, 'nom');
-      const app = await api('POST', '/api/apps', { name, template: need(a2, 'modèle (droidnode templates)'), port: opt.port, start: true });
+      const app = await api('POST', '/api/apps', { name, template: need(a2, 'modèle (stackdroid templates)'), port: opt.port, start: true });
       console.log(`${C.g}✔${C.x} « ${app.name} » créée depuis le modèle ${a2} — ${app.dir}`);
-      if (app.requiredSecrets) console.log(`  ${C.y}à fournir :${C.x} droidnode secret ${name} ${app.requiredSecrets.map((k) => `${k}=…`).join(' ')}`);
+      if (app.requiredSecrets) console.log(`  ${C.y}à fournir :${C.x} stackdroid secret ${name} ${app.requiredSecrets.map((k) => `${k}=…`).join(' ')}`);
       return;
     }
     case 'secret': case 'secrets': {
@@ -424,14 +424,14 @@ async function main() {
       for (const kv of pos.slice(2)) { const i = kv.indexOf('='); if (i < 1) throw new Error(`Format attendu CLE=valeur : ${kv}`); secrets[kv.slice(0, i)] = kv.slice(i + 1) || null; }
       const a = Object.keys(secrets).length ? await api('PATCH', `/api/apps/${enc(name)}`, { secrets }) : await api('GET', `/api/apps/${enc(name)}`);
       console.log(Object.keys(a.secrets).length ? Object.keys(a.secrets).map((k) => `  ${k}=${a.secrets[k]}`).join('\n') : '  aucun secret');
-      if (Object.keys(secrets).length) console.log(`${C.d}(redémarrez l'app pour appliquer : droidnode restart ${name})${C.x}`);
+      if (Object.keys(secrets).length) console.log(`${C.d}(redémarrez l'app pour appliquer : stackdroid restart ${name})${C.x}`);
       return;
     }
     case 'health': {
       const name = need(a1, 'nom');
       if (a2) await api('PATCH', `/api/apps/${enc(name)}`, { healthPath: a2 === 'off' ? '' : a2 });
       const a = await api('GET', `/api/apps/${enc(name)}`);
-      if (!a.healthPath) { console.log(`Contrôle de santé désactivé ${C.d}(droidnode health ${name} /health)${C.x}`); return; }
+      if (!a.healthPath) { console.log(`Contrôle de santé désactivé ${C.d}(stackdroid health ${name} /health)${C.x}`); return; }
       const r = await api('POST', `/api/apps/${enc(name)}/health`);
       console.log(`${r.ok ? C.g + '●' : C.r + '●'}${C.x} ${a.healthPath} : ${r.ok ? `HTTP ${r.status} en ${r.ms} ms` : r.error || 'HTTP ' + r.status}`);
       return;
@@ -460,12 +460,12 @@ async function main() {
           if (t && t.error) throw new Error(t.error);
           await sleep(500);
         }
-        console.log(`${C.y}Tunnel en cours d'ouverture…${C.x} (droidnode tunnels)`);
+        console.log(`${C.y}Tunnel en cours d'ouverture…${C.x} (stackdroid tunnels)`);
         return;
       }
       const { available, tunnels } = await api('GET', '/api/tunnels');
       if (!available) console.log(`${C.y}cloudflared indisponible sur cet appareil${C.x}`);
-      if (!tunnels.length) console.log(`Aucun tunnel ${C.d}— droidnode tunnel <nom>${C.x}`);
+      if (!tunnels.length) console.log(`Aucun tunnel ${C.d}— stackdroid tunnel <nom>${C.x}`);
       for (const t of tunnels) console.log(`  ${t.url ? C.g + '●' : C.y + '●'}${C.x} ${C.B}${t.key}${C.x} ${t.url || t.error || t.status}${t.protected ? ` ${C.d}(mot de passe)${C.x}` : ''}`);
       return;
     }
@@ -477,7 +477,7 @@ async function main() {
     }
     case 'backups': {
       const { backups } = await api('GET', '/api/backups');
-      if (!backups.length) console.log(`Aucune sauvegarde ${C.d}— droidnode backup${C.x}`);
+      if (!backups.length) console.log(`Aucune sauvegarde ${C.d}— stackdroid backup${C.x}`);
       for (const b of backups) console.log(`  ${b.file}  ${C.d}${Math.round(b.size / 1024)} Ko · ${new Date(b.at).toLocaleString('fr-FR')}${b.auto ? ' · auto' : ''}${C.x}`);
       return;
     }
@@ -496,15 +496,15 @@ async function main() {
       const r = await api('POST', `/api/backups/${enc(path.basename(file))}/restore`, { overwriteDatabases: !!opt.overwriteDatabases });
       console.log(`${C.g}✔${C.x} ${r.apps.length} app(s) en cours de restauration${r.apps.length ? ` : ${r.apps.join(', ')}` : ''} · ${r.shares} partage(s) · ${r.credentials} compte(s)`);
       for (const e of r.errors) console.log(`  ${C.y}${e}${C.x}`);
-      if (r.apps.length) console.log(`${C.d}  suivre : droidnode ls${C.x}`);
+      if (r.apps.length) console.log(`${C.d}  suivre : stackdroid ls${C.x}`);
       return;
     }
-    default: throw new Error(`Commande inconnue : ${cmd}\n(droidnode help)`);
+    default: throw new Error(`Commande inconnue : ${cmd}\n(stackdroid help)`);
   }
 }
 
 main().catch((e) => {
-  const msg = e.code === 'ECONNREFUSED' ? 'Démon injoignable (droidnode daemon start)' : e.message;
+  const msg = e.code === 'ECONNREFUSED' ? 'Démon injoignable (stackdroid daemon start)' : e.message;
   console.error(`${C.r}✖${C.x} ${msg}`);
   process.exit(1);
 });

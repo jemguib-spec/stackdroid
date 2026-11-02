@@ -1,6 +1,6 @@
 'use strict';
 // Partages réseau : relais TCP intégré au démon.
-// Chaque partage écoute sur 0.0.0.0:<port> et relaie vers une app DroidNode (127.0.0.1:<port de l'app>)
+// Chaque partage écoute sur 0.0.0.0:<port> et relaie vers une app StackDroid (127.0.0.1:<port de l'app>)
 // ou vers n'importe quel hôte:port (ex. un autre appareil du réseau).
 // Par défaut seuls les appareils du réseau local (IP privées) sont acceptés.
 // Un partage peut avoir un mot de passe : la 1re requête HTTP de chaque connexion doit porter
@@ -78,7 +78,7 @@ function checkAuth(auth, header, cache) {
 }
 const DENIED_PAGE = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Accès protégé</title>'
   + '<body style="font:16px system-ui;display:grid;place-items:center;height:90vh;text-align:center;color:#444">'
-  + '<div><b style="font-size:20px">Accès protégé par DroidNode</b><p>Mot de passe requis (nom d’utilisateur : au choix).</p></div>';
+  + '<div><b style="font-size:20px">Accès protégé par StackDroid</b><p>Mot de passe requis (nom d’utilisateur : au choix).</p></div>';
 
 /**
  * Serveur TCP qui relaie chaque connexion vers target() ; si opts.auth, exige le mot de passe sur la
@@ -122,7 +122,7 @@ function createRelay(opts) {
       if (!checkAuth(auth, given && given.trim(), rt.authCache)) {
         if (given) log.warn('réseau', `${opts.name} : mot de passe refusé depuis ${ip}`);
         const body = Buffer.from(DENIED_PAGE);
-        sock.end(Buffer.concat([Buffer.from(`HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm="DroidNode", charset="UTF-8"\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n`), body]));
+        sock.end(Buffer.concat([Buffer.from(`HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm="StackDroid", charset="UTF-8"\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n`), body]));
         return;
       }
       relay(buf);

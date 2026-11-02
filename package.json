@@ -1,8 +1,9 @@
 {
-  "name": "droidnode",
+  "name": "stackdroid",
   "version": "1.6.0",
   "description": "Installer, lancer en arrière-plan et mettre à jour (via Git) des serveurs Node.js sur Android",
   "bin": {
+    "stackdroid": "src/cli.js",
     "droidnode": "src/cli.js"
   },
   "main": "src/manager.js",

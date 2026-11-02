@@ -34,7 +34,7 @@ const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 `);
 fs.writeFileSync(path.join(dir, 'compte.js'), `
 const pg = require(${PG});
-const c = new pg.Client(); // variables PG* fournies par DroidNode
+const c = new pg.Client(); // variables PG* fournies par StackDroid
 c.connect().then(() => c.query('SELECT count(*)::int AS n FROM visites')).then((r) => { console.log('visites=' + r.rows[0].n); return c.end(); });
 `);
 const get = (port) => new Promise((res, rej) => http.get({ host: '127.0.0.1', port, path: '/' }, (r) => {

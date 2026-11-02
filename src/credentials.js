@@ -79,7 +79,7 @@ async function githubCreateRepo({ name, private: priv = true, description } = {}
   const res = await fetch(`${api}/user/repos`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${acc.token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'droidnode', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name, private: !!priv, description: description || 'Publié depuis DroidNode', auto_init: false }),
+    body: JSON.stringify({ name, private: !!priv, description: description || 'Publié depuis StackDroid', auto_init: false }),
   });
   const j = await res.json().catch(() => ({}));
   if (res.status === 422) throw Object.assign(new Error(`Le dépôt « ${name} » existe déjà sur votre compte (ou nom refusé)`), { status: 409 });

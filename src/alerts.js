@@ -1,6 +1,6 @@
 'use strict';
 // Alertes hors du téléphone : quand une app plante, ne répond plus, qu'une mise à jour est annulée ou
-// qu'une tâche planifiée échoue, DroidNode prévient aussi par Telegram, Discord, ntfy (notification sur
+// qu'une tâche planifiée échoue, StackDroid prévient aussi par Telegram, Discord, ntfy (notification sur
 // n'importe quel téléphone ou ordinateur) ou un webhook HTTP à vous. Pratique quand le téléphone-serveur
 // est dans un tiroir.
 //
@@ -63,26 +63,26 @@ function validate(k, c) {
 const ICON = { error: '🔴', warn: '🟠', info: '🟢' };
 
 async function post(url, body, headers = {}) {
-  const r = await fetch(url, { method: 'POST', headers: { 'User-Agent': 'droidnode', ...headers }, body, signal: AbortSignal.timeout(15000) });
+  const r = await fetch(url, { method: 'POST', headers: { 'User-Agent': 'StackDroid', ...headers }, body, signal: AbortSignal.timeout(15000) });
   if (!r.ok) throw new Error(`HTTP ${r.status}${r.status === 401 || r.status === 403 ? ' (token refusé)' : r.status === 404 ? ' (adresse introuvable)' : ''}`);
 }
 
 async function sendTo(k, c, ev) {
-  const title = `DroidNode${ev.app ? ` · ${ev.app}` : ''}`;
+  const title = `StackDroid${ev.app ? ` · ${ev.app}` : ''}`;
   const text = `${ICON[ev.level] || ''} ${ev.message}`.trim();
   if (k === 'telegram') {
     const api = process.env.DROIDNODE_TELEGRAM_API || 'https://api.telegram.org';
     return post(`${api}/bot${c.botToken}/sendMessage`, JSON.stringify({ chat_id: c.chatId, text: `${title}\n${text}`, disable_web_page_preview: true }), { 'Content-Type': 'application/json' });
   }
-  if (k === 'discord') return post(c.url, JSON.stringify({ username: 'DroidNode', content: `**${title}**\n${text}` }), { 'Content-Type': 'application/json' });
+  if (k === 'discord') return post(c.url, JSON.stringify({ username: 'StackDroid', content: `**${title}**\n${text}` }), { 'Content-Type': 'application/json' });
   if (k === 'ntfy') {
     const server = (c.server || 'https://ntfy.sh').replace(/\/$/, '');
     return post(`${server}/${c.topic}`, ev.message, {
-      Title: encodeURIComponent(title).length === title.length ? title : 'DroidNode', Priority: ev.level === 'error' ? 'high' : 'default', Tags: ev.level === 'error' ? 'warning' : 'white_check_mark',
+      Title: encodeURIComponent(title).length === title.length ? title : 'StackDroid', Priority: ev.level === 'error' ? 'high' : 'default', Tags: ev.level === 'error' ? 'warning' : 'white_check_mark',
       ...(c.token ? { Authorization: `Bearer ${c.token}` } : {}),
     });
   }
-  if (k === 'webhook') return post(c.url, JSON.stringify({ source: 'droidnode', ...ev }), { 'Content-Type': 'application/json' });
+  if (k === 'webhook') return post(c.url, JSON.stringify({ source: 'stackdroid', ...ev }), { 'Content-Type': 'application/json' });
   return undefined;
 }
 
@@ -117,7 +117,7 @@ function start() {
 }
 
 function test() {
-  return dispatch({ id: 0, at: new Date().toISOString(), type: 'test', app: null, level: 'info', message: 'Test : les alertes DroidNode arrivent bien ici.' }, { force: true });
+  return dispatch({ id: 0, at: new Date().toISOString(), type: 'test', app: null, level: 'info', message: 'Test : les alertes StackDroid arrivent bien ici.' }, { force: true });
 }
 
 module.exports = { view, update, start, test, dispatch, MASK };

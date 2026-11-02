@@ -1,6 +1,6 @@
 'use strict';
 // Serveur Git HTTP local pour les tests (git http-backend en CGI), avec authentification Basic optionnelle.
-// Le binaire git n'est utilisé QUE par les tests pour fabriquer les dépôts ; DroidNode utilise isomorphic-git.
+// Le binaire git n'est utilisé QUE par les tests pour fabriquer les dépôts ; StackDroid utilise isomorphic-git.
 const { execFileSync, spawn } = require('child_process');
 const http = require('http');
 const path = require('path');

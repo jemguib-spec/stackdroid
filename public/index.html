@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#fafaf9" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0c0c0d" media="(prefers-color-scheme: dark)">
-<title>DroidNode</title>
+<title>StackDroid</title>
 <style>
 :root{
   --bg:#fafaf9;--surface:#fff;--fg:#1c1917;--mut:#78716c;--faint:#a8a29e;--line:#e7e5e4;--hover:#f5f5f4;
@@ -434,7 +434,7 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
 </svg>
 
 <nav id="nav" aria-label="Menu">
-  <div class="nb">droidnode</div>
+  <div class="nb">stackdroid</div>
   <button class="ni on" data-go="apps"><svg><use href="#i-box"/></svg>Apps<span class="cnt" id="navApps"></span></button>
   <div class="nh">Créer</div>
   <button class="ni" data-go="addNode"><svg><use href="#i-code"/></svg>App Node.js</button>
@@ -463,7 +463,7 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
 
 <header><div class="wrap">
   <button class="icon" id="btnNav" aria-label="Menu"><svg><use href="#i-menu"/></svg></button>
-  <div class="brand">droidnode <span id="ver"></span></div>
+  <div class="brand">stackdroid <span id="ver"></span></div>
   <button class="chip" id="gitChip"><svg><use href="#i-key"/></svg>Connecter Git</button>
   <button class="icon" id="btnTerm" aria-label="Terminal"><svg><use href="#i-term"/></svg></button>
   <button class="icon" id="btnNet" aria-label="Réseau"><svg><use href="#i-wifi"/></svg></button>
@@ -475,8 +475,8 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
     <div class="section">Accès</div>
     <div class="card">
       <h3>Token requis</h3>
-      <p>Ouvrez plutôt l'app DroidNode sur le téléphone (aucun token à saisir), ou copiez le lien avec token depuis
-        <b>Wi-Fi → Piloter DroidNode depuis un autre appareil</b>.</p>
+      <p>Ouvrez plutôt l'app StackDroid sur le téléphone (aucun token à saisir), ou copiez le lien avec token depuis
+        <b>Wi-Fi → Piloter StackDroid depuis un autre appareil</b>.</p>
       <div class="row"><input id="tokIn" class="grow" placeholder="token" autocomplete="off"><button class="btn primary" id="tokBtn">Valider</button></div>
     </div>
   </div>
@@ -665,7 +665,7 @@ async function refresh() {
   if (!apps.length) {
     if (el.dataset.empty) return; // déjà affiché : pas de nouvelle animation
     el.dataset.empty = 1;
-    el.innerHTML = `<div class="empty"><div class="logo">${ic('box')}</div><h2>Bienvenue dans DroidNode</h2><p>Faites tourner vos serveurs sur le téléphone, en arrière-plan.<br>Que voulez-vous ajouter ?</p><div class="start">${kindCards()}</div></div>`;
+    el.innerHTML = `<div class="empty"><div class="logo">${ic('box')}</div><h2>Bienvenue dans StackDroid</h2><p>Faites tourner vos serveurs sur le téléphone, en arrière-plan.<br>Que voulez-vous ajouter ?</p><div class="start">${kindCards()}</div></div>`;
     return;
   }
   delete el.dataset.empty;
@@ -1368,7 +1368,7 @@ async function drawNative(n, box) {
 }
 
 // ---------- tâches planifiées ----------
-const CRON_PRESETS = [['*/15 * * * *', 'Toutes les 15 minutes'], ['0 * * * *', 'Toutes les heures'], ['0 3 * * *', 'Chaque jour à 3 h'], ['0 8 * * 1-5', 'Du lundi au vendredi à 8 h'], ['0 9 * * 1', 'Chaque lundi à 9 h'], ['0 0 1 * *', 'Le 1er du mois'], ['@reboot', 'Au démarrage de DroidNode'], ['', 'Personnalisé…']];
+const CRON_PRESETS = [['*/15 * * * *', 'Toutes les 15 minutes'], ['0 * * * *', 'Toutes les heures'], ['0 3 * * *', 'Chaque jour à 3 h'], ['0 8 * * 1-5', 'Du lundi au vendredi à 8 h'], ['0 9 * * 1', 'Chaque lundi à 9 h'], ['0 0 1 * *', 'Le 1er du mois'], ['@reboot', 'Au démarrage de StackDroid'], ['', 'Personnalisé…']];
 const when = (iso) => iso ? new Date(iso).toLocaleString('fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
 async function paneTasks(n, el) {
   const u = `/api/apps/${enc(n)}/tasks`;
@@ -1421,7 +1421,7 @@ async function paneTasks(n, el) {
 function namedTunnelForm() {
   return `<p class="hint">1. Sur <a href="https://one.dash.cloudflare.com/" target="_blank" rel="noopener">Cloudflare Zero Trust</a> (gratuit, votre domaine chez Cloudflare) : Réseaux → Tunnels → Créer un tunnel « Cloudflared ».<br>
     2. Copiez la commande d’installation affichée (elle contient le token) et collez-la ci-dessous.<br>
-    3. Dans « Public hostname », mettez votre adresse et le service indiqué par DroidNode après l’activation (<code>http://localhost:&lt;port&gt;</code>).</p>
+    3. Dans « Public hostname », mettez votre adresse et le service indiqué par StackDroid après l’activation (<code>http://localhost:&lt;port&gt;</code>).</p>
     <label class="f">Token ou commande d’installation</label><input id="nTok" type="password" placeholder="cloudflared service install eyJh…" autocomplete="off" spellcheck="false">
     <label class="f">Adresse publique</label><input id="nHost" placeholder="api.mondomaine.fr" autocapitalize="off" inputmode="url">
     <label class="f">Mot de passe (conseillé)</label><input id="nPw2" type="password" placeholder="vide : accès libre" autocomplete="new-password">
@@ -1445,17 +1445,17 @@ function paneSettings(n, el) {
     <div class="row"><div class="grow"><label class="f">Port</label><input name="port" type="number" inputmode="numeric" placeholder="auto" value="${esc(a.port || '')}"></div>
       <div class="grow"><label class="f">Vérif. ${a.repo ? 'Git' : 'mises à jour'} (min)</label><input name="autoUpdate" type="number" min="0" inputmode="numeric" value="${a.autoUpdate || 0}"></div></div>
     ${a.source && a.source.type === 'local' ? `<label class="f">Synchro auto avec ${esc(a.source.path)} (secondes, 0 = à la main)</label><input name="autoSync" type="number" min="0" inputmode="numeric" value="${a.autoSync || 0}">
-      <p class="hint" style="margin-top:4px">Modifiez le code avec votre éditeur préféré dans ce dossier : DroidNode recopie les changements et redémarre l’app.</p>` : ''}
+      <p class="hint" style="margin-top:4px">Modifiez le code avec votre éditeur préféré dans ce dossier : StackDroid recopie les changements et redémarre l’app.</p>` : ''}
     ${a.source && a.source.type !== 'local' ? `<p class="hint" style="margin-top:4px">Source : ${esc({ archive: 'archive envoyée', url: 'archive en ligne', npm: 'paquet npm' }[a.source.type])} ${esc(a.source.npm ? a.source.npm + (a.source.version ? '@' + a.source.version : '') : a.source.url || a.source.file || '')}</p>` : ''}
     <label class="f">Build après mise à jour</label><input name="build" placeholder="auto (npm run build s’il existe)" value="${esc(a.build || '')}">
-    <p class="hint" style="margin-top:4px">Port vide : l’app choisit le sien, comme sur un ordinateur ; DroidNode détecte les ports ouverts (80 → 8080, 443 → 8443 sur Android).</p>
+    <p class="hint" style="margin-top:4px">Port vide : l’app choisit le sien, comme sur un ordinateur ; StackDroid détecte les ports ouverts (80 → 8080, 443 → 8443 sur Android).</p>
     `}
     <label class="f">Variables d’environnement</label><textarea name="env" rows="3" placeholder="${ct ? 'TZ=Europe/Paris' : 'NODE_ENV=production'}">${esc(Object.entries(a.env || {}).map(([k, v]) => k + '=' + v).join('\n'))}</textarea>
     ${(a.dotenv || []).length ? `<p class="hint">Fichier <code>.env</code> du projet lu aussi : ${a.dotenv.map((k) => `<code>${esc(k)}</code>`).join(' ')} (les variables ci-dessus et les secrets passent devant).</p>` : ''}
     <div class="row"><div class="grow"><label class="f">Contrôle de santé</label><input name="healthPath" placeholder="/health (vide : désactivé)" value="${esc(a.healthPath || '')}" autocapitalize="off"></div>
       <div style="width:110px"><label class="f">Toutes les (s)</label><input name="healthInterval" type="number" min="5" inputmode="numeric" value="${esc(a.healthInterval || 30)}"></div></div>
     <p class="hint" style="margin-top:4px">L’app est redémarrée si cette page ne répond plus 3 fois de suite (erreur 5xx ou plus de 5 s). Une mise à jour qui la casse est annulée.</p>
-    <label class="check"><input type="checkbox" name="autostart" ${a.autostart ? 'checked' : ''}>Démarrer avec DroidNode</label>
+    <label class="check"><input type="checkbox" name="autostart" ${a.autostart ? 'checked' : ''}>Démarrer avec StackDroid</label>
     <label class="check"><input type="checkbox" name="autorestart" ${a.autorestart ? 'checked' : ''}>Relancer en cas de plantage</label>
     <button class="btn primary block">Enregistrer</button>
     <p class="hint">Dossier : <span style="font-family:var(--mono)">${esc(a.dir)}</span></p>
@@ -1503,7 +1503,7 @@ function paneSettings(n, el) {
       <br>${t.protected ? `<span class="pill ok">${ic('shield')}mot de passe</span>` : '<span class="pill warn">sans mot de passe</span>'} <span class="hint">${t.active} connexion(s) · ${t.total} au total</span></p>
       <div class="actions">${t.url ? `<button class="btn sm" data-cp="${esc(t.url)}">${ic('copy')}Copier</button><button class="btn sm" id="tSh">Partager</button>` : ''}<button class="btn sm danger" id="tOff">Fermer</button></div>
       ${t.mode === 'named' ? `<p class="hint">${ic('check')} Adresse fixe (tunnel Cloudflare nommé). Dans Cloudflare, le « service » de cette adresse doit être <code>http://localhost:${esc(t.localPort)}</code>.${t.url ? '' : t.status === 'online' ? ' Tunnel connecté : indiquez l’adresse publique pour l’afficher ici.' : ''}</p>`
-        : `<p class="hint">L’adresse change à chaque redémarrage du téléphone ou de DroidNode.</p><details><summary>Passer à une adresse fixe (votre domaine)</summary>${namedTunnelForm()}</details>`}`;
+        : `<p class="hint">L’adresse change à chaque redémarrage du téléphone ou de StackDroid.</p><details><summary>Passer à une adresse fixe (votre domaine)</summary>${namedTunnelForm()}</details>`}`;
     bindNamedTunnel(box, n, () => refresh().then(drawTun));
     box.querySelectorAll('[data-cp]').forEach((x) => { x.onclick = () => copy(x.dataset.cp, 'Adresse copiée'); });
     $('#tSh', box) && ($('#tSh', box).onclick = () => shareText(n, t.url));
@@ -1560,7 +1560,7 @@ function paneSettings(n, el) {
   $('#sRecreate', el) && ($('#sRecreate', el).onclick = (e) => recreateContainer(e.currentTarget, n));
   $('#sDel', el).onclick = async (e) => {
     if (!confirm(`Supprimer « ${n} » ?`)) return;
-    const files = a.dir.includes('/.droidnode/apps/') && confirm(ct ? 'Effacer aussi ses fichiers et ses données (volumes) ?\n\nAnnuler : les volumes restent dans le dossier de DroidNode.' : 'Effacer aussi les fichiers clonés ?');
+    const files = a.dir.includes('/.droidnode/apps/') && confirm(ct ? 'Effacer aussi ses fichiers et ses données (volumes) ?\n\nAnnuler : les volumes restent dans le dossier de StackDroid.' : 'Effacer aussi les fichiers clonés ?');
     if (await act(e.currentTarget, () => api('DELETE', u + (files ? '?files=1' : '')), 'Supprimée')) dlg.close();
   };
 }
@@ -1612,12 +1612,12 @@ async function paneContainer(n, el) {
     <div class="section" style="margin-top:0">Ports</div>
     ${a.status === 'running' && !open.size && (c.declaredPorts || []).length ? `<div class="card" style="margin:0 0 10px;border-color:color-mix(in srgb,var(--warn) 45%,var(--line))">
       <b>Le service démarre…</b> <span class="hint">(${dur(a.uptime || 0)})</span>
-      <p class="hint" style="margin:6px 0 0">Les ports s’ouvrent quand le programme du conteneur a fini de démarrer : DroidNode n’a rien à ouvrir, ils passent à « ouvert » tout seuls. Un serveur Java comme EJBCA peut mettre plusieurs minutes sur un téléphone. Suivez l’avancement dans l’onglet Logs.</p></div>` : ''}
+      <p class="hint" style="margin:6px 0 0">Les ports s’ouvrent quand le programme du conteneur a fini de démarrer : StackDroid n’a rien à ouvrir, ils passent à « ouvert » tout seuls. Un serveur Java comme EJBCA peut mettre plusieurs minutes sur un téléphone. Suivez l’avancement dans l’onglet Logs.</p></div>` : ''}
     <div class="card">${[...(c.declaredPorts || []), ...(a.ports || []).filter((p) => p.undeclared && !(c.declaredPorts || []).some((d) => d.port === p.port))].length ? [...(c.declaredPorts || []), ...(a.ports || []).filter((p) => p.undeclared && !(c.declaredPorts || []).some((d) => d.port === p.port))].map((p) => `<div class="vol"><code>${p.requested}</code>${p.undeclared ? '<span class="hint" style="margin:0">non déclaré</span>' : ''}
       ${p.port !== p.requested ? `<span>→ ${p.port} (port &lt; 1024 interdit sur Android)</span>` : p.blocked ? '<span style="color:var(--warn)">interdit sans root : réglez le service sur un port ≥ 1024</span>' : '<span></span>'}
       <span class="grow"></span>${open.has(p.port) ? `<a class="url" href="http://127.0.0.1:${p.port}/" target="_blank">ouvert</a>` : `<small class="hint" style="margin:0">${a.status !== 'running' ? '—' : open.size ? 'fermé' : 'en attente'}</small>`}</div>`).join('')
       : '<p class="hint" style="margin:0">L’image ne déclare aucun port. Indiquez-en un dans Réglages → Port principal si le service en ouvre un.</p>'}
-      <p class="hint">Le conteneur partage le réseau du téléphone : ses ports sont ouverts en <code>127.0.0.1</code>, les autres apps peuvent s’y connecter, et la base PostgreSQL de DroidNode lui est accessible.</p></div>
+      <p class="hint">Le conteneur partage le réseau du téléphone : ses ports sont ouverts en <code>127.0.0.1</code>, les autres apps peuvent s’y connecter, et la base PostgreSQL de StackDroid lui est accessible.</p></div>
     <div class="section">Données conservées (volumes)</div>
     <div class="card">${(c.mounts || []).length ? c.mounts.map((v) => `<div class="vol"><code>${esc(v.guest)}</code><span class="grow">${esc(v.named ? 'volumes/' + v.host.split('/volumes/').pop() : v.host)}</span></div>`).join('')
       : '<p class="hint" style="margin:0">Aucun : tout est effacé si le conteneur est recréé. Ajoutez un volume dans Réglages pour garder des données.</p>'}
@@ -1667,7 +1667,7 @@ async function openAddContainer(preset) {
         <label class="f">Variables d’environnement</label><textarea name="env" rows="3" placeholder="TZ=Europe/Paris" autocapitalize="off" spellcheck="false"></textarea>
         <label class="f">Commande</label><input name="cmd" placeholder="celle de l’image" autocapitalize="off" spellcheck="false">
         <label class="f">Volumes en plus (un par ligne)</label><textarea name="volumes" rows="2" placeholder="/data&#10;/sdcard/Partage:/srv/partage" autocapitalize="off" spellcheck="false"></textarea>
-        <label class="check"><input type="checkbox" name="autostart">Démarrer avec DroidNode</label>
+        <label class="check"><input type="checkbox" name="autostart">Démarrer avec StackDroid</label>
       </details>
       <label class="check"><input type="checkbox" name="start" checked>Démarrer après la création</label>
       <button class="btn primary block" id="ctBtn" ${st.available ? '' : 'disabled'}>Créer le conteneur</button>
@@ -1728,7 +1728,7 @@ const STEPS = {
     { id: 'run', t: 'Démarrage', re: /Démarrage :/ },
   ],
 };
-const cleanLine = (l) => stripAnsi(l).replace(/^\[droidnode [^\]]+\]\s*/, '').trim();
+const cleanLine = (l) => stripAnsi(l).replace(/^\[(?:droidnode|stackdroid) [^\]]+\]\s*/, '').trim();
 
 /**
  * Lance l'ajout et montre chaque étape en direct (logs de l'app), avec une barre de progression
@@ -1867,7 +1867,7 @@ async function openAddNode(lang = 'node') {
       <div id="srcRepos" hidden><input id="q" placeholder="Rechercher un dépôt…"><div class="repos" id="repoList"><p class="hint" style="padding:10px">Chargement…</p></div></div>
       <div id="srcUrl" hidden><input name="url" placeholder="utilisateur/projet ou https://…" inputmode="url"><p class="hint" id="probe">${gh || gitState.accounts.length ? 'Collez l’adresse du dépôt, public ou privé.' : 'Dépôt privé ? <a href="#" id="lnkGit">Connectez Git</a> d’abord.'}</p></div>
       <div id="srcDir" hidden><input name="dir" placeholder="${info.android ? '/sdcard/Projets/mon-site' : '/chemin/vers/mon-projet'}" autocapitalize="off" spellcheck="false">
-        ${info.android ? '<p class="hint" id="dirPerm"></p>' : '<label class="check"><input type="checkbox" name="copy">Copier dans DroidNode (sinon l’app tourne directement dans ce dossier)</label>'}
+        ${info.android ? '<p class="hint" id="dirPerm"></p>' : '<label class="check"><input type="checkbox" name="copy">Copier dans StackDroid (sinon l’app tourne directement dans ce dossier)</label>'}
         <label class="check" id="syncRow"><input type="checkbox" name="sync" checked><span class="grow">Synchroniser automatiquement<span class="hint" style="display:block;margin:0">Modifiez le code avec votre éditeur (Acode, VS Code…) : chaque changement est recopié et l’app redémarre.</span></span></label></div>
       <div id="srcZip" hidden>
         <button type="button" class="btn block" id="zipPick">${ic('upload')}Choisir un fichier .zip ou .tar.gz</button>
@@ -1885,7 +1885,7 @@ async function openAddNode(lang = 'node') {
         <label class="f">Commande de lancement</label><input name="script" placeholder="${isPy ? 'auto (python3 app.py, uvicorn, flask, Django…)' : 'auto (npm start)'}">
         <label class="f">Commande de build</label><input name="build" placeholder="auto">
         <label class="check"><input type="checkbox" name="install" checked>Installer les dépendances (${isPy ? 'environnement virtuel + pip' : 'npm install'})</label>
-        <label class="check"><input type="checkbox" name="autostart">Démarrer avec DroidNode</label>
+        <label class="check"><input type="checkbox" name="autostart">Démarrer avec StackDroid</label>
       </details>
       <label class="check"><input type="checkbox" name="start" checked>Démarrer après l’installation</label>
       <button class="btn primary block" id="addBtn">Installer</button>
@@ -1995,8 +1995,8 @@ $('#btnAdd').onclick = openAdd;
 /** Accès aux fichiers du téléphone (dossier /sdcard…) : demandé une fois à Android. */
 function storagePerm(el) {
   if (!el || !APP || !APP.hasStorage) return;
-  if (APP.hasStorage()) { el.className = 'hint ok'; el.textContent = 'Accès aux fichiers du téléphone autorisé. Le dossier est copié dans DroidNode.'; return; }
-  el.className = 'hint'; el.innerHTML = 'DroidNode doit pouvoir lire vos fichiers. <a href="#">Autoriser l’accès</a>';
+  if (APP.hasStorage()) { el.className = 'hint ok'; el.textContent = 'Accès aux fichiers du téléphone autorisé. Le dossier est copié dans StackDroid.'; return; }
+  el.className = 'hint'; el.innerHTML = 'StackDroid doit pouvoir lire vos fichiers. <a href="#">Autoriser l’accès</a>';
   el.querySelector('a').onclick = (e) => { e.preventDefault(); APP.requestStorage(); setTimeout(() => storagePerm(el), 1500); };
 }
 
@@ -2010,7 +2010,7 @@ async function openGitSettings() {
       ${gh ? `<p>Connecté en tant que <b style="color:var(--fg)">${esc(gh.login)}</b>${gh.name ? ` (${esc(gh.name)})` : ''}. Vos dépôts privés sont accessibles en HTTPS.</p>
         <button class="btn sm" data-out="github.com">Déconnecter</button>`
       : `<p>Accédez à vos dépôts privés et choisissez-les dans une liste.</p>
-        <a class="btn sm" href="https://github.com/settings/tokens/new?scopes=repo&description=DroidNode" target="_blank" rel="noopener">1 · Créer un token</a>
+        <a class="btn sm" href="https://github.com/settings/tokens/new?scopes=repo&description=StackDroid" target="_blank" rel="noopener">1 · Créer un token</a>
         <label class="f">2 · Collez-le ici</label>
         <div class="row"><input id="ghTok" class="grow" placeholder="ghp_…" autocomplete="off" spellcheck="false"><button class="btn primary" id="ghBtn">Connecter</button></div>
         <p class="hint">Stocké uniquement sur ce téléphone, jamais écrit dans les URLs des dépôts.</p>`}
@@ -2046,7 +2046,7 @@ async function openAlerts() {
     <label class="f">Prévenir pour</label><select id="alLv"><option value="error" ${c.level === 'error' ? 'selected' : ''}>Les problèmes seulement</option><option value="warn" ${c.level === 'warn' ? 'selected' : ''}>Problèmes et avertissements (chaque plantage)</option><option value="info" ${c.level === 'info' ? 'selected' : ''}>Tout (mises à jour réussies comprises)</option></select>
     <div class="card" style="margin-top:14px"><h3>${ic('bell')}ntfy <span class="hint" style="margin:0">— le plus simple</span></h3>
       <p>Installez l’app <b>ntfy</b> (Android, iPhone, ordinateur), abonnez-vous à un sujet secret, écrivez-le ici.</p>
-      <div class="row"><input class="grow" data-k="ntfy.topic" placeholder="droidnode-${Math.random().toString(36).slice(2, 10)}" value="${val('ntfy', 'topic')}" autocapitalize="off" spellcheck="false">${ch.ntfy ? sw('ntfy') : ''}</div>
+      <div class="row"><input class="grow" data-k="ntfy.topic" placeholder="stackdroid-${Math.random().toString(36).slice(2, 10)}" value="${val('ntfy', 'topic')}" autocapitalize="off" spellcheck="false">${ch.ntfy ? sw('ntfy') : ''}</div>
       <details><summary>Serveur ntfy à vous</summary><input data-k="ntfy.server" placeholder="https://ntfy.sh" value="${val('ntfy', 'server')}" style="margin-top:8px"><input data-k="ntfy.token" type="password" placeholder="token d’accès (facultatif)" value="${val('ntfy', 'token')}" style="margin-top:8px"></details></div>
     <div class="card"><h3>${ic('chat')}Telegram</h3>
       <p>Créez un bot avec <b>@BotFather</b>, envoyez-lui un message, puis récupérez votre « chat id » (ex. avec @userinfobot).</p>
@@ -2085,7 +2085,7 @@ function openJournal() {
     <pre id="jl"></pre>
     <div class="row" style="margin-top:10px"><span class="hint grow" id="jInfo"></span><button class="btn sm ghost" id="jCp">${ic('copy')}Copier</button><button class="btn sm ghost" id="jSh">Partager</button><button class="btn sm ghost" id="jClr">Vider</button></div>`);
   $('#jCp', b).onclick = () => copy($('#jl', b).innerText, 'Journal copié');
-  $('#jSh', b).onclick = () => shareText('Journal DroidNode', $('#jl', b).innerText);
+  $('#jSh', b).onclick = () => shareText('Journal StackDroid', $('#jl', b).innerText);
   let level = 'info'; const pre = $('#jl', b); let first = true; let last = '';
   const load = async () => {
     try {
@@ -2130,11 +2130,11 @@ async function openNetwork() {
           <div class="grow">
             <div class="title">${esc(x.name)} ${x.lanOnly ? '' : '<span class="badge" style="color:var(--warn)">public</span>'} ${x.protected ? `<span class="badge" style="color:var(--ok)">mot de passe</span>` : ''}</div>
             <div class="sub">:${x.port} → ${esc(x.target || '?')}</div>
-            ${x.enabled && x.listening && ip ? `<div style="margin-top:4px"><a class="url" href="http://${esc(ip)}:${x.port}/${x.name === 'DroidNode' ? '#token=' + esc(token) : ''}" target="_blank">http://${esc(ip)}:${x.port}</a>${x.name === 'DroidNode' ? ' <button class="btn sm ghost" data-cp="http://' + esc(ip) + ':' + x.port + '/#token=' + esc(token) + '">' + ic('copy') + 'Lien avec token</button>' : ''}</div>` : ''}
+            ${x.enabled && x.listening && ip ? `<div style="margin-top:4px"><a class="url" href="http://${esc(ip)}:${x.port}/${x.name === 'StackDroid' ? '#token=' + esc(token) : ''}" target="_blank">http://${esc(ip)}:${x.port}</a>${x.name === 'StackDroid' ? ' <button class="btn sm ghost" data-cp="http://' + esc(ip) + ':' + x.port + '/#token=' + esc(token) + '">' + ic('copy') + 'Lien avec token</button>' : ''}</div>` : ''}
             ${x.error ? `<div class="hint err">${esc(x.error)}</div>` : ''}
             ${x.enabled ? `<div class="hint">${x.active} connexion(s) en cours${x.peers.length ? ' : ' + [...new Set(x.peers.map((p) => p.ip))].map(esc).join(', ') : ''} · ${x.total} au total · ↓${fmtBytes(x.bytesIn)} ↑${fmtBytes(x.bytesOut)}</div>` : ''}
-            ${!x.lanOnly && !x.protected && x.name !== 'DroidNode' ? '<div class="hint" style="color:var(--warn)">Ouvert hors réseau local, sans mot de passe.</div>' : ''}
-            ${x.name !== 'DroidNode' ? `<button class="btn sm ghost" data-pw="${esc(x.id)}" style="margin-top:4px;padding:0 8px">${ic('lock')}${x.protected ? 'Changer / retirer le mot de passe' : 'Ajouter un mot de passe'}</button>` : ''}
+            ${!x.lanOnly && !x.protected && x.name !== 'StackDroid' ? '<div class="hint" style="color:var(--warn)">Ouvert hors réseau local, sans mot de passe.</div>' : ''}
+            ${x.name !== 'StackDroid' ? `<button class="btn sm ghost" data-pw="${esc(x.id)}" style="margin-top:4px;padding:0 8px">${ic('lock')}${x.protected ? 'Changer / retirer le mot de passe' : 'Ajouter un mot de passe'}</button>` : ''}
           </div>
           <input type="checkbox" class="switch" data-t="${esc(x.id)}" ${x.enabled ? 'checked' : ''} aria-label="Activer">
           <button class="icon" data-d="${esc(x.id)}" aria-label="Supprimer"><svg><use href="#i-trash"/></svg></button>
@@ -2152,9 +2152,9 @@ async function openNetwork() {
         <div class="row"><div class="grow"><label class="f">Port d’écoute sur le téléphone</label><input id="nPort" type="number" inputmode="numeric" placeholder="8080"></div></div>
         <button class="btn block" id="nAddTo" style="margin-top:12px">Créer le relais</button>
       </details>
-      <details><summary>Piloter DroidNode depuis un autre appareil</summary>
+      <details><summary>Piloter StackDroid depuis un autre appareil</summary>
         <p class="hint">Expose cette interface sur le Wi-Fi. Le token reste exigé ; la connexion n’est pas chiffrée, n’utilisez cela que sur un réseau de confiance.</p>
-        <button class="btn block" id="nUi" style="margin-top:8px" ${shares.some((x) => x.name === 'DroidNode') ? 'disabled' : ''}>Partager l’interface</button>
+        <button class="btn block" id="nUi" style="margin-top:8px" ${shares.some((x) => x.name === 'StackDroid') ? 'disabled' : ''}>Partager l’interface</button>
       </details>
       <label class="check" style="margin-top:16px"><input type="checkbox" id="nPublic">Nouveaux partages : accepter aussi les IP hors réseau local</label>`;
 
@@ -2167,7 +2167,7 @@ async function openNetwork() {
     $('#nAddTo', b).onclick = (e) => act(e.currentTarget, () => api('POST', '/api/network/shares', { host: $('#nHost', b).value.trim(), targetPort: $('#nTPort', b).value, port: $('#nPort', b).value, lanOnly: lanOnly() }), 'Relais créé').then(draw);
     $('#nUi', b).onclick = async (e) => {
       const info = await api('GET', '/api/info').catch(() => ({}));
-      const r = await act(e.currentTarget, () => api('POST', '/api/network/shares', { name: 'DroidNode', host: '127.0.0.1', targetPort: info.port, port: info.port + 1, lanOnly: lanOnly() }));
+      const r = await act(e.currentTarget, () => api('POST', '/api/network/shares', { name: 'StackDroid', host: '127.0.0.1', targetPort: info.port, port: info.port + 1, lanOnly: lanOnly() }));
       if (r) toast('Interface partagée · copiez le lien avec token'); draw();
     };
   };
@@ -2178,7 +2178,7 @@ $('#btnNet').onclick = openNetwork;
 // ---------- menu ----------
 async function openSystem() {
   let i = info; try { i = info = await api('GET', '/api/info'); } catch (_) {}
-  const b = sheet('DroidNode', `
+  const b = sheet('StackDroid', `
     <dl class="kv"><dt>Version</dt><dd>${esc(i.version)}</dd><dt>Node</dt><dd>${esc(i.node)}</dd><dt>Démon</dt><dd>pid ${esc(i.pid)} · ${dur((i.uptime || 0) * 1000)}</dd>
       ${i.system && i.system.memTotalMb ? `<dt>Mémoire</dt><dd>${esc((i.system.memAvailableMb / 1024).toFixed(1))} Go libres sur ${esc((i.system.memTotalMb / 1024).toFixed(1))} Go · ${esc(i.system.cpus)} cœurs</dd>` : ''}
       <dt>Inclus</dt><dd>${['PostgreSQL', 'cloudflared', 'proot (conteneurs)'].filter((x, k) => [i.postgres, i.cloudflared, i.containers][k]).join(', ') || '—'}</dd></dl>
@@ -2190,22 +2190,22 @@ async function openSystem() {
       <button class="btn" id="mJournal">${ic('journal')}Journal du démon</button>
       <button class="btn" id="mNet">${ic('wifi')}Réseau et partages</button>
       <button class="btn" id="mAll">${ic('pull')}Mettre à jour toutes les apps</button>
-      <a class="btn" href="${RELEASES}" target="_blank" rel="noopener">${ic('restart')}Nouvelle version de DroidNode</a>
+      <a class="btn" href="${RELEASES}" target="_blank" rel="noopener">${ic('restart')}Nouvelle version de StackDroid</a>
       ${APP ? '' : '<button class="btn ghost" id="mOut">Oublier le token d’accès</button>'}
     </div>
     ${APP ? `<div class="section">Téléphone</div>
     <div class="card">
       <label class="check" style="margin:0"><input type="checkbox" class="switch" id="mBoot" ${APP.isBootEnabled() ? 'checked' : ''}><span class="grow">Démarrer avec le téléphone</span></label>
-      <p class="hint">Relance le serveur et les apps « Démarrer avec DroidNode » après un redémarrage.</p>
+      <p class="hint">Relance le serveur et les apps « Démarrer avec StackDroid » après un redémarrage.</p>
       <div class="row" style="margin-top:14px"><div class="grow"><div class="title" style="font-size:14px">Économie de batterie</div>
         <div class="hint" style="margin:0">${APP.isBatteryOptimized() ? 'Android peut couper les serveurs en veille' : 'Désactivée : les serveurs restent actifs'}</div></div>
         ${APP.isBatteryOptimized() ? '<button class="btn sm" id="mBat">Autoriser</button>' : ''}</div>
     </div>
-    <button class="btn block danger" id="mStop" style="margin-top:4px">Arrêter DroidNode et toutes les apps</button>` : ''}`);
+    <button class="btn block danger" id="mStop" style="margin-top:4px">Arrêter StackDroid et toutes les apps</button>` : ''}`);
   if (APP) {
     $('#mBoot', b).onchange = (e) => { APP.setBootEnabled(e.target.checked); toast(e.target.checked ? 'Démarrage auto activé' : 'Démarrage auto désactivé'); };
     $('#mBat', b) && ($('#mBat', b).onclick = () => APP.requestBatteryExemption());
-    $('#mStop', b).onclick = () => { if (confirm('Arrêter DroidNode ? Toutes les apps seront arrêtées.')) APP.stopServer(); };
+    $('#mStop', b).onclick = () => { if (confirm('Arrêter StackDroid ? Toutes les apps seront arrêtées.')) APP.stopServer(); };
   }
   const drawTheme = () => { const cur = document.documentElement.dataset.theme || 'auto'; $('#mTheme', b).querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.t === cur)); };
   $('#mTheme', b).onclick = (e) => {
@@ -2237,7 +2237,7 @@ async function openDiag(n) {
       <b>${ok ? 'Aucun bridage détecté par Android' : 'Ralentissement détecté'}</b>
       ${ok ? '<p class="hint" style="margin:6px 0 0">Si l’app paraît lente malgré des temps de réponse bas, la lenteur vient de son interface dans le navigateur.</p>'
         : `<ul style="margin:8px 0 0;padding-left:18px">${d.verdict.map((v) => `<li>${esc(v)}</li>`).join('')}</ul>
-           <p class="hint" style="margin:8px 0 0">Menu → Système et téléphone → Économie de batterie : <b>Autoriser</b>. Sur Xiaomi/Redmi/POCO : Paramètres → Applications → DroidNode → Économiseur de batterie : <b>Aucune restriction</b> et <b>Démarrage automatique</b> activé.</p>`}
+           <p class="hint" style="margin:8px 0 0">Menu → Système et téléphone → Économie de batterie : <b>Autoriser</b>. Sur Xiaomi/Redmi/POCO : Paramètres → Applications → StackDroid → Économiseur de batterie : <b>Aucune restriction</b> et <b>Démarrage automatique</b> activé.</p>`}
     </div>
     <div class="section">Temps de réponse (depuis le téléphone)</div>
     <div class="list">${d.http.map((h) => `<div class="item"><div class="grow"><div class="title">127.0.0.1:${h.port}${esc(h.path)}</div>
@@ -2259,7 +2259,7 @@ async function openLanguages() {
     let langs; try { langs = await api('GET', '/api/languages'); } catch (e) { b.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return; }
     if (!dlg.open || $('#dlgT').textContent !== 'Langages') return;
     b.innerHTML = `
-      <p class="hint" style="margin-top:0">Node.js et Python sont intégrés. Les autres langages se téléchargent une seule fois (paquets Android du projet Termux, sans Termux ni conteneur), puis vos projets se lancent comme une app Node.js : DroidNode reconnaît <code>Cargo.toml</code>, <code>go.mod</code>, <code>composer.json</code>, <code>Gemfile</code>, <code>pom.xml</code>, installe le langage s’il manque, compile et démarre. Les commandes (<code>cargo</code>, <code>go</code>, <code>php</code>…) marchent aussi dans le Terminal.</p>
+      <p class="hint" style="margin-top:0">Node.js et Python sont intégrés. Les autres langages se téléchargent une seule fois (paquets Android du projet Termux, sans Termux ni conteneur), puis vos projets se lancent comme une app Node.js : StackDroid reconnaît <code>Cargo.toml</code>, <code>go.mod</code>, <code>composer.json</code>, <code>Gemfile</code>, <code>pom.xml</code>, installe le langage s’il manque, compile et démarre. Les commandes (<code>cargo</code>, <code>go</code>, <code>php</code>…) marchent aussi dans le Terminal.</p>
       <div class="list">${langs.map((l) => `<div class="item"><svg><use href="#i-code"/></svg>
         <div class="grow"><div class="title">${esc(l.label)}</div><div class="sub">${l.installed ? esc(l.version || 'installé') : l.job ? 'installation en cours…' : esc(l.packages.join(', '))}</div></div>
         ${l.installed ? `<span class="hint" style="margin:0">installé</span>` : l.installable ? `<button class="btn sm" data-i="${l.id}" ${l.job ? 'disabled' : ''}>${l.job ? 'En cours' : 'Installer'}</button>` : '<span class="hint" style="margin:0">app Android</span>'}</div>`).join('')}</div>
@@ -2376,7 +2376,7 @@ async function paneActivity(n, el) {
     let r; try { r = await api('GET', '/api/events?limit=200'); } catch (_) { return; }
     const evs = r.events.filter((e) => e.app === n).slice(-15).reverse();
     $('#actEv', el).innerHTML = evs.length ? evs.map((e) => `<div class="ev ${esc(e.level)}"><time>${esc(hhmm(e.at))}</time><span>${esc(e.message)}</span></div>`).join('')
-      : '<p class="hint">Rien depuis le démarrage de DroidNode : démarrages, plantages, mises à jour et alertes de santé s’afficheront ici.</p>';
+      : '<p class="hint">Rien depuis le démarrage de StackDroid : démarrages, plantages, mises à jour et alertes de santé s’afficheront ici.</p>';
   };
   await draw(); drawEv();
   dlgTimer = setInterval(() => { draw(); drawEv(); }, 2500);
@@ -2399,7 +2399,7 @@ async function openInternet() {
     const list = tunState.tunnels.filter((t) => t.kind !== 'hooks'); const hooks = tunState.tunnels.find((t) => t.kind === 'hooks');
     const free = apps.filter((a) => !tunnelOf(a.name));
     b.innerHTML = `
-      <p class="hint" style="margin-top:0">Ouvrez une app depuis n’importe où (4G, autre ville) par une adresse <b>https</b>, sans configurer la box ni avoir de nom de domaine : DroidNode passe par un tunnel Cloudflare gratuit, sans compte.</p>
+      <p class="hint" style="margin-top:0">Ouvrez une app depuis n’importe où (4G, autre ville) par une adresse <b>https</b>, sans configurer la box ni avoir de nom de domaine : StackDroid passe par un tunnel Cloudflare gratuit, sans compte.</p>
       ${!tunState.available ? '<div class="card warnbox"><b>cloudflared indisponible</b><p class="hint" style="margin:6px 0 0">Il est inclus dans l’app Android. Sur ordinateur, installez <code>cloudflared</code>.</p></div>' : ''}
       <div class="card" style="padding:4px 16px">${list.length ? list.map((t) => `<div class="share">
           <span class="dot ${t.url ? 'running' : t.error ? 'crashed' : 'busy'}" style="margin-top:7px"></span>
@@ -2413,7 +2413,7 @@ async function openInternet() {
         <input id="iPw" type="password" placeholder="Mot de passe (conseillé)" autocomplete="new-password" style="margin-top:8px">
         <button class="btn primary block" id="iOn" style="margin-top:10px">${ic('globe')}Ouvrir l’accès</button>` : ''}
       ${hooks ? `<p class="hint">Webhooks (mise à jour instantanée) : ${hooks.url ? esc(hooks.url.replace('https://', '')) : esc(hooks.error || 'ouverture…')}</p>` : ''}
-      <p class="hint">L’adresse « trycloudflare » change quand DroidNode redémarre. Pour une adresse fixe avec votre domaine : <b>Réglages de l’app → Accès depuis Internet → Adresse fixe</b>. Ne partagez une app sans mot de passe que si elle a sa propre connexion.</p>`;
+      <p class="hint">L’adresse « trycloudflare » change quand StackDroid redémarre. Pour une adresse fixe avec votre domaine : <b>Réglages de l’app → Accès depuis Internet → Adresse fixe</b>. Ne partagez une app sans mot de passe que si elle a sa propre connexion.</p>`;
     b.querySelectorAll('[data-cp]').forEach((x) => { x.onclick = () => copy(x.dataset.cp, 'Adresse copiée'); });
     b.querySelectorAll('[data-d]').forEach((x) => { x.onclick = (e) => act(e.currentTarget, () => api('DELETE', '/api/tunnels/' + enc(x.dataset.d)), 'Accès fermé').then(draw); });
     $('#iOn', b) && ($('#iOn', b).onclick = (e) => {
@@ -2444,7 +2444,7 @@ async function openBackups() {
   const draw = async () => {
     let r; try { r = await api('GET', '/api/backups'); } catch (e) { b.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return; }
     b.innerHTML = `
-      <p class="hint" style="margin-top:0">Un seul fichier pour tout retrouver : apps et réglages, fichiers des apps sans Git, bases PostgreSQL, partages et comptes Git. Idéal avant de changer de téléphone. DroidNode en fait aussi une chaque jour sur le téléphone (7 gardées).</p>
+      <p class="hint" style="margin-top:0">Un seul fichier pour tout retrouver : apps et réglages, fichiers des apps sans Git, bases PostgreSQL, partages et comptes Git. Idéal avant de changer de téléphone. StackDroid en fait aussi une chaque jour sur le téléphone (7 gardées).</p>
       <div class="card"><h3>${ic('archive')}Nouvelle sauvegarde</h3>
         <label class="check" style="margin:4px 0 0"><input type="checkbox" id="bSec" checked><span class="grow">Inclure secrets, mots de passe et tokens<span class="hint" style="display:block;margin:0">Indispensable pour tout retrouver ; gardez alors le fichier en lieu sûr.</span></span></label>
         <button class="btn primary block" id="bNew" style="margin-top:10px">Sauvegarder maintenant</button></div>
@@ -2481,7 +2481,7 @@ async function openRestore(file) {
   const b = sheet('Restaurer', '<p class="hint">Lecture de la sauvegarde…</p>');
   let p; try { p = await api('GET', '/api/backups/' + enc(file)); } catch (e) { b.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return; }
   const todo = p.apps.filter((a) => !a.exists);
-  b.innerHTML = `<p class="hint" style="margin-top:0">Sauvegarde du ${esc(new Date(p.createdAt).toLocaleString('fr-FR'))} (DroidNode ${esc(p.version)})${p.secrets ? '' : ' · <b>sans les secrets</b>'}.</p>
+  b.innerHTML = `<p class="hint" style="margin-top:0">Sauvegarde du ${esc(new Date(p.createdAt).toLocaleString('fr-FR'))} (StackDroid ${esc(p.version)})${p.secrets ? '' : ' · <b>sans les secrets</b>'}.</p>
     <div class="list">${p.apps.map((a) => `<div class="item" style="cursor:default"><span class="dot ${a.exists ? '' : 'running'}"></span>
       <div class="grow"><div class="title">${esc(a.name)}</div><div class="sub">${a.exists ? 'déjà présente : gardée telle quelle' : a.repo ? 'sera clonée depuis Git' : a.files ? 'fichiers restaurés' : 'dossier local'}${a.database ? ' · base PostgreSQL' : ''}</div></div></div>`).join('') || '<div class="item">Aucune app</div>'}</div>
     <p class="hint">${p.shares} partage(s) Wi-Fi${p.credentials.length ? ` · comptes Git : ${p.credentials.map(esc).join(', ')}` : ''} (ajoutés s’ils manquent).</p>
