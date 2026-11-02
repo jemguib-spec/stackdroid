@@ -206,7 +206,16 @@ dialog.drag{transition:none}
 .ed textarea{flex:1;height:100%;border:0;border-radius:0;background:transparent;padding:10px 12px;font:12.5px/1.6 var(--mono);white-space:pre;overflow:auto;resize:none;tab-size:2;font-variant-ligatures:none}
 .ed.wrap textarea{white-space:pre-wrap}
 .ed.wrap .gut{display:none}
+.ed>.cm-editor{flex:1;min-width:0;height:100%}
+.ed .cm-editor.cm-focused{outline:none}
+.ed .cm-panel label{font-size:12px}
+.ed .cm-panel input:not([type=checkbox]){width:auto;height:auto;padding:3px 8px;border-radius:7px;margin:2px}
+.tpls .badge{display:inline-block;margin:0 4px 2px 0}
+.lint{border:0;background:none;padding:2px 0;text-align:left;font:12px var(--mono);color:var(--mut);cursor:pointer;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lint.ok{color:var(--ok,#16a34a)}.lint.warn{color:var(--warn)}.lint.err{color:var(--err,#dc2626)}
 .dirty{color:var(--warn)}
+#lg a.src{color:inherit;text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--err) 60%,transparent);text-underline-offset:2px}
+#lg .lerr{color:var(--err)}
 .hit{display:block;padding:8px 12px;cursor:pointer;font:12.5px var(--mono)}
 .hit+.hit{border-top:1px solid var(--line)}
 .hit:hover{background:var(--hover)}
@@ -438,9 +447,7 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
   <div class="nb"><svg viewBox="0 0 108 108" style="width:22px;height:22px;vertical-align:-5px;margin-right:6px" aria-hidden="true"><rect width="108" height="108" rx="26" fill="#1C1917"/><path d="M54,35 L75,45.5 L54,56 L33,45.5 Z" fill="#4ADE80" stroke="none"/><path d="M33,54.5 L54,65 L75,54.5" fill="none" stroke="#FAFAF9" stroke-width="4.5"/><path d="M33,63.5 L54,74 L75,63.5" fill="none" stroke="#FAFAF9" stroke-width="4.5" opacity=".55"/></svg>stackdroid</div>
   <button class="ni on" data-go="apps"><svg><use href="#i-box"/></svg>Apps<span class="cnt" id="navApps"></span></button>
   <div class="nh">Créer</div>
-  <button class="ni" data-go="addNode"><svg><use href="#i-code"/></svg>App Node.js</button>
-  <button class="ni" data-go="addPy"><svg><use href="#i-py"/></svg>App Python</button>
-  <button class="ni" data-go="addOther"><svg><use href="#i-code"/></svg>App Rust, Go, PHP, Ruby, Java</button>
+  <button class="ni" data-go="addApp"><svg><use href="#i-code"/></svg>App (Node.js, Python, Rust, Go…)</button>
   <button class="ni" data-go="addCt"><svg><use href="#i-layers"/></svg>Conteneur (image Docker)</button>
   <div class="nh">Outils</div>
   <button class="ni" data-go="terminal"><svg><use href="#i-term"/></svg>Terminal<span class="cnt" id="navTerm"></span></button>
@@ -505,6 +512,38 @@ try { const th = localStorage.getItem('dn_theme'); if (th === 'light' || th === 
 const $ = (s, el = document) => el.querySelector(s);
 /** Retire les codes couleur des terminaux (\x1b[31m…) des logs affichés en texte. */
 const stripAnsi = (t) => String(t).replace(/\x1b\[[0-9;?]*[ -\/]*[@-~]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)|\x1b[()][A-Z0-9]|\r(?!\n)/g, '');
+// ---------- logs : traces d'erreur cliquables ----------
+const SRC_EXT = 'py|pyw|js|mjs|cjs|jsx|ts|tsx|mts|vue|svelte|rs|go|php|rb|java|kt|c|cc|cpp|h|hpp|json|ya?ml|html?|sh|toml';
+const LOG_SRC = new RegExp(
+  `File "([^"\n]+)", line (\\d+)` +                                          // Python
+  `|((?:file://)?(?:[\\w.@~+-]*/)*[\\w.@~+-]+\\.(?:${SRC_EXT})):(\\d+)(?::(\\d+))?(?![\\w.])` + // chemin:ligne[:col] (Node, Go, Rust, gcc…)
+  `|((?:/|\\./)[^\\s"'()]+\\.php) on line (\\d+)`, 'g');                             // PHP
+const LOG_BAD = /^\s*(Traceback \(most recent call last\)|\w*(Error|Exception)\b[:\s]|panic:|error(\[E\d+\])?:|fatal|FATAL|PHP (Parse|Fatal) error)/;
+/** Chemin d'une trace → chemin relatif au dossier de l'app (null si hors de l'app : bibliothèque Python/Node…). */
+function srcRel(p, dir) {
+  p = p.replace(/^file:\/\//, '');
+  if (!p.startsWith('/')) return p.replace(/^\.\//, '');
+  if (!dir) return null;
+  // Android : /data/data/… et /data/user/0/… désignent le même dossier
+  const alt = (x) => [x, x.replace(/^\/data\/user\/0\//, '/data/data/'), x.replace(/^\/data\/data\//, '/data/user/0/')];
+  for (const d of alt(dir.replace(/\/+$/, ''))) for (const q of alt(p)) if (q.startsWith(d + '/')) return q.slice(d.length + 1);
+  return null;
+}
+function linkifyLogs(text, dir) {
+  return text.split('\n').map((line) => {
+    let out = ''; let last = 0;
+    LOG_SRC.lastIndex = 0;
+    for (const m of line.matchAll(LOG_SRC)) {
+      const [path, ln, col] = m[1] ? [m[1], m[2], 1] : m[3] ? [m[3], m[4], m[5] || 1] : [m[6], m[7], 1];
+      const rel = srcRel(path, dir);
+      if (!rel || /(^|\/)node:|^internal\//.test(rel)) continue;
+      out += esc(line.slice(last, m.index)) + `<a class="src" href="#" data-p="${esc(rel)}" data-l="${ln}" data-c="${col}" title="Ouvrir ${esc(rel)} ligne ${ln}">${esc(m[0])}</a>`;
+      last = m.index + m[0].length;
+    }
+    out += esc(line.slice(last));
+    return LOG_BAD.test(line) ? `<span class="lerr">${out}</span>` : out;
+  }).join('\n');
+}
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ic = (n, cls = '') => `<svg class="${cls}"><use href="#i-${n}"/></svg>`;
 const enc = encodeURIComponent;
@@ -615,14 +654,12 @@ const origin = (a) => (a.container ? a.container.ref
 const mainPort = (a) => (a.ports && a.ports[0] ? a.ports[0].port : a.status === 'running' ? a.port : null);
 /** Les deux façons d'ajouter, présentées pareil partout (accueil vide, bouton ＋, menu). */
 const kindCards = () => `<div class="kind">
-  <button class="tpl node" data-k="node">${kindAvatar('node')}<div class="grow"><b>App Node.js</b><span>Votre code JavaScript : installé, lancé et mis à jour comme sur un ordinateur.</span>
-    <ul><li>Dépôt Git</li><li>Modèle</li><li>Archive</li><li>npm</li><li>Dossier</li></ul></div></button>
-  <button class="tpl py" data-k="py" ${info.python === null ? 'disabled' : ''}>${kindAvatar('py')}<div class="grow"><b>App Python</b><span>${info.python === null ? 'Python est introuvable sur cet appareil.' : 'Directement sur le téléphone, sans conteneur : environnement virtuel et pip gérés pour vous.'}</span>
-    <ul><li>Flask</li><li>FastAPI</li><li>Django</li><li>Bots</li><li>Scripts</li></ul></div></button>
+  <button class="tpl node" data-k="app">${kindAvatar('node')}<div class="grow"><b>App</b><span>Votre code, directement sur le téléphone : le langage est reconnu tout seul, les dépendances installées, l’app lancée et mise à jour comme sur un ordinateur.</span>
+    <ul><li>Node.js</li><li>Python</li><li>Rust</li><li>Go</li><li>PHP</li><li>Ruby</li><li>Java</li></ul></div></button>
   <button class="tpl ct" data-k="ct" ${info.containers === false ? 'disabled' : ''}>${kindAvatar('ct')}<div class="grow"><b>Conteneur</b><span>${info.containers === false ? 'Indisponible sur cet appareil (proot introuvable).' : 'N’importe quelle image Docker, sans root ni machine virtuelle.'}</span>
     <ul><li>EJBCA</li><li>Nginx</li><li>Redis</li><li>MariaDB</li><li>n8n</li><li>Debian…</li></ul></div></button>
 </div>`;
-const pickKind = (e) => { const it = e.target.closest('.kind .tpl'); if (!it || it.disabled) return false; if (it.dataset.k === 'ct') openAddContainer(); else openAddNode(it.dataset.k === 'py' ? 'python' : 'node'); return true; };
+const pickKind = (e) => { const it = e.target.closest('.kind .tpl'); if (!it || it.disabled) return false; if (it.dataset.k === 'ct') openAddContainer(); else openAddNode(); return true; };
 
 let filter = 'all'; let query = '';
 try { filter = localStorage.getItem('dn_filter') || 'all'; } catch (_) {}
@@ -811,9 +848,19 @@ function paneLogs(n, el) {
   $('#lgCp', el).onclick = async () => copy(await fullLogs().catch((e) => e.message), 'Logs copiés');
   $('#lgSh', el).onclick = async () => shareText(`Logs ${n}`, await fullLogs().catch((e) => e.message));
   const pre = $('#lg', el); let text = ''; let first = true;
+  const app = apps.find((x) => x.name === n) || {};
+  // traces d'erreur (Python, Node, Go, Rust, PHP…) : « fichier:ligne » ouvre l'éditeur à la bonne ligne
+  pre.onclick = (e) => {
+    const s = e.target.closest('a.src'); if (!s) return;
+    e.preventDefault();
+    const st = fileState[n] || (fileState[n] = { dir: '', draft: null });
+    st.pending = { path: s.dataset.p, line: Number(s.dataset.l) || 1, col: Number(s.dataset.c) || 1 };
+    const tab = el.closest('dialog') && el.closest('dialog').querySelector('.tabs [data-t="files"]');
+    if (tab) tab.click(); else paneFiles(n, el);
+  };
   const render = () => {
     const atBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 40;
-    pre.textContent = text.trim() ? stripAnsi(text) : 'Aucun log pour le moment.';
+    if (text.trim()) pre.innerHTML = linkifyLogs(stripAnsi(text), app.container ? null : app.dir); else pre.textContent = 'Aucun log pour le moment.';
     if (atBottom || first) pre.scrollTop = pre.scrollHeight; first = false;
   };
   const load = async () => {
@@ -843,6 +890,17 @@ const parentOf = (p) => p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '';
 
 function paneFiles(n, el) {
   const st = fileState[n] || (fileState[n] = { dir: '', draft: null });
+  if (st.pending) {
+    // ouvert depuis une trace d'erreur des logs : le fichier, à la ligne en cause
+    const p = st.pending; st.pending = null;
+    if (st.draft && st.draft.path === p.path) { st.draft.line = p.line; return fileEditor(n, el); }
+    if (st.draft && (st.draft.isNew || st.draft.content !== st.draft.orig) && !confirm(`Abandonner les modifications non enregistrées de ${st.draft.path} ?`)) return fileEditor(n, el);
+    el.innerHTML = '<p class="hint">Ouverture…</p>';
+    return api('GET', `/api/apps/${enc(n)}/files?path=${enc(p.path)}`).then((f) => {
+      if (f.binary || f.tooBig || f.type !== 'file') throw new Error('Ce fichier ne peut pas être ouvert dans l’éditeur');
+      st.dir = parentOf(f.path); st.draft = { path: f.path, content: f.content, orig: f.content, mtime: f.mtime, line: p.line }; fileEditor(n, el);
+    }).catch((e) => { toast(e.message, true); st.draft = null; fileBrowser(n, el); });
+  }
   if (st.draft) return fileEditor(n, el);
   fileBrowser(n, el);
 }
@@ -915,71 +973,137 @@ async function fileBrowser(n, el) {
   };
 }
 
+// éditeur de code : CodeMirror 6 (coloration, parenthèses, repli, recherche, autocomplétion) chargé à la demande
+// depuis /vendor/editor.js ; vérification du code par le serveur (/lint) ; textarea simple en secours
+const LINTABLE = /\.(py|pyw|js|mjs|cjs|json|webmanifest|php|rb|rake|ru|go|sh|bash)$|^(Gemfile|Rakefile)$/i;
+const isDark = () => { const t = document.documentElement.dataset.theme; return t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; };
+let editorLib = null;
+function loadEditor() {
+  if (window.StackEditor) return Promise.resolve(window.StackEditor);
+  return editorLib || (editorLib = loadScript('/vendor/editor.js').then(() => window.StackEditor).catch((e) => { editorLib = null; throw e; }));
+}
+
 function fileEditor(n, el) {
   const st = fileState[n]; const f = st.draft; const u = `/api/apps/${enc(n)}/files`;
   const a = apps.find((x) => x.name === n) || {};
   let wrap = false; try { wrap = localStorage.getItem('dn_wrap') === '1'; } catch (_) {}
+  const base = f.path.split('/').pop();
+  const lintable = LINTABLE.test(base);
   el.innerHTML = `<div class="row" style="margin:0 0 8px;align-items:center">
       <button class="btn sm ghost" id="eBack" aria-label="Retour">${ic('back')}</button>
-      <div class="grow" style="font:13px var(--mono);overflow-wrap:anywhere"><span id="eName">${esc(f.path)}</span> <span class="dirty" id="eDirty"></span></div>
+      <div class="grow" style="font:13px var(--mono);overflow-wrap:anywhere"><span id="eName">${esc(f.path)}</span> <span class="badge" id="eLang" hidden></span> <span class="dirty" id="eDirty"></span></div>
+      <button class="btn sm ghost" id="eFind" title="Rechercher / remplacer" aria-label="Rechercher" hidden>${ic('search')}</button>
       <button class="btn sm ghost" id="eWrap" title="Retour à la ligne">↵</button></div>
-    <div class="ed${wrap ? ' wrap' : ''}" id="eBox"><div class="gut" id="eGut"></div><textarea id="eTxt" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" wrap="off"></textarea></div>
-    <div class="row" style="margin-top:10px;flex-wrap:wrap"><span class="hint grow" id="ePos" style="margin:0"></span>
+    <div class="ed${wrap ? ' wrap' : ''}" id="eBox"><p class="hint" style="margin:10px 12px">Chargement de l’éditeur…</p></div>
+    <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:6px 10px"><span class="hint" id="ePos" style="margin:0"></span>
+      <button class="lint grow" id="eLint" ${lintable ? '' : 'hidden'}></button></div>
+    <div class="row" style="margin-top:8px;flex-wrap:wrap"><span class="grow"></span>
       ${f.isNew ? '' : `<button class="btn sm ghost" id="eDel" aria-label="Supprimer">${ic('trash')}</button>`}
       <button class="btn sm" id="eSave">${ic('check')}Enregistrer</button>
       ${a.status === 'running' ? `<button class="btn sm primary" id="eSaveR">${ic('restart')}Enregistrer et redémarrer</button>` : ''}</div>
-    <p class="hint">Ctrl+S pour enregistrer.${a.repo ? ' Les fichiers modifiés ici bloquent la mise à jour Git s’ils changent aussi dans le dépôt : préférez un commit pour les changements durables.' : ''}</p>`;
-  const ta = $('#eTxt', el); const gut = $('#eGut', el);
-  ta.value = f.content;
-  let lines = 0;
-  const update = () => {
-    f.content = ta.value;
+    <p class="hint">Ctrl+S pour enregistrer${lintable ? ' · les erreurs sont soulignées pendant la frappe (touchez-les pour le détail)' : ''}.${a.repo ? ' Les fichiers modifiés ici bloquent la mise à jour Git s’ils changent aussi dans le dépôt : préférez un commit pour les changements durables.' : ''}</p>`;
+  const box = $('#eBox', el);
+  let ed = null; let problems = [];
+  const value = () => (ed ? ed.getValue() : ($('#eTxt', el) || {}).value ?? f.content);
+  const dirtyMark = () => {
     const dirty = f.isNew || f.content !== f.orig;
     $('#eDirty', el).textContent = dirty ? (f.isNew ? '· nouveau' : '· modifié') : '';
-    const count = ta.value.split('\n').length;
-    if (count !== lines) { lines = count; gut.textContent = Array.from({ length: count }, (_, i) => i + 1).join('\n'); }
-    const before = ta.value.slice(0, ta.selectionStart); const ln = before.split('\n').length;
-    $('#ePos', el).textContent = `Ligne ${ln}, col ${before.length - before.lastIndexOf('\n')} · ${count} lignes`;
   };
-  ta.addEventListener('input', update); ta.addEventListener('keyup', update); ta.addEventListener('click', update);
-  ta.addEventListener('scroll', () => { gut.scrollTop = ta.scrollTop; });
-  ta.addEventListener('keydown', (e) => {
-    if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey) {
-      e.preventDefault(); const s = ta.selectionStart; const t = ta.selectionEnd;
-      ta.setRangeText('  ', s, t, 'end'); update();
-    } else if (e.key === 'Enter' && !e.shiftKey) {
-      // garde l'indentation de la ligne courante
-      const s = ta.selectionStart; const start = ta.value.lastIndexOf('\n', s - 1) + 1;
-      const ind = ta.value.slice(start, s).match(/^[ \t]*/)[0];
-      const extra = /[{[(]\s*$/.test(ta.value.slice(start, s)) ? '  ' : '';
-      if (ind || extra) { e.preventDefault(); ta.setRangeText('\n' + ind + extra, s, ta.selectionEnd, 'end'); update(); }
-    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(false); }
-  });
-  $('#eWrap', el).onclick = () => { wrap = !wrap; $('#eBox', el).classList.toggle('wrap', wrap); try { localStorage.setItem('dn_wrap', wrap ? '1' : '0'); } catch (_) {} };
-  update();
-  if (f.line) {
-    const idx = ta.value.split('\n').slice(0, f.line - 1).join('\n').length + (f.line > 1 ? 1 : 0);
-    requestAnimationFrame(() => { ta.focus(); ta.setSelectionRange(idx, idx); ta.scrollTop = Math.max(0, (f.line - 5) * 12.5 * 1.6); gut.scrollTop = ta.scrollTop; update(); });
-    f.line = null;
-  }
-  const close = () => { st.draft = null; st.dir = parentOf(f.path); fileBrowser(n, el); };
-  $('#eBack', el).onclick = () => { if ((f.isNew && !f.content) || f.content === f.orig || confirm('Abandonner les modifications non enregistrées ?')) close(); };
-  if ($('#eDel', el)) $('#eDel', el).onclick = (e) => { if (confirm(`Supprimer ${f.path} ?`)) act(e.currentTarget, () => api('DELETE', `${u}?path=${enc(f.path)}`), 'Fichier supprimé').then((r) => r && close()); };
+  const pos = (c) => { $('#ePos', el).textContent = `Ligne ${c.line}, col ${c.col} · ${c.lines} lignes`; };
+  const showLint = (r) => {
+    const b = $('#eLint', el); if (!b || !el.isConnected) return;
+    problems = r ? r.diagnostics || [] : [];
+    const errs = problems.filter((d) => d.severity === 'error').length; const warns = problems.length - errs;
+    b.className = 'lint grow' + (errs ? ' err' : warns ? ' warn' : ' ok');
+    if (!r) { b.textContent = 'Vérification…'; return; }
+    if (!r.checker) { b.textContent = r.missing ? `Vérification indisponible : installez ${r.missing} (menu Langages)` : r.skipped ? `Vérification ignorée (${r.skipped})` : ''; b.className = 'lint grow'; return; }
+    const first = problems.find((d) => d.severity === 'error') || problems[0];
+    b.textContent = !problems.length ? `✓ Aucune erreur · ${r.checker}`
+      : `${errs ? `✕ ${errs} erreur${errs > 1 ? 's' : ''}` : ''}${errs && warns ? ' · ' : ''}${warns ? `⚠ ${warns} avertissement${warns > 1 ? 's' : ''}` : ''} — ligne ${first.line} : ${first.message}`;
+    b.title = problems.slice(0, 20).map((d) => `Ligne ${d.line} : ${d.message}`).join('\n');
+  };
+  const lint = lintable ? async (text) => {
+    showLint(null);
+    try { const r = await api('POST', `/api/apps/${enc(n)}/lint`, { path: f.path, content: text }); showLint(r); return r.diagnostics || []; } catch (_) { showLint({ checker: null, skipped: 'serveur injoignable' }); return []; }
+  } : null;
+  // touche la barre : va au problème suivant
+  let pIdx = -1;
+  $('#eLint', el).onclick = () => { if (!problems.length) return; pIdx = (pIdx + 1) % problems.length; const d = problems[pIdx]; goto(d.line, d.col || 1); };
+  const goto = (line, col = 1) => {
+    if (ed) return ed.gotoLine(line, col);
+    const ta = $('#eTxt', el); if (!ta) return;
+    const idx = ta.value.split('\n').slice(0, line - 1).join('\n').length + (line > 1 ? 1 : 0) + col - 1;
+    ta.focus(); ta.setSelectionRange(idx, idx); ta.scrollTop = Math.max(0, (line - 5) * 12.5 * 1.6);
+  };
   const save = async (restart, force = false) => {
     const btn = $(restart ? '#eSaveR' : '#eSave', el);
     try {
       if (btn) btn.disabled = true;
-      const r = await api('PUT', `${u}?path=${enc(f.path)}`, { content: ta.value, mtime: f.isNew ? null : f.mtime, force, restart });
-      f.orig = ta.value; f.mtime = r.mtime; f.isNew = false; update();
-      toast(restart ? 'Enregistré · app redémarrée' : 'Enregistré');
+      const content = value();
+      const r = await api('PUT', `${u}?path=${enc(f.path)}`, { content, mtime: f.isNew ? null : f.mtime, force, restart });
+      f.content = content; f.orig = content; f.mtime = r.mtime; f.isNew = false; dirtyMark();
+      const errs = problems.filter((d) => d.severity === 'error').length;
+      toast(`${restart ? 'Enregistré · app redémarrée' : 'Enregistré'}${errs ? ` (attention : ${errs} erreur${errs > 1 ? 's' : ''} dans le code)` : ''}`, !!errs);
       if (restart) refresh();
     } catch (e) {
       if (/modifié ailleurs/.test(e.message) && confirm(`${e.message}.\n\nÉcraser avec votre version ?`)) return save(restart, true);
       toast(e.message, true);
     } finally { if (btn && btn.isConnected) btn.disabled = false; }
   };
+  const close = () => { if (ed) ed.destroy(); st.draft = null; st.dir = parentOf(f.path); fileBrowser(n, el); };
+  $('#eBack', el).onclick = () => { f.content = value(); if ((f.isNew && !f.content) || f.content === f.orig || confirm('Abandonner les modifications non enregistrées ?')) close(); };
+  $('#eWrap', el).onclick = () => { wrap = !wrap; box.classList.toggle('wrap', wrap); if (ed) ed.setWrap(wrap); try { localStorage.setItem('dn_wrap', wrap ? '1' : '0'); } catch (_) {} };
+  if ($('#eDel', el)) $('#eDel', el).onclick = (e) => { if (confirm(`Supprimer ${f.path} ?`)) act(e.currentTarget, () => api('DELETE', `${u}?path=${enc(f.path)}`), 'Fichier supprimé').then((r) => r && close()); };
   $('#eSave', el).onclick = () => save(false);
   if ($('#eSaveR', el)) $('#eSaveR', el).onclick = () => save(true);
+  dirtyMark();
+
+  // secours : l'ancien éditeur texte (numéros de ligne, indentation conservée), vérification au repos
+  const plain = () => {
+    box.innerHTML = '<div class="gut" id="eGut"></div><textarea id="eTxt" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" wrap="off"></textarea>';
+    const ta = $('#eTxt', el); const gut = $('#eGut', el);
+    ta.value = f.content;
+    let lines = 0; let timer = null;
+    const update = () => {
+      f.content = ta.value; dirtyMark();
+      const count = ta.value.split('\n').length;
+      if (count !== lines) { lines = count; gut.textContent = Array.from({ length: count }, (_, i) => i + 1).join('\n'); }
+      const before = ta.value.slice(0, ta.selectionStart);
+      pos({ line: before.split('\n').length, col: before.length - before.lastIndexOf('\n'), lines: count });
+    };
+    const relint = () => { if (lint) { clearTimeout(timer); timer = setTimeout(() => lint(ta.value), 900); } };
+    ta.addEventListener('input', () => { update(); relint(); }); ta.addEventListener('keyup', update); ta.addEventListener('click', update);
+    ta.addEventListener('scroll', () => { gut.scrollTop = ta.scrollTop; });
+    ta.addEventListener('keydown', (e) => {
+      if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault(); ta.setRangeText('  ', ta.selectionStart, ta.selectionEnd, 'end'); update();
+      } else if (e.key === 'Enter' && !e.shiftKey) {
+        const s = ta.selectionStart; const start = ta.value.lastIndexOf('\n', s - 1) + 1;
+        const ind = ta.value.slice(start, s).match(/^[ \t]*/)[0];
+        const extra = /[{[(:]\s*$/.test(ta.value.slice(start, s)) ? '  ' : '';
+        if (ind || extra) { e.preventDefault(); ta.setRangeText('\n' + ind + extra, s, ta.selectionEnd, 'end'); update(); }
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(false); }
+    });
+    update(); if (lint) lint(ta.value);
+  };
+
+  const line = f.line; f.line = null;
+  loadEditor().then((lib) => {
+    if (!el.isConnected || st.draft !== f) return;
+    box.innerHTML = '';
+    ed = lib.create(box, {
+      doc: f.content, filename: base, dark: isDark(), wrap, lint,
+      onChange: (t) => { f.content = t; dirtyMark(); },
+      onCursor: pos, onSave: () => save(false),
+    });
+    if (ed.language) { const b = $('#eLang', el); b.textContent = ed.language; b.hidden = false; }
+    $('#eFind', el).hidden = false; $('#eFind', el).onclick = () => ed.search();
+    // le thème peut changer pendant l'édition (menu ou système)
+    const mq = matchMedia('(prefers-color-scheme: dark)'); const th = () => { if (el.isConnected && ed) ed.setDark(isDark()); };
+    mq.addEventListener && mq.addEventListener('change', th);
+    new MutationObserver(th).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    if (line) requestAnimationFrame(() => ed.gotoLine(line));
+  }).catch(() => { if (el.isConnected && st.draft === f) { plain(); if (line) requestAnimationFrame(() => goto(line)); } });
 }
 
 // ---------- base de données : tables, lignes, édition, console SQL ----------
@@ -1722,6 +1846,12 @@ const STEPS = {
     { id: 'deps', t: 'Environnement Python (pip)', re: /-m venv|pip install|Pas de dépendances Python/ },
     { id: 'run', t: 'Démarrage', re: /Démarrage :/ },
   ],
+  app: [
+    { id: 'src', t: 'Récupération du code', re: /git clone|Téléchargement|archive|Synchronis|copi/i },
+    { id: 'deps', t: 'Dépendances', re: /\$ (npm (ci|install)|\S*python\S* -m venv|.*pip install|cargo fetch|go mod download|composer install|bundle install)|Pas de package\.json|Pas de dépendances Python| prêt$|^Installation de / },
+    { id: 'build', t: 'Build', re: /\$ (npm run build|cargo build|go build|mvn package|.*\bbuild\b)/ },
+    { id: 'run', t: 'Démarrage', re: /Démarrage :/ },
+  ],
   node: [
     { id: 'src', t: 'Récupération du code', re: /git clone|Téléchargement|archive|Synchronis|copi/i },
     { id: 'deps', t: 'Dépendances (npm install)', re: /\$ npm (ci|install)|Pas de package\.json/ },
@@ -1859,11 +1989,13 @@ function openAdd() {
   b.querySelector('.kind').onclick = pickKind;
 }
 
-async function openAddNode(lang = 'node') {
+/** Langages d'app (hors conteneur) : un seul formulaire, le langage est reconnu dans le code récupéré. */
+const LANG_LABEL = { node: 'Node.js', python: 'Python', rust: 'Rust', go: 'Go', php: 'PHP', ruby: 'Ruby', java: 'Java' };
+async function openAddNode() {
   await loadGit();
-  const gh = github(); const isPy = lang === 'python'; const isOther = lang === 'other';
-  const b = sheet(isPy ? 'Nouvelle app Python' : isOther ? 'Nouvelle app Rust, Go, PHP, Ruby, Java' : 'Nouvelle app Node.js', `
-    <div class="tabs"><button data-s="repos" ${gh ? '' : 'hidden'}>Mes dépôts</button><button data-s="url">URL Git</button><button data-s="tpl">Modèle</button><button data-s="zip">Archive</button>${isPy || isOther ? '' : '<button data-s="npm">npm</button>'}<button data-s="dir">Dossier</button></div>
+  const gh = github();
+  const b = sheet('Nouvelle app', `
+    <div class="tabs"><button data-s="repos" ${gh ? '' : 'hidden'}>Mes dépôts</button><button data-s="url">URL Git</button><button data-s="tpl">Modèle</button><button data-s="zip">Archive</button><button data-s="npm">npm</button><button data-s="dir">Dossier</button></div>
     <form id="fAdd" autocomplete="off">
       <div id="srcRepos" hidden><input id="q" placeholder="Rechercher un dépôt…"><div class="repos" id="repoList"><p class="hint" style="padding:10px">Chargement…</p></div></div>
       <div id="srcUrl" hidden><input name="url" placeholder="utilisateur/projet ou https://…" inputmode="url"><p class="hint" id="probe">${gh || gitState.accounts.length ? 'Collez l’adresse du dépôt, public ou privé.' : 'Dépôt privé ? <a href="#" id="lnkGit">Connectez Git</a> d’abord.'}</p></div>
@@ -1883,21 +2015,22 @@ async function openAddNode(lang = 'node') {
       <div class="row"><div class="grow"><label class="f">Nom</label><input name="name" required pattern="[a-zA-Z0-9][a-zA-Z0-9._\\-]*" placeholder="mon-api"></div>
         <div style="width:110px"><label class="f">Port</label><input name="port" type="number" inputmode="numeric" placeholder="auto"></div></div>
       <details><summary>Options avancées</summary>
-        <label class="f">Commande de lancement</label><input name="script" placeholder="${isPy ? 'auto (python3 app.py, uvicorn, flask, Django…)' : 'auto (npm start)'}">
+        <label class="f">Commande de lancement</label><input name="script" placeholder="auto (npm start, python3 app.py, uvicorn, cargo run…)">
         <label class="f">Commande de build</label><input name="build" placeholder="auto">
-        <label class="check"><input type="checkbox" name="install" checked>Installer les dépendances (${isPy ? 'environnement virtuel + pip' : 'npm install'})</label>
+        <label class="check"><input type="checkbox" name="install" checked>Installer les dépendances (npm, pip dans un .venv, cargo, go, composer, bundle…)</label>
         <label class="check"><input type="checkbox" name="autostart">Démarrer avec StackDroid</label>
       </details>
       <label class="check"><input type="checkbox" name="start" checked>Démarrer après l’installation</label>
       <button class="btn primary block" id="addBtn">Installer</button>
-      <p class="hint">${isPy ? 'Un projet Python est reconnu tout seul (requirements.txt, pyproject.toml, *.py) : ' : ''}Le clonage et l’installation peuvent prendre une minute : vous suivrez chaque étape.</p>
-    </form>`, { icon: kindAvatar(isPy ? 'py' : 'node'), sub: isPy ? `Python ${info.python || ''} · Git, modèle, archive ou dossier` : 'Git, modèle, archive, npm ou dossier' });
+      <p class="hint">Le langage est reconnu tout seul : <b>Node.js</b> (package.json), <b>Python</b> (requirements.txt, pyproject.toml, *.py), <b>Rust</b> (Cargo.toml), <b>Go</b> (go.mod), <b>PHP</b> (composer.json), <b>Ruby</b> (Gemfile), <b>Java</b> (pom.xml). Un langage manquant est téléchargé une seule fois. Le clonage et l’installation peuvent prendre une minute : vous suivrez chaque étape.</p>
+    </form>`, { icon: kindAvatar('node'), sub: `Node.js${info.python ? ', Python ' + info.python : ', Python'}, Rust, Go, PHP, Ruby, Java · Git, modèle, archive, npm ou dossier` });
   const f = $('#fAdd', b); let src = gh ? 'repos' : 'url'; let probeT; let probeId = 0; let tpl = null;
   const TPL_ICON = { box: 'box', code: 'code', globe: 'globe', db: 'db', chat: 'chat', py: 'py' };
   api('GET', '/api/templates').then((all) => {
-    const list = all.filter((t) => (t.lang || 'node') === lang);
+    // tous les modèles, quel que soit le langage (Python indisponible : ses modèles sont masqués)
+    const list = all.filter((t) => (t.lang || 'node') !== 'python' || info.python !== null);
     const box = $('#tplList', b);
-    box.innerHTML = list.map((t) => `<button type="button" class="tpl" data-id="${esc(t.id)}"><b>${ic(TPL_ICON[t.icon] || 'box')}${esc(t.title)}</b><span>${esc(t.description)}</span></button>`).join('');
+    box.innerHTML = list.map((t) => `<button type="button" class="tpl" data-id="${esc(t.id)}"><b>${ic(TPL_ICON[t.icon] || 'box')}${esc(t.title)}</b><span><span class="badge">${esc(LANG_LABEL[t.lang || 'node'] || t.lang)}</span> ${esc(t.description)}</span></button>`).join('');
     box.onclick = (e) => {
       const it = e.target.closest('.tpl'); if (!it) return;
       tpl = list.find((t) => t.id === it.dataset.id);
@@ -1988,7 +2121,7 @@ async function openAddNode(lang = 'node') {
       else return toast('Choisissez un fichier ou collez une adresse', true);
     } else if (src === 'npm') { body.npm = d.get('npmpkg').trim(); if (!body.npm) return toast('Indiquez un paquet npm', true); }
     else { body.repo = f.url.value.trim(); body.branch = d.get('branch') || undefined; if (!body.repo) return toast(src === 'repos' ? 'Choisissez un dépôt' : 'Indiquez une URL', true); }
-    runInstall(body, isPy ? 'py' : 'node', $('#addBtn', b));
+    runInstall(body, 'app', $('#addBtn', b));
   };
 }
 $('#btnAdd').onclick = openAdd;
@@ -2752,7 +2885,7 @@ const navOpen = (on) => { nav.classList.toggle('open', on); shade.classList.togg
 $('#btnNav').onclick = () => navOpen(true);
 shade.onclick = () => navOpen(false);
 nav.querySelectorAll('.ni,.nh').forEach((x, i) => x.style.setProperty('--i', i));
-const NAV = { langs: openLanguages, addOther: () => openAddNode('other'), apps: () => {}, terminal: () => xOpen(null), addNode: () => openAddNode('node'), addPy: () => openAddNode('python'), addCt: () => openAddContainer(), containers: openContainers, alerts: openAlerts, db: openDatabases, net: openNetwork, internet: openInternet, git: openGitSettings, backups: openBackups, journal: openJournal, system: openSystem, add: openAdd,
+const NAV = { langs: openLanguages, addApp: () => openAddNode(), addOther: () => openAddNode(), apps: () => {}, terminal: () => xOpen(null), addNode: () => openAddNode(), addPy: () => openAddNode(), addCt: () => openAddContainer(), containers: openContainers, alerts: openAlerts, db: openDatabases, net: openNetwork, internet: openInternet, git: openGitSettings, backups: openBackups, journal: openJournal, system: openSystem, add: openAdd,
   updateAll: () => act(null, () => api('POST', '/api/update-all'), (r) => Object.entries(r).map(([k, v]) => `${k} : ${v.error ? 'erreur' : v.updated ? 'mise à jour' : 'à jour'}`).join(' · ') || 'Aucune app Git') };
 nav.addEventListener('click', (e) => {
   const b = e.target.closest('[data-go]'); if (!b) return;

@@ -212,4 +212,4 @@ function wantsPostgres(dir) {
   return /\b(tokio-postgres|postgres\s*=|sqlx[^\n]*postgres|diesel[^\n]*postgres|jackc\/pgx|lib\/pq|pdo[_-]pgsql|gem\s+['"]pg['"]|org\.postgresql)/i.test(txt);
 }
 
-module.exports = { wantsPostgres, LANGS, detect, list, install, jobOutput, ensure, installed, envFor, prefix, cargoBin };
+module.exports = { wantsPostgres, LANGS, detect, list, install, jobOutput, ensure, installed, envFor, prefix, cargoBin, binPath };

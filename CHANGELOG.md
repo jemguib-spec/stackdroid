@@ -3,6 +3,13 @@
 Les nouveautés de chaque version de StackDroid. L'app les affiche une fois après une mise à jour
 (menu **Système → Quoi de neuf**).
 
+## 1.7.0 — 2026-11-02
+
+- **Un seul « Nouvelle app » pour tous les langages** : Node.js, Python, Rust, Go, PHP, Ruby et Java passent par le même formulaire (＋ → App). Le langage est reconnu dans le code, les modèles de tous les langages sont proposés ensemble avec leur étiquette.
+- **Vrai éditeur de code** : coloration syntaxique (Python, JS/TS, JSON, HTML, CSS, SQL, Rust, Go, PHP, Java, C/C++, Ruby, YAML, Markdown…), repli des blocs, parenthèses refermées toutes seules, autocomplétion, recherche et remplacement, thème clair/sombre. Fonctionne sans Internet.
+- **Erreurs détectées pendant la frappe** : soulignées dans le code et résumées sous l'éditeur. Python vérifié par pyflakes (noms non définis, imports inutilisés…, en français), JavaScript par Node.js, JSON avec la position exacte, PHP, Ruby, Go et Shell par leurs outils.
+- **Logs cliquables** : dans une trace d'erreur, `fichier:ligne` ouvre l'éditeur à la ligne en cause ; les lignes d'erreur sont en rouge.
+
 ## 1.6.0 — 2026-11-02
 
 - **Python sans conteneur** : nouvelle « App Python » (Git, archive, dossier ou modèle). Environnement virtuel et pip gérés tout seuls, commande trouvée toute seule (Flask, FastAPI, Django, Procfile, fichier principal), ports détectés, santé, mises à jour, base PostgreSQL. Modèles « Serveur Python » et « API Flask ».

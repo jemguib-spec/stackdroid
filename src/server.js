@@ -17,6 +17,7 @@ const { Tunnels } = require('./tunnel');
 const { Webhooks, HOOK_KEY } = require('./webhooks');
 const { Backup } = require('./backup');
 const files = require('./files');
+const lint = require('./lint');
 const { DbExplorer } = require('./dbexplorer');
 const { Scheduler } = require('./scheduler');
 const alerts = require('./alerts');
@@ -53,6 +54,8 @@ const VENDOR = {
   '/vendor/xterm.js': [path.join(NM, '@xterm/xterm/lib/xterm.js'), 'text/javascript; charset=utf-8'],
   '/vendor/xterm.css': [path.join(NM, '@xterm/xterm/css/xterm.css'), 'text/css; charset=utf-8'],
   '/vendor/addon-fit.js': [path.join(NM, '@xterm/addon-fit/lib/addon-fit.js'), 'text/javascript; charset=utf-8'],
+  // éditeur de code (CodeMirror 6), regroupé par scripts/build-editor.js
+  '/vendor/editor.js': [path.join(ROOT, 'public', 'vendor', 'editor.js'), 'text/javascript; charset=utf-8'],
 };
 const CHANGELOG = path.join(ROOT, 'CHANGELOG.md');
 
@@ -264,6 +267,8 @@ const routes = [
     if (b.restart && manager.apps[m[1]] && manager.runtime(m[1]).status === 'running') await manager.restart(m[1]);
     return r;
   }],
+  // vérification du code en cours d'édition (non enregistré) : erreurs et avertissements par ligne
+  ['POST', /^\/api\/apps\/([^/]+)\/lint$/, async (m, b) => lint.check(manager.get(m[1]).dir, b.path, b.content)],
   ['PATCH', /^\/api\/apps\/([^/]+)\/files$/, async (m, b, url) => {
     const r = files.rename(manager.get(m[1]).dir, url.searchParams.get('path'), b.to);
     manager.sys(m[1], `Renommé : ${url.searchParams.get('path')} → ${r.path}`);
