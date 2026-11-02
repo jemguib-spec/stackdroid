@@ -156,6 +156,29 @@ async function run(manager) {
     } finally { await t.stop('selftest'); }
   }, { soft: true });
   await manager.remove('selftest-tpl', true).catch(() => {});
+  await step('conteneur : proot présent', async () => {
+    const containers = require('../containers');
+    const p = containers.proot();
+    if (!p) throw new Error('proot absent de l’APK');
+    return `${p.bin} ${p.version || ''} · link2symlink ${p.link2symlink} · ports ${p.ports} · ${containers.status().platform}`;
+  }, { soft: true });
+  await step('conteneur : image alpine (Docker Hub) + serveur sur le port 80 décalé', async () => {
+    const containers = require('../containers');
+    if (!containers.available()) throw new Error('proot absent');
+    await manager.add({ name: 'selftest-ct', image: 'alpine:3', port: 80, autorestart: false, start: true,
+      cmd: 'sh -c "mkdir -p /srv && cat /etc/alpine-release > /srv/index.html && echo ct-ok && exec httpd -f -p 80 -h /srv"' });
+    try {
+      const port = containers.ports(manager.apps['selftest-ct'])[0].port;
+      let body = '';
+      for (let i = 0; i < 60 && !/^\d+\.\d+/.test(body); i++) { body = await get(port).catch(() => ''); if (!/^\d+\.\d+/.test(body)) await sleep(500); }
+      const logs = manager.readLogs('selftest-ct', 40);
+      if (!/ct-ok/.test(logs)) throw new Error(logs.slice(-1500));
+      if (!/^\d+\.\d+/.test(body)) throw new Error(`port ${port} : ${body || 'pas de réponse'}\n${logs.slice(-1200)}`);
+      const { id } = await manager.runCommand('selftest-ct', 'apk --version && id -u');
+      for (let i = 0; i < 40 && !manager.job('selftest-ct', id).done; i++) await sleep(250);
+      return `Alpine ${body.trim()} sur le port ${port} · ${manager.jobOutput('selftest-ct', id).out.trim().replace(/\n/g, ' · ')}`;
+    } finally { await manager.remove('selftest-ct', true).catch(() => {}); }
+  }, { soft: true });
   await step('Git : probe + clone (isomorphic-git)', async () => {
     const url = 'https://github.com/octocat/Hello-World.git';
     const p = await git.probe(url);

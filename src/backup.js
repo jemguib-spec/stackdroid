@@ -67,7 +67,11 @@ class Backup {
       }
       out.apps[name] = conf;
       // app sans dépôt Git dans le dossier de DroidNode : ses fichiers n'existent nulle part ailleurs
-      if (!app.repo && app.dir.startsWith(APPS_DIR + path.sep) && fs.existsSync(app.dir)) {
+      // conteneur : l'image se retélécharge, seules ses données (volumes) sont sauvegardées
+      if (app.container) {
+        const vols = path.join(app.dir, 'volumes');
+        if (fs.existsSync(vols)) { try { out.files[name] = packDir(vols); } catch (e) { out.warnings.push(`${name} : volumes non sauvegardés (${e.message})`); } }
+      } else if (!app.repo && app.dir.startsWith(APPS_DIR + path.sep) && fs.existsSync(app.dir)) {
         try { out.files[name] = packDir(app.dir); } catch (e) { out.warnings.push(`${name} : fichiers non sauvegardés (${e.message})`); }
       }
       if (databases && app.database && app.database.enabled && app.database.db && postgres.available()) {
@@ -186,7 +190,12 @@ class Backup {
         autostart: c.autostart, autorestart: c.autorestart !== false, autoUpdate: c.autoUpdate, healthPath: c.healthPath, start: false,
       };
       try {
-        if (c.repo) {
+        if (c.container) {
+          Object.assign(opts, { image: c.container.ref, cmd: c.container.cmd, entrypoint: c.container.entrypoint, user: c.container.user, volumes: c.container.volumes, port: c.container.mainPort });
+          if (fs.existsSync(path.join(APPS_DIR, t.name))) throw new Error(`le dossier ${path.join(APPS_DIR, t.name)} existe déjà`);
+          // volumes remis en place avant la création : ils ne sont pas remplacés par ceux de l'image
+          if (data.files[t.name]) unpackDir(data.files[t.name], path.join(APPS_DIR, t.name, 'volumes'));
+        } else if (c.repo) {
           opts.repo = c.repo;
         } else if (data.files[t.name]) {
           const dir = path.join(APPS_DIR, t.name);

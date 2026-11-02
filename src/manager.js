@@ -13,6 +13,7 @@ const { Stats } = require('./stats');
 const sources = require('./sources');
 const native = require('./native');
 const credentials = require('./credentials');
+const containers = require('./containers');
 const { APPS_DIR, LOGS_DIR, DB_FILE, HOME, ROOT, ensureDirs, isAndroid } = require('./paths');
 
 const PRELOAD = path.join(__dirname, 'preload.js');
@@ -28,7 +29,7 @@ const MAX_LOG = 5 * 1024 * 1024; // rotation à 5 Mo
 // bases embarquées : un seul processus peut les ouvrir à la fois
 const EMBEDDED_DB = ['@electric-sql/pglite', 'better-sqlite3', 'sqlite3', 'sql.js', 'lowdb', 'nedb', '@seald-io/nedb', 'level', 'classic-level'];
 const MAX_JOB_OUT = 1024 * 1024; // sortie gardée par commande du terminal
-const EDITABLE = ['script', 'build', 'port', 'env', 'secrets', 'autostart', 'autorestart', 'autoUpdate', 'branch', 'database', 'healthPath', 'healthInterval', 'autoSync'];
+const EDITABLE = ['container', 'script', 'build', 'port', 'env', 'secrets', 'autostart', 'autorestart', 'autoUpdate', 'branch', 'database', 'healthPath', 'healthInterval', 'autoSync'];
 const UPLOADS_DIR = path.join(HOME, 'uploads');
 const UPLOAD_RE = /^[a-f0-9]{16}\.(zip|tgz|tar\.gz|tar)$/;
 const SOURCE_TYPES = ['archive', 'url', 'npm', 'local'];
@@ -89,7 +90,8 @@ class Manager {
       dotenv: Object.keys(dotenv.load(app.dir)),
       webhook: webhook ? { enabled: !!webhook.enabled, url: webhook.url || null, hookId: webhook.hookId || null, error: webhook.error || null, lastDelivery: webhook.lastDelivery || null } : { enabled: false },
       stats: rt.status === 'running' ? this.stats.get(name) : null,
-      canRollback: !!((app.previousHead && app.git) || (app.source && this.snapshots && this.snapshots[name])),
+      canRollback: !app.container && !!((app.previousHead && app.git) || (app.source && this.snapshots && this.snapshots[name])),
+      container: app.container ? this.containerView(app) : null,
       source: app.source ? { type: app.source.type, url: app.source.url || null, npm: app.source.npm || null, version: app.source.version || null, path: app.source.path || null, file: app.source.file || null, updatedAt: app.source.updatedAt || null } : null,
       autoSync: app.autoSync || 0,
       tasks: (app.tasks || []).length,
@@ -209,6 +211,7 @@ class Manager {
     // une app dont l'installation a échoué peut être ajoutée à nouveau sous le même nom
     if (this.apps[name] && this.apps[name].installError) await this.remove(name, true);
     if (this.apps[name]) throw Object.assign(new Error(`L'app « ${name} » existe déjà`), { status: 409 });
+    if (opts.image) return this.addContainer(opts);
     const source = this.sourceFrom(opts);
     if (!repo && !dir && !opts.template && !source) throw Object.assign(new Error('Il faut une URL Git (repo), une archive, un paquet npm, un dossier ou un modèle'), { status: 400 });
 
@@ -260,6 +263,7 @@ class Manager {
   /** Clone (si besoin), npm install, build. En cas d'échec, l'erreur est gardée dans app.installError. */
   async setup(name, install = true) {
     const app = this.get(name);
+    if (app.container) return this.containerSetup(name);
     // seuls les dossiers clonés par DroidNode (dans APPS_DIR) peuvent être effacés / reclonés
     const owned = app.dir.startsWith(APPS_DIR + path.sep);
     try {
@@ -297,6 +301,7 @@ class Manager {
 
   needsInstall(app) {
     if (app.installError) return true;
+    if (app.container) return !containers.ready(app);
     if ((app.repo || app.source) && !fs.existsSync(app.dir)) return true;
     const pkgFile = path.join(app.dir, 'package.json');
     if (!fs.existsSync(pkgFile)) return false;
@@ -334,7 +339,9 @@ class Manager {
     delete this.rt[name];
     this.save();
     // on ne supprime les fichiers que s'ils ont été clonés par DroidNode
-    if (deleteFiles && app.dir.startsWith(APPS_DIR + path.sep)) fs.rmSync(app.dir, { recursive: true, force: true });
+    if (deleteFiles && app.dir.startsWith(APPS_DIR + path.sep)) containers.rmrf(app.dir);
+    // couches d'image qui ne servent plus à aucun conteneur
+    if (app.container) { const r = containers.prune(this.apps); if (r.removed) logger.info(name, `Cache des images : ${containers.fmt(r.freed)} libérés`); }
     // « supprimer avec les fichiers » efface aussi sa base PostgreSQL
     if (deleteFiles && app.database && app.database.db) await postgres.dropAppDb(app).catch((e) => logger.warn(name, `Base non supprimée : ${e.message}`));
     try { fs.rmSync(this.logFile(name), { force: true }); } catch (_) { /* ignore */ }
@@ -367,6 +374,7 @@ class Manager {
       if (k === 'healthPath') { v = String(v || '').trim(); if (v && !v.startsWith('/')) v = '/' + v; }
       if (k === 'healthInterval') v = Math.max(5, Number(v) || 30);
       if (k === 'autoSync') v = Number(v) > 0 ? Math.max(2, Number(v)) : 0;
+      if (k === 'container') { if (app.container) this.patchContainer(app, v); continue; }
       if (k === 'database') { app.database = { ...(app.database || {}), enabled: !!(v && (v === true || v.enabled)) }; continue; }
       app[k] = v;
     }
@@ -439,7 +447,12 @@ class Manager {
       add(`[DroidNode] Arrêt de l'app pendant la commande${db ? ` (base de données ${db} : un seul programme à la fois)` : ''}…\n`);
       await this.stop(name);
     }
-    const p = spawn(SHELL, ['-c', command], { cwd: app.dir, env: { ...this.appEnv(app), FORCE_COLOR: '0' }, detached: true });
+    let p;
+    if (app.container) {
+      // terminal d'un conteneur : la commande tourne DANS le conteneur (apk add, apt install…)
+      const l = containers.launch(app, { ...this.containerEnv(app), FORCE_COLOR: '0' }, ['/bin/sh', '-c', command]);
+      p = spawn(l.cmd, l.args, { cwd: l.cwd, env: l.env, detached: true });
+    } else p = spawn(SHELL, ['-c', command], { cwd: app.dir, env: { ...this.appEnv(app), FORCE_COLOR: '0' }, detached: true });
     job.child = p;
     p.stdout.on('data', add);
     p.stderr.on('data', add);
@@ -512,6 +525,7 @@ class Manager {
   portsFile(name) { return path.join(RUN_DIR, `${name}.ports.json`); }
   /** Ports réellement ouverts par l'app (relevés par preload.js), du plus petit au plus grand. */
   ports(name) {
+    if (this.apps[name] && this.apps[name].container) return (this.rt[name] && this.rt[name].cports) || [];
     try { return JSON.parse(fs.readFileSync(this.portsFile(name), 'utf8')).sort((a, b) => a.port - b.port); } catch (_) { return []; }
   }
 
@@ -529,7 +543,7 @@ class Manager {
       this.sys(name, 'Dépendances manquantes : installation avant le démarrage');
       await this.withBusy(name, 'installation', () => this.setup(name, true));
       if (rt.child) return this.view(name);
-    } else if (app.build == null && fs.existsSync(app.dir)) {
+    } else if (!app.container && app.build == null && fs.existsSync(app.dir)) {
       // installée sans build connu : comme sur un ordinateur, on construit une fois avant de lancer
       app.build = this.detectBuild(app.dir);
       this.save();
@@ -548,11 +562,24 @@ class Manager {
     rt.stopping = false;
     fs.mkdirSync(RUN_DIR, { recursive: true });
     fs.rmSync(this.portsFile(name), { force: true });
-    this.sys(name, `Démarrage : ${app.script}${app.port ? ` (PORT=${app.port})` : ''}`);
-    // detached => groupe de processus propre, pour tuer aussi les sous-processus (npm -> node)
-    const child = spawn(SHELL, ['-c', app.script], {
-      cwd: app.dir, env: this.appEnv(app), detached: true, stdio: ['ignore', 'pipe', 'pipe'],
-    });
+    let child;
+    if (app.container) {
+      const l = containers.launch(app, this.containerEnv(app));
+      this.sys(name, `Démarrage du conteneur ${app.container.image.ref} : ${containers.describe(app)}${l.user !== '0:0' ? ` (utilisateur ${l.user})` : ''}`);
+      const cp = containers.ports(app);
+      const blocked = cp.filter((x) => x.blocked); const moved = cp.filter((x) => x.port !== x.requested);
+      if (blocked.length) this.sys(name, `Attention : port(s) ${blocked.map((x) => x.requested).join(', ')} interdits sans root sur Android ; réglez le service sur un port ≥ 1024 (variables d'environnement ou fichier de configuration dans un volume)`);
+      if (moved.length) this.sys(name, `Ports < 1024 interdits sans root : ${moved.map((x) => `${x.requested} → ${x.port}`).join(', ')}`);
+      child = spawn(l.cmd, l.args, { cwd: l.cwd, env: l.env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+      rt.cports = [];
+      setTimeout(() => this.probeContainerPorts(name), 1500).unref?.();
+    } else {
+      this.sys(name, `Démarrage : ${app.script}${app.port ? ` (PORT=${app.port})` : ''}`);
+      // detached => groupe de processus propre, pour tuer aussi les sous-processus (npm -> node)
+      child = spawn(SHELL, ['-c', app.script], {
+        cwd: app.dir, env: this.appEnv(app), detached: true, stdio: ['ignore', 'pipe', 'pipe'],
+      });
+    }
     rt.child = child;
     rt.pid = child.pid;
     rt.status = 'running';
@@ -573,6 +600,7 @@ class Manager {
     const ranFor = Date.now() - (rt.startedAt || Date.now());
     rt.child = null;
     rt.pid = null;
+    rt.cports = [];
     rt.lastExit = { code, signal, at: new Date().toISOString() };
     this.sys(name, `Processus terminé (code=${code}, signal=${signal})`);
     const app = this.apps[name];
@@ -650,6 +678,7 @@ class Manager {
    */
   async update(name, { force = false, auto = false, keepLocal = false, upload = null } = {}) {
     const app = this.get(name);
+    if (app.container) return this.updateContainer(name, { force, auto });
     if (app.source && !(await git.isRepo(app.dir))) return this.updateSource(name, { force, auto, upload });
     if (keepLocal) {
       // modifications locales : mises de côté, mise à jour, puis reprises
@@ -835,6 +864,7 @@ class Manager {
     this.timers[name] = setInterval(async () => {
       try {
         if (this.runtime(name).busy) return;
+        if (app.container) { await this.updateContainer(name, { auto: true }); return; }
         if (app.source && !app.git) { if (['url', 'npm'].includes(app.source.type)) await this.updateSource(name, { auto: true }); return; }
         const { behind } = await this.checkUpdates(name);
         if (behind > 0) { this.sys(name, `Auto-update : ${behind} nouveau(x) commit(s)`); await this.update(name, { auto: true }); }
@@ -1131,12 +1161,173 @@ class Manager {
     });
   }
 
+  // ---------- conteneurs (images Docker / OCI lancées avec proot) ----------
+  /** Variables données au conteneur : réglages, secrets, base PostgreSQL (accessible en 127.0.0.1). */
+  containerEnv(app) {
+    return { ...(this.usesPostgres(app) ? postgres.appEnv(app) : {}), ...this.userEnv(app) };
+  }
+
+  containerView(app) {
+    const c = app.container; const img = c.image || {};
+    return {
+      ref: c.ref, cmd: c.cmd || null, entrypoint: c.entrypoint || null, user: c.user || null, volumes: c.volumes || [], mainPort: c.mainPort || null,
+      image: c.image ? {
+        digest: img.digest, platform: img.platform, size: img.size, created: img.created, pulledAt: img.pulledAt,
+        title: img.title, description: img.description, url: img.url, layers: (img.layers || []).length,
+        entrypoint: img.entrypoint, cmd: img.cmd, workdir: img.workdir, user: img.user, exposed: img.exposed || [], volumes: img.volumes || [],
+      } : null,
+      command: c.image ? containers.describe(app) : null,
+      mounts: containers.volumes(app).map((v) => ({ guest: v.guest, host: v.host, named: v.named })),
+      declaredPorts: containers.ports(app),
+      ready: containers.ready(app),
+      available: containers.available(),
+    };
+  }
+
+  /** Nouveau conteneur : options { name, image, port, cmd, entrypoint, user, volumes, env, start, autostart }. */
+  async addContainer(opts) {
+    const { name } = opts;
+    if (!containers.available()) throw Object.assign(new Error('Conteneurs indisponibles sur cet appareil (proot introuvable)'), { status: 503 });
+    const ref = containers.parseRef(opts.image);
+    const target = path.join(APPS_DIR, name);
+    // un dossier qui ne contient que des volumes (restauration d'une sauvegarde) est réutilisé
+    if (fs.existsSync(target) && fs.readdirSync(target).some((x) => x !== 'volumes')) throw Object.assign(new Error(`Le dossier ${target} existe déjà`), { status: 409 });
+    const lines = (v) => (Array.isArray(v) ? v : String(v || '').split('\n')).map((x) => String(x).trim()).filter(Boolean);
+    this.apps[name] = {
+      name, dir: target, kind: 'container', repo: null, branch: null, script: null, build: '', port: null,
+      env: opts.env && typeof opts.env === 'object' ? opts.env : {},
+      autostart: !!opts.autostart, autorestart: opts.autorestart !== false,
+      autoUpdate: Number(opts.autoUpdate) || 0, createdAt: new Date().toISOString(),
+      container: {
+        ref: ref.name, image: null, cmd: opts.cmd ? String(opts.cmd) : null, entrypoint: opts.entrypoint ? String(opts.entrypoint) : null,
+        user: opts.user ? String(opts.user) : null, volumes: lines(opts.volumes), mainPort: Number(opts.port) || null,
+      },
+      ...(opts.healthPath ? { healthPath: String(opts.healthPath) } : {}),
+      ...(opts.secrets && typeof opts.secrets === 'object' ? { secrets: opts.secrets } : {}),
+    };
+    this.save();
+    bus.changed(name);
+    await this.withBusy(name, 'téléchargement de l’image', () => this.containerSetup(name));
+    this.scheduleAutoUpdate(name);
+    if (opts.start) await this.start(name);
+    return this.view(name);
+  }
+
+  /**
+   * Télécharge l'image si besoin (ou à nouveau avec refresh) et (re)crée le système de fichiers du
+   * conteneur. Les volumes ne sont jamais effacés.
+   */
+  async containerSetup(name, { refresh = false } = {}) {
+    const app = this.get(name); const c = app.container;
+    const rootfs = containers.rootfsOf(app);
+    try {
+      fs.mkdirSync(app.dir, { recursive: true });
+      let info = null;
+      if (!c.image || refresh) {
+        this.sys(name, `Image ${c.ref} : lecture du registre`);
+        info = await containers.inspect(c.ref);
+        this.sys(name, `Variante ${info.platform} · ${info.layers.length} couche(s) · ${containers.fmt(info.size)} compressés`);
+        await containers.pullLayers(info, { log: (m) => this.sys(name, m) });
+      } else {
+        // couches effacées du cache (nettoyage) : retéléchargées à l'identique
+        await containers.pullLayers({ ref: containers.parseRef(c.ref), layers: c.image.layers }, { log: (m) => this.sys(name, m) });
+      }
+      const layers = info ? info.layers : c.image.layers;
+      const tmp = path.join(app.dir, 'rootfs.new');
+      this.sys(name, 'Création du système de fichiers du conteneur');
+      await containers.buildRootfs({ layers }, tmp, { log: (m) => this.sys(name, m) });
+      const wasRunning = !!this.runtime(name).child;
+      if (wasRunning) await this.stop(name);
+      containers.rmrf(rootfs);
+      fs.renameSync(tmp, rootfs);
+      if (info) { if (c.image && c.image.digest !== info.digest) c.previousDigest = c.image.digest; c.image = containers.imageConf(info); }
+      containers.seedVolumes(app, rootfs);
+      if (app.installError) delete app.installError;
+      this.save();
+      this.sys(name, `Conteneur prêt : ${containers.describe(app)}`);
+      if (wasRunning) await this.start(name);
+      return { digest: c.image.digest };
+    } catch (err) {
+      containers.rmrf(path.join(app.dir, 'rootfs.new'));
+      this.sys(name, `ÉCHEC de la création du conteneur : ${err.message}`);
+      this.event(name, 'install-failed', `Conteneur « ${name} » : ${err.message}`, { level: 'error', notify: true });
+      app.installError = err.message;
+      this.save();
+      throw err;
+    }
+  }
+
+  /** Repart d'un conteneur neuf (même image) : tout est effacé sauf les volumes. */
+  recreateContainer(name) {
+    const app = this.get(name);
+    if (!app.container) throw Object.assign(new Error('Ce n’est pas un conteneur'), { status: 400 });
+    return this.withBusy(name, 'recréation du conteneur', () => this.containerSetup(name));
+  }
+
+  /** Nouvelle version de l'image publiée ? Téléchargée, conteneur recréé (volumes gardés) et relancé. */
+  async updateContainer(name, { force = false, auto = false } = {}) {
+    const app = this.get(name); const c = app.container;
+    return this.withBusy(name, 'mise à jour de l’image', async () => {
+      const info = await containers.inspect(c.ref);
+      const from = c.image ? c.image.digest : null;
+      if (!force && from === info.digest && containers.ready(app)) {
+        if (!auto) this.sys(name, `Image ${c.ref} déjà à jour`);
+        return { updated: false };
+      }
+      this.sys(name, `Nouvelle version de ${c.ref} : ${(from || '').slice(7, 19) || '—'} → ${info.digest.slice(7, 19)}`);
+      await this.containerSetup(name, { refresh: true });
+      const r = containers.prune(this.apps);
+      if (r.removed) this.sys(name, `Anciennes couches effacées : ${containers.fmt(r.freed)} libérés`);
+      this.event(name, 'updated', `« ${name} » : image ${c.ref} mise à jour`, { level: 'info', notify: auto });
+      return { updated: true, from: (from || '').slice(7), to: info.digest.slice(7) };
+    });
+  }
+
+  /** Réglages propres au conteneur (appliqués au prochain démarrage). */
+  patchContainer(app, v) {
+    if (!v || typeof v !== 'object') return;
+    const c = app.container;
+    // autre image (ou autre étiquette) : prise en compte par « Mettre à jour l'image »
+    if (v.ref && String(v.ref).trim() !== c.ref) c.ref = containers.parseRef(v.ref).name;
+    for (const k of ['cmd', 'entrypoint', 'user']) if (k in v) c[k] = v[k] == null || String(v[k]).trim() === '' ? null : String(v[k]).trim();
+    if ('volumes' in v) {
+      const list = (Array.isArray(v.volumes) ? v.volumes : String(v.volumes || '').split('\n')).map((x) => String(x).trim()).filter(Boolean);
+      for (const x of list) if (!x.startsWith('/')) throw Object.assign(new Error(`Volume invalide : ${x} (chemin absolu, ex. /data ou /sdcard/dossier:/data)`), { status: 400 });
+      c.volumes = list;
+    }
+    if ('mainPort' in v) c.mainPort = Number(v.mainPort) || null;
+  }
+
+  /** Ports réellement ouverts par le conteneur (connexion testée sur les ports déclarés). */
+  probeContainerPorts(name) {
+    const app = this.apps[name]; const rt = this.rt[name];
+    if (!app || !rt || !rt.child || rt.probing) return;
+    const list = containers.ports(app);
+    if (!list.length) return;
+    rt.probing = true;
+    const net = require('net');
+    Promise.all(list.map((x) => new Promise((resolve) => {
+      const s = net.connect({ host: '127.0.0.1', port: x.port });
+      const done = (ok) => { s.destroy(); resolve(ok ? x : null); };
+      s.setTimeout(600, () => done(false));
+      s.once('connect', () => done(true));
+      s.once('error', () => done(false));
+    }))).then((r) => {
+      rt.probing = false;
+      const open = r.filter(Boolean);
+      const changed = JSON.stringify(open) !== JSON.stringify(rt.cports || []);
+      rt.cports = open;
+      if (changed) bus.changed(name);
+    });
+  }
+
   // ---------- cycle de vie du démon ----------
   /** Relevé processeur / mémoire des apps en marche (toutes les 5 s). */
   sampleStats() {
     const roots = {};
     for (const [n, rt] of Object.entries(this.rt)) if (rt.child && rt.pid) roots[n] = rt.pid;
     this.stats.sample(roots);
+    for (const n of Object.keys(roots)) if (this.apps[n] && this.apps[n].container) this.probeContainerPorts(n);
   }
 
   async boot() {

@@ -22,6 +22,8 @@ vos serveurs Node.js — directement sur le téléphone, **sans Termux ni rien d
 - **Activité** : processeur et mémoire de chaque app en direct ; **notifications** (plantages, mises à jour),
   **widget** et **tuile** des réglages rapides
 - PostgreSQL intégré, **secrets** masqués, fichier `.env` lu, **sauvegarde complète** en un fichier
+- **Conteneurs** : n'importe quelle image Docker (EJBCA, Nginx, Redis, MariaDB, n8n, Alpine, Debian…)
+  lancée sur le téléphone **sans root ni machine virtuelle**, supervisée comme une app
 - **Modèles** prêts à l'emploi : serveur Node.js, API Express, site statique, API + PostgreSQL, bots Telegram et Discord
 - **Explorateur de base de données** (tables, modification des lignes, console SQL)
 - **Éditeur de fichiers** intégré (recherche dans le code, « Enregistrer et redémarrer »)
@@ -86,6 +88,52 @@ un, et démarre l'app, comme sur un ordinateur. Les ports ouverts par l'app sont
 443 → 8443. Un dossier créé sans son parent dans le dossier de l'app (ex. `data/pglite` sur un clone
 neuf, `data/` n'étant pas dans Git) est créé avec lui. Le champ **Port** reste disponible pour imposer
 `PORT`. Touchez une app pour ses **Logs**, son onglet **Git** et ses **Réglages**.
+
+## Conteneurs (images Docker)
+
+Touchez **＋ → Conteneur** (ou menu **Conteneurs**) : indiquez une image — `keyfactor/ejbca-ce`,
+`nginx:alpine`, `redis`, `ghcr.io/moi/app:1.0`, une adresse `hub.docker.com/r/…`, ou même une commande
+`docker pull …` collée telle quelle — ou touchez une des images proposées. **Vérifier** se fait tout seul
+pendant la saisie : variante pour le téléphone, taille à télécharger, ports, dossiers de données.
+Donnez un nom, c'est tout : **Créer le conteneur** télécharge l'image (progression dans les logs), crée
+son système de fichiers et la démarre.
+
+Un conteneur est une app comme les autres : logs en direct, démarrage avec DroidNode, relance en cas de
+plantage, contrôle de santé, activité (processeur, mémoire), partage Wi-Fi, accès Internet, tâches
+planifiées, alertes, sauvegardes. Ce qui change :
+
+- onglet **Conteneur** : image, version, ports (ouverts ou non), données conservées ;
+- **Mettre à jour l'image** : télécharge la nouvelle version publiée (même étiquette, ou une autre
+  choisie dans Réglages → Image) et recrée le conteneur ; **Vérif. nouvelle image** le fait toutes les
+  N minutes ;
+- **Recréer le conteneur** : repart de l'image d'origine ;
+- **Volumes** : les dossiers de données déclarés par l'image (`VOLUME`) et ceux ajoutés dans Réglages
+  (`/data`, ou `/sdcard/Partage:/srv/partage` pour un dossier du téléphone) sont gardés quand le conteneur
+  est recréé ou mis à jour, visibles dans l'onglet **Fichiers** (`volumes/`) et inclus dans les sauvegardes
+  (l'image, elle, se retélécharge) ;
+- **Terminal** : les commandes tournent **dans** le conteneur (`apk add`, `apt-get install`, `psql`…) ;
+- **Réglages** : variables d'environnement et secrets, commande, point d'entrée, utilisateur, port
+  principal (celui qu'ouvrent le partage Wi-Fi et l'accès Internet).
+
+Comment : l'image est téléchargée depuis son registre (Docker Hub, ghcr.io, quay.io, tout registre
+compatible ; la variante `linux/arm64` — ou `arm/v7` — est choisie toute seule), ses couches sont
+extraites dans `apps/<nom>/rootfs`, et **proot** (paquet Termux, inclus dans l'APK) y lance le programme
+de l'image en lui faisant croire qu'il est root dans ce dossier. Pas de machine virtuelle : le programme
+tourne directement sur le processeur du téléphone.
+
+Limites à connaître :
+
+- l'image doit être publiée pour ARM (`linux/arm64` sur la plupart des téléphones) ; sinon DroidNode
+  le dit et liste les variantes disponibles. EJBCA, Nginx, Redis, MariaDB, PostgreSQL, n8n, Node, Python,
+  Alpine, Debian… le sont ;
+- pas de réseau séparé : les ports du conteneur sont ceux du téléphone (`127.0.0.1`), les conteneurs et
+  les apps se joignent directement, et la base PostgreSQL de DroidNode est accessible. Les ports < 1024
+  sont interdits sans root : proot les décale de 2000 (80 → 2080, 443 → 2443) ;
+- un conteneur = un service (pas de systemd, pas de docker-compose) : pour plusieurs services, créez
+  plusieurs conteneurs ;
+- plus lent qu'un vrai Docker pour écrire beaucoup de fichiers (installation de paquets), vitesse normale
+  ensuite ; pas de limite de mémoire ou de processeur par conteneur ;
+- aucune isolation de sécurité : n'installez que des images de confiance.
 
 ## Activité, santé et notifications
 
@@ -262,6 +310,7 @@ connexions refusées, actions effectuées, erreurs. Filtres Tout / Infos / Alert
 | `npm install`, `npm start`, `npm run build`, TypeScript via `tsx` | Paquets sans binaire pour Android (rare : esbuild, rolldown, lightningcss en ont un) |
 | Outils avec binaire précompilé pour Android : esbuild, Vite, rolldown… | Ports < 1024 (interdits par Android sans root) |
 | Node.js 24 LTS (`--env-file`, `node --run`…) | Accès Git en SSH |
+| Conteneurs : images Docker publiées pour ARM (Nginx, Redis, MariaDB, EJBCA…), sans root | Images seulement amd64 (pas d'émulation), docker-compose, systemd dans un conteneur |
 
 ## Comment ça marche
 
@@ -272,6 +321,7 @@ APK
 ├── libnodebin.so       petit lanceur « node » (android/app/src/main/cpp/nodebin.c)
 ├── libpgbundle.so      PostgreSQL (paquet Termux), extrait au 1er lancement
 ├── libcloudflared.so   cloudflared (paquet Termux) : tunnels pour l'accès depuis Internet
+├── libprootbundle.so   proot + libtalloc (paquet Termux) : conteneurs, extrait au 1er lancement
 └── assets/nodejs-project.zip
     ├── src/            démon DroidNode : API, supervision, Git (isomorphic-git), relais réseau,
     │                   santé, mesures /proc, tunnels, webhooks, sauvegardes
@@ -353,6 +403,8 @@ npm test                  # bout en bout : apps, Git, réseau, santé, retour ar
 | GET/POST | `/api/apps/:nom/exec` | terminal : scripts et historique / lancer `{command}` → `{id}` |
 | GET/POST | `/api/apps/:nom/exec/:id?from=`, `…/input`, `…/kill` | sortie (par morceaux), réponse `{data, eof}`, arrêt |
 | POST | `/api/update-all`, `/api/shutdown` | |
+| GET | `/api/containers`, `/api/containers/inspect?image=` | conteneurs : état (proot, processeur, cache, images proposées) ; description d'une image avant création |
+| POST | `/api/containers/prune`, `/api/apps/:nom/recreate` | effacer les couches inutilisées ; recréer un conteneur (volumes gardés) |
 | GET/POST/DELETE | `/api/git/accounts[/:hôte]` | comptes Git (tokens masqués) |
 | GET | `/api/git/repos` | dépôts GitHub du compte connecté |
 | POST | `/api/git/probe` | `{url}` → branches, branche par défaut |
@@ -370,3 +422,6 @@ npm test                  # bout en bout : apps, Git, réseau, santé, retour ar
 
 `PATCH /api/apps/:nom` accepte aussi `secrets` (`{CLE: valeur}`, `null` pour supprimer ; les valeurs ne
 sont jamais renvoyées), `healthPath` et `healthInterval`. `POST /api/apps` accepte `template`.
+Conteneur : `POST /api/apps` avec `{name, image, port, env, cmd, entrypoint, user, volumes, start, autostart}` ;
+`PATCH /api/apps/:nom` avec `{container: {ref, mainPort, cmd, entrypoint, user, volumes}}` ; `POST …/update`
+met à jour l'image.

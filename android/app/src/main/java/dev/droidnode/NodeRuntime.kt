@@ -33,6 +33,7 @@ object NodeRuntime {
         }
         for (d in listOf(homeDir(ctx), File(homeDir(ctx), "logs"), File(ctx.filesDir, "home"), File(ctx.filesDir, "npm-cache"))) d.mkdirs()
         preparePostgres(ctx)
+        prepareProot(ctx)
         prepareNetworkFiles(ctx, project)
 
         // Liens recréés à chaque lancement : le dossier des bibliothèques change à chaque mise à jour de l'APK.
@@ -50,12 +51,27 @@ object NodeRuntime {
      * (bin/, lib/, share/). Ses chemins intégrés ont été réécrits en « /data/data/dev.droidnode/files/ ».
      */
     private fun preparePostgres(ctx: Context) {
-        val bundle = File(ctx.applicationInfo.nativeLibraryDir, "libpgbundle.so")
+        File(ctx.filesDir, "tmp").mkdirs() // dossier temporaire et des sockets de PostgreSQL ($PREFIX/tmp)
+        extractBundle(ctx, "libpgbundle.so", "postgres.stamp", "bin/postgres")
+    }
+
+    /**
+     * proot (paquet Termux, voir scripts/termux-proot.py) pour les conteneurs : bin/proot,
+     * lib/libtalloc.so.2 et libexec/proot/loader extraits dans files/ comme PostgreSQL.
+     */
+    private fun prepareProot(ctx: Context) {
+        extractBundle(ctx, "libprootbundle.so", "proot.stamp", "bin/proot")
+    }
+
+    fun prootBin(ctx: Context) = File(ctx.filesDir, "bin/proot")
+
+    /** Extrait une archive livrée comme bibliothèque native dans files/ (une fois par version de l'APK). */
+    private fun extractBundle(ctx: Context, lib: String, stampName: String, check: String) {
+        val bundle = File(ctx.applicationInfo.nativeLibraryDir, lib)
         if (!bundle.isFile) return
         val stamp = "${bundle.length()}-${bundle.lastModified()}"
-        val stampFile = File(ctx.filesDir, "postgres.stamp")
-        File(ctx.filesDir, "tmp").mkdirs() // dossier temporaire et des sockets de PostgreSQL ($PREFIX/tmp)
-        if (stampFile.exists() && stampFile.readText() == stamp && File(ctx.filesDir, "bin/postgres").isFile) return
+        val stampFile = File(ctx.filesDir, stampName)
+        if (stampFile.exists() && stampFile.readText() == stamp && File(ctx.filesDir, check).isFile) return
         val root = ctx.filesDir.canonicalPath + File.separator
         ZipInputStream(bundle.inputStream().buffered()).use { zip ->
             while (true) {
@@ -65,7 +81,7 @@ object NodeRuntime {
                 out.parentFile?.mkdirs()
                 out.delete() // un binaire en cours d'utilisation est remplacé, pas réécrit
                 out.outputStream().use { zip.copyTo(it) }
-                if (e.name.startsWith("bin/") || e.name.endsWith(".so") || e.name.contains(".so.")) out.setExecutable(true, false)
+                if (e.name.startsWith("bin/") || e.name.startsWith("libexec/") || e.name.endsWith(".so") || e.name.contains(".so.")) out.setExecutable(true, false)
             }
         }
         stampFile.writeText(stamp)
@@ -108,7 +124,16 @@ object NodeRuntime {
     fun env(ctx: Context): Map<String, String> {
         val project = projectDir(ctx).path
         val bin = binDir(ctx).path
-        val extra = if (cloudflaredBin(ctx).isFile) mapOf("DROIDNODE_CLOUDFLARED" to cloudflaredBin(ctx).path) else emptyMap()
+        val extra = mutableMapOf<String, String>()
+        if (cloudflaredBin(ctx).isFile) extra["DROIDNODE_CLOUDFLARED"] = cloudflaredBin(ctx).path
+        if (prootBin(ctx).isFile) {
+            extra["DROIDNODE_PROOT"] = prootBin(ctx).path
+            val loader = File(ctx.filesDir, "libexec/proot/loader")
+            val loader32 = File(ctx.filesDir, "libexec/proot/loader32")
+            if (loader.isFile) extra["DROIDNODE_PROOT_LOADER"] = loader.path
+            if (loader32.isFile) extra["DROIDNODE_PROOT_LOADER32"] = loader32.path
+            extra["DROIDNODE_PROOT_LIBS"] = File(ctx.filesDir, "lib").path
+        }
         return extra + mapOf(
             "HOME" to File(ctx.filesDir, "home").path,
             "TMPDIR" to ctx.cacheDir.path,

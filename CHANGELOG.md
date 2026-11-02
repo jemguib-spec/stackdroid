@@ -3,6 +3,16 @@
 Les nouveautés de chaque version de DroidNode. L'app les affiche une fois après une mise à jour
 (menu **Système → Quoi de neuf**).
 
+## 1.4.0 — 2026-11-02
+
+- **Conteneurs** : lancez n’importe quelle image Docker sur le téléphone, sans root ni machine virtuelle : EJBCA, Nginx, Redis, MariaDB, n8n, Uptime Kuma, Alpine, Debian… Touchez ＋ puis « Conteneur », indiquez l’image (ou choisissez-en une proposée), c’est tout.
+- **Image vérifiée avant le téléchargement** : version pour votre téléphone (arm64), taille, ports et dossiers de données sont affichés pendant la saisie. Une image qui n’existe pas pour ARM est signalée, avec les variantes publiées.
+- **Un conteneur est une app comme les autres** : logs en direct, démarrage automatique, relance en cas de plantage, contrôle de santé, processeur et mémoire, partage Wi-Fi, accès Internet, tâches planifiées, alertes.
+- **Données conservées** : les dossiers de données de l’image (volumes) et ceux que vous ajoutez sont gardés quand le conteneur est recréé ou que l’image est mise à jour, et inclus dans les sauvegardes. Un dossier du téléphone peut aussi être partagé avec le conteneur.
+- **Mettre à jour l’image** (à la main ou toutes les N minutes), **Recréer le conteneur**, changer d’étiquette dans les Réglages.
+- **Terminal dans le conteneur** : `apk add`, `apt-get install`… s’exécutent dans le conteneur.
+- **Ajouter** propose d’abord le choix « App Node.js » ou « Conteneur », pour ne pas mélanger les deux.
+
 ## 1.3.0 — 2026-11-02
 
 - **Git depuis le téléphone** : l’onglet Git montre vos modifications fichier par fichier, avec ce qui a changé ligne à ligne. Enregistrez-les (commit), envoyez-les (push), annulez un fichier, mettez des changements de côté et reprenez-les plus tard.

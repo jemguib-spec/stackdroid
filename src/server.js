@@ -21,6 +21,7 @@ const { DbExplorer } = require('./dbexplorer');
 const { Scheduler } = require('./scheduler');
 const alerts = require('./alerts');
 const settings = require('./settings');
+const containers = require('./containers');
 
 const cfg = loadConfig();
 const manager = new Manager();
@@ -104,12 +105,20 @@ const routes = [
   ['GET', /^\/api\/info$/, async () => ({
     name: 'droidnode', version: pkg.version, port, android: !!process.env.DROIDNODE_ANDROID, node: process.version, pid: process.pid,
     uptime: Math.round(process.uptime()), platform: process.platform, apps: Object.keys(manager.apps).length,
-    hooksPort: webhooks.port, cloudflared: tunnels.available(), postgres: postgres.available(), system: manager.stats.system(),
+    hooksPort: webhooks.port, cloudflared: tunnels.available(), postgres: postgres.available(), containers: containers.available(), system: manager.stats.system(),
   })],
   ['GET', /^\/api\/changelog$/, async () => changelog()],
   ['GET', /^\/api\/summary$/, async () => summary()],
   ['GET', /^\/api\/events$/, async (m, b, url) => bus.since(url.searchParams.get('after'), Number(url.searchParams.get('limit')) || 100)],
   ['GET', /^\/api\/templates$/, async () => manager.templates()],
+  // conteneurs : état (proot, processeur), description d'une image avant de l'ajouter, nettoyage du cache
+  ['GET', /^\/api\/containers$/, async () => ({ ...containers.status(), containers: Object.values(manager.apps).filter((a) => a.container).length })],
+  ['GET', /^\/api\/containers\/inspect$/, async (m, b, url) => {
+    const i = await containers.inspect(url.searchParams.get('image') || '');
+    return { name: i.name, digest: i.digest, platform: i.platform, platforms: i.platforms, size: i.size, layers: i.layers.length, created: i.created, config: i.config,
+      ports: containers.ports({ container: { image: { exposed: i.config.exposed } } }) };
+  }],
+  ['POST', /^\/api\/containers\/prune$/, async () => containers.prune(manager.apps)],
   ['GET', /^\/api\/apps$/, async () => manager.list()],
   ['POST', /^\/api\/apps$/, async (m, b) => manager.add(b)],
   ['POST', /^\/api\/update-all$/, async () => {
@@ -187,6 +196,7 @@ const routes = [
   ['POST', /^\/api\/apps\/([^/]+)\/restart$/, async (m) => manager.restart(m[1])],
   ['POST', /^\/api\/apps\/([^/]+)\/install$/, async (m) => { await manager.installDeps(m[1]); return { ok: true }; }],
   ['POST', /^\/api\/apps\/([^/]+)\/reinstall$/, async (m) => { await manager.reinstall(m[1]); return manager.view(m[1]); }],
+  ['POST', /^\/api\/apps\/([^/]+)\/recreate$/, async (m) => { await manager.recreateContainer(m[1]); return manager.view(m[1]); }],
   ['POST', /^\/api\/apps\/([^/]+)\/update$/, async (m, b) => manager.update(m[1], { force: !!b.force, keepLocal: !!b.keepLocal, upload: b.upload || null })],
   // --- modules natifs : diagnostic et remplacement ---
   ['GET', /^\/api\/apps\/([^/]+)\/native$/, async (m) => manager.nativeInfo(m[1])],
