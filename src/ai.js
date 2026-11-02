@@ -1,12 +1,13 @@
 'use strict';
-// Diagnostic des plantages par IA (Claude, d'Anthropic) : à partir des derniers logs de l'app, de ses
-// réglages et des fichiers cités dans les traces d'erreur, Claude explique la cause en français et
-// propose des corrections précises (fichier, texte à remplacer, remplacement), applicables d'un geste
-// dans l'éditeur.
+// Diagnostic des plantages par IA : à partir des derniers logs de l'app, de ses réglages et des fichiers
+// cités dans les traces d'erreur, l'assistant explique la cause en français et propose des corrections
+// précises (fichier, texte à remplacer, remplacement), applicables d'un geste dans l'éditeur.
 //
-// Clé API Anthropic à fournir (console.anthropic.com) : elle reste sur le téléphone (settings.json,
-// masquée dans l'API). Ce qui est envoyé : les logs (secrets de l'app masqués), la commande, le langage,
-// le fichier de dépendances et les extraits de code cités. Rien n'est envoyé sans action de votre part.
+// Trois fournisseurs au choix, avec VOTRE clé : Claude (Anthropic), Mistral AI ou Gemini (Google).
+// Si plusieurs clés sont enregistrées, un fournisseur indisponible (panne, quota, refus) passe la main
+// au suivant. Les clés restent sur le téléphone (settings.json, masquées dans l'API). Ce qui est envoyé :
+// les logs (secrets de l'app masqués), la commande, le langage, le fichier de dépendances et les extraits
+// de code cités. Rien n'est envoyé sans action de votre part.
 const fs = require('fs');
 const path = require('path');
 const settings = require('./settings');
@@ -15,22 +16,80 @@ const log = require('./logger');
 
 const MASK = '••••••';
 const MODEL = 'claude-opus-5-5';
+const TIMEOUT_MS = 5 * 60 * 1000;
+
+// Fournisseurs : modèle par défaut (modifiable), forme de la clé, page où la créer
+const PROVIDERS = {
+  anthropic: { label: 'Claude (Anthropic)', model: MODEL, key: /^sk-ant-[\w-]{20,}$/, modelRe: /^claude-[\w.-]+$/, keyHint: 'sk-ant-…', console: 'https://console.anthropic.com/settings/keys' },
+  mistral: { label: 'Mistral AI', model: 'mistral-large-latest', key: /^[A-Za-z0-9]{32}$/, modelRe: /^[\w.:-]{2,80}$/, keyHint: '32 lettres et chiffres', console: 'https://console.mistral.ai/api-keys' },
+  gemini: { label: 'Gemini (Google)', model: 'gemini-2.5-pro', key: /^AIza[\w-]{30,}$/, modelRe: /^[\w.-]{2,80}$/, keyHint: 'AIza…', console: 'https://aistudio.google.com/apikey' },
+};
+const IDS = Object.keys(PROVIDERS);
 const MAX_LOG_CHARS = 40000;
 const MAX_FILES = 6;
 const CONTEXT_LINES = 60;
 const bad = (m, status = 400) => Object.assign(new Error(m), { status });
 
-function conf() { return settings.get('ai', null) || {}; }
-function view() { const c = conf(); return { configured: !!c.apiKey, apiKey: c.apiKey ? MASK : '', model: c.model || MODEL }; }
+/** Réglages normalisés : { provider, fallback, providers: { id: { apiKey, model } } } (ancien format : clé Anthropic seule). */
+function conf() {
+  const raw = settings.get('ai', null) || {};
+  const providers = {};
+  for (const id of IDS) providers[id] = { ...((raw.providers || {})[id] || {}) };
+  if (raw.apiKey && !providers.anthropic.apiKey) providers.anthropic.apiKey = raw.apiKey;
+  if (raw.model && !providers.anthropic.model) providers.anthropic.model = raw.model;
+  let provider = IDS.includes(raw.provider) ? raw.provider : null;
+  if (!provider || !providers[provider].apiKey) provider = IDS.find((id) => providers[id].apiKey) || provider || 'anthropic';
+  return { provider, fallback: raw.fallback !== false, providers };
+}
+function save(c) {
+  const providers = {};
+  for (const id of IDS) { const p = {}; if (c.providers[id].apiKey) p.apiKey = c.providers[id].apiKey; if (c.providers[id].model) p.model = c.providers[id].model; if (Object.keys(p).length) providers[id] = p; }
+  settings.set('ai', Object.keys(providers).length || c.fallback === false ? { provider: c.provider, fallback: c.fallback, providers } : null);
+}
+const modelOf = (c, id) => c.providers[id].model || PROVIDERS[id].model;
+const configured = (c) => IDS.filter((id) => c.providers[id].apiKey);
+
+function view() {
+  const c = conf(); const p = c.providers[c.provider];
+  return {
+    configured: configured(c).length > 0, provider: c.provider, label: PROVIDERS[c.provider].label, fallback: c.fallback,
+    apiKey: p.apiKey ? MASK : '', model: modelOf(c, c.provider),
+    providers: IDS.map((id) => ({ id, label: PROVIDERS[id].label, configured: !!c.providers[id].apiKey, apiKey: c.providers[id].apiKey ? MASK : '', model: modelOf(c, id), defaultModel: PROVIDERS[id].model, keyHint: PROVIDERS[id].keyHint, console: PROVIDERS[id].console })),
+  };
+}
+
+/** Fournisseur reconnu à la forme de la clé (sk-ant-…, AIza…, 32 caractères pour Mistral). */
+function detect(key) { return IDS.find((id) => PROVIDERS[id].key.test(key)) || null; }
+
 function update(body = {}) {
-  const c = { ...conf() };
+  const c = conf();
+  let id = body.provider != null && body.provider !== '' ? String(body.provider) : null;
+  if (id && !IDS.includes(id)) throw bad('Fournisseur inconnu (anthropic, mistral ou gemini)');
   if ('apiKey' in body && body.apiKey !== MASK) {
     const k = String(body.apiKey || '').trim();
-    if (k && !/^sk-ant-[\w-]{20,}$/.test(k)) throw bad('Clé API Anthropic attendue (sk-ant-…)');
-    if (k) c.apiKey = k; else delete c.apiKey;
+    if (k) {
+      const found = detect(k);
+      if (!id) id = found;
+      if (!id) throw bad('Clé non reconnue : Anthropic (sk-ant-…), Mistral (32 lettres et chiffres) ou Gemini (AIza…)');
+      if (!PROVIDERS[id].key.test(k)) throw bad(`Clé API ${PROVIDERS[id].label} attendue (${PROVIDERS[id].keyHint})${found ? ` — celle-ci ressemble à une clé ${PROVIDERS[found].label}` : ''}`);
+      c.providers[id].apiKey = k;
+      c.provider = id; // nouvelle clé : on s'en sert
+    } else {
+      delete c.providers[id || c.provider].apiKey;
+      if (!c.providers[c.provider].apiKey) c.provider = configured(c)[0] || c.provider;
+    }
+  } else if (id && !('model' in body)) {
+    // changement de fournisseur actif
+    if (!c.providers[id].apiKey) throw bad(`Ajoutez d’abord une clé ${PROVIDERS[id].label}`);
+    c.provider = id;
   }
-  if ('model' in body) { const m = String(body.model || '').trim(); if (m && !/^claude-[\w.-]+$/.test(m)) throw bad('Modèle invalide'); if (m && m !== MODEL) c.model = m; else delete c.model; }
-  settings.set('ai', Object.keys(c).length ? c : null);
+  if ('model' in body) {
+    const t = id || c.provider; const m = String(body.model || '').trim();
+    if (m && !PROVIDERS[t].modelRe.test(m)) throw bad('Modèle invalide');
+    if (m && m !== PROVIDERS[t].model) c.providers[t].model = m; else delete c.providers[t].model;
+  }
+  if ('fallback' in body) c.fallback = !!body.fallback;
+  save(c);
   return view();
 }
 
@@ -63,7 +122,8 @@ const SYSTEM = `Tu es l'assistant de diagnostic de StackDroid, une app Android q
 Particularités de l'environnement, à prendre en compte dans le diagnostic :
 - Android interdit les ports < 1024 sans root : StackDroid décale 80 → 8080 pour Node, et 80 → 2080 dans les conteneurs.
 - Les modules natifs à compiler (node-gyp : bcrypt, sqlite3, canvas…) ne s'installent pas : proposer leurs équivalents JS/WASM (bcryptjs, sql.js, better-sqlite3 → node:sqlite…).
-- Les conteneurs partagent le réseau du téléphone (127.0.0.1), pas de réseau Docker virtuel ; les images doivent exister pour arm64.
+- Les conteneurs partagent le réseau du téléphone (127.0.0.1), pas de réseau Docker virtuel ; les images doivent exister pour arm64. Deux services (ou une ancienne instance restée en vie) ne peuvent donc pas utiliser le même port, même un port interne au conteneur (ex. sondes /health) : « Address already in use » vient presque toujours de là. « portConflicts » indique qui tient le port quand StackDroid l'a trouvé.
+- Les conteneurs tournent sans root réel : les « chgrp/chown: Operation not permitted » sont en général sans conséquence.
 - Les secrets se règlent dans « Réglages → Secrets » de l'app ; les variables d'environnement dans « Réglages » ; une base PostgreSQL intégrée peut fournir DATABASE_URL.
 Réponds en français, de façon concrète. Ne propose une modification de fichier que si tu es raisonnablement sûr qu'elle corrige le problème, avec un texte « search » copié exactement depuis les extraits fournis. N'invente pas de fichiers que tu n'as pas vus, sauf pour en créer un nouveau.`;
 
@@ -112,7 +172,7 @@ function context(manager, name) {
     name, lang: v.lang, status: v.status, lastExit: v.lastExit, restarts: v.restarts, installError: v.installError || null,
     script: app.script, build: app.build, port: app.port, ports: (v.ports || []).map((p) => p.port), envKeys: Object.keys(app.env || {}), secretKeys: Object.keys(app.secrets || {}),
     container: app.container ? { image: app.container.ref, cmd: app.container.cmd, entrypoint: app.container.entrypoint, volumes: app.container.volumes } : null,
-    database: !!(app.database && app.database.enabled), health: v.health || null, source: v.source ? v.source.type : app.repo ? 'git' : app.template ? 'modèle' : 'dossier',
+    database: !!(app.database && app.database.enabled), health: v.health || null, portConflicts: v.portConflicts || [], source: v.source ? v.source.type : app.repo ? 'git' : app.template ? 'modèle' : 'dossier',
   };
   return { info, logs, files: [...deps, ...cited] };
 }
@@ -131,44 +191,145 @@ function client(apiKey) {
   return new Anthropic({ apiKey, maxRetries: 2, timeout: 10 * 60 * 1000 });
 }
 
-async function diagnose(manager, name) {
-  const c = conf();
-  if (!c.apiKey) throw bad('Ajoutez d’abord votre clé API Anthropic (Système → Assistant IA)');
-  const ctx = context(manager, name);
-  const api = client(c.apiKey);
-  const t0 = Date.now();
+/** Erreur d'un fournisseur ; next : un autre fournisseur peut tenter sa chance. */
+const fail = (m, status, next = true) => Object.assign(bad(m, status), { next });
+
+async function callAnthropic(apiKey, model, user) {
+  const api = client(apiKey);
   let res;
   try {
     // fallbacks « default » : si les filtres de sécurité refusent la demande, un autre modèle reprend
     res = await api.beta.messages.create({
-      model: c.model || MODEL,
+      model,
       max_tokens: 16000,
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
       system: SYSTEM,
       output_config: { effort: 'medium', format: { type: 'json_schema', schema: SCHEMA } },
-      messages: [{ role: 'user', content: prompt(ctx) }],
+      messages: [{ role: 'user', content: user }],
     });
   } catch (e) {
     const A = Anthropic;
-    if (e instanceof A.AuthenticationError) throw bad('Clé API Anthropic refusée (vérifiez-la dans Système → Assistant IA)', 401);
-    if (e instanceof A.PermissionDeniedError) throw bad('Cette clé API n’a pas accès à ce modèle', 403);
-    if (e instanceof A.RateLimitError) throw bad('Trop de demandes pour cette clé : réessayez dans une minute', 429);
-    if (e instanceof A.BadRequestError) throw bad(`Demande refusée par l’API : ${e.message}`, 400);
-    if (e instanceof A.APIConnectionError) throw bad('Impossible de joindre l’API Anthropic (Internet ?)', 502);
-    if (e instanceof A.APIError) throw bad(`API Anthropic : erreur ${e.status || ''} ${e.message}`, 502);
+    if (e instanceof A.AuthenticationError) throw fail('Clé API Anthropic refusée (vérifiez-la dans Système → Assistant IA)', 401);
+    if (e instanceof A.PermissionDeniedError) throw fail('Cette clé API n’a pas accès à ce modèle', 403);
+    if (e instanceof A.NotFoundError) throw fail(`Modèle Claude inconnu : ${model}`, 404);
+    if (e instanceof A.RateLimitError) throw fail('Trop de demandes pour cette clé : réessayez dans une minute', 429);
+    if (e instanceof A.BadRequestError) throw fail(`Demande refusée par l’API : ${e.message}`, 400);
+    if (e instanceof A.APIConnectionError) throw fail('Impossible de joindre l’API Anthropic (Internet ?)', 502);
+    if (e instanceof A.APIError) throw fail(`API Anthropic : erreur ${e.status || ''} ${e.message}`, 502);
     throw e;
   }
-  if (res.stop_reason === 'refusal') throw bad('L’assistant a refusé d’analyser ces logs', 422);
-  if (res.stop_reason === 'max_tokens') throw bad('Réponse trop longue, interrompue : réessayez', 502);
+  if (res.stop_reason === 'refusal') throw fail('L’assistant a refusé d’analyser ces logs', 422);
+  if (res.stop_reason === 'max_tokens') throw fail('Réponse trop longue, interrompue : réessayez', 502);
   const text = res.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
+  return { text, model: res.model, tokens: res.usage ? res.usage.input_tokens + res.usage.output_tokens : null };
+}
+
+/** POST JSON vers une API HTTP (Mistral, Gemini) ; erreurs traduites en français. */
+async function post(label, url, headers, body) {
+  let r;
+  try {
+    r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT_MS) });
+  } catch (e) {
+    throw fail(e.name === 'TimeoutError' ? `${label} n’a pas répondu à temps` : `Impossible de joindre l’API ${label} (Internet ?)`, 502);
+  }
+  const raw = await r.text();
+  let j = null; try { j = JSON.parse(raw); } catch (_) { /* pas du JSON */ }
+  if (r.ok && j) return j;
+  const msg = (j && ((j.error && (j.error.message || j.error)) || j.message || j.detail)) || raw.slice(0, 200) || `HTTP ${r.status}`;
+  const m = typeof msg === 'string' ? msg : JSON.stringify(msg);
+  if (r.status === 401 || (r.status === 400 && /api key/i.test(m))) throw fail(`Clé API ${label} refusée (vérifiez-la dans Système → Assistant IA)`, 401);
+  if (r.status === 403) throw fail(`Cette clé ${label} n’a pas accès à ce modèle : ${m}`, 403);
+  if (r.status === 404) throw fail(`Modèle ${label} introuvable (changez-le dans Système → Assistant IA) : ${m}`, 404);
+  if (r.status === 429) throw fail(`Quota ${label} atteint ou trop de demandes : réessayez dans une minute`, 429);
+  if (r.status >= 500) throw fail(`API ${label} indisponible (erreur ${r.status})`, 502);
+  throw fail(`Demande refusée par l’API ${label} : ${m}`, 400);
+}
+
+async function callMistral(apiKey, model, user) {
+  const base = (process.env.MISTRAL_BASE_URL || 'https://api.mistral.ai').replace(/\/$/, '');
+  const j = await post('Mistral', `${base}/v1/chat/completions`, { Authorization: `Bearer ${apiKey}` }, {
+    model,
+    max_tokens: 16000,
+    temperature: 0.2,
+    response_format: { type: 'json_schema', json_schema: { name: 'diagnostic', schema: SCHEMA, strict: true } },
+    messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: user }],
+  });
+  const ch = (j.choices || [])[0];
+  if (!ch) throw fail('Réponse vide de Mistral', 502);
+  if (ch.finish_reason === 'length') throw fail('Réponse trop longue, interrompue : réessayez', 502);
+  const c = ch.message && ch.message.content;
+  const text = Array.isArray(c) ? c.map((x) => x.text || '').join('') : String(c || '');
+  return { text, model: j.model || model, tokens: j.usage ? (j.usage.prompt_tokens || 0) + (j.usage.completion_tokens || 0) : null };
+}
+
+async function callGemini(apiKey, model, user) {
+  const base = (process.env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com').replace(/\/$/, '');
+  const j = await post('Gemini', `${base}/v1beta/models/${encodeURIComponent(model)}:generateContent`, { 'x-goog-api-key': apiKey }, {
+    systemInstruction: { parts: [{ text: SYSTEM }] },
+    contents: [{ role: 'user', parts: [{ text: user }] }],
+    generationConfig: { responseMimeType: 'application/json', responseJsonSchema: SCHEMA, maxOutputTokens: 32768, temperature: 0.2 },
+  });
+  if (j.promptFeedback && j.promptFeedback.blockReason) throw fail(`Gemini a refusé d’analyser ces logs (${j.promptFeedback.blockReason})`, 422);
+  const cand = (j.candidates || [])[0];
+  if (!cand) throw fail('Réponse vide de Gemini', 502);
+  if (cand.finishReason === 'MAX_TOKENS') throw fail('Réponse trop longue, interrompue : réessayez', 502);
+  if (/SAFETY|PROHIBITED|BLOCKLIST|RECITATION/.test(cand.finishReason || '')) throw fail(`Gemini a refusé d’analyser ces logs (${cand.finishReason})`, 422);
+  const text = ((cand.content && cand.content.parts) || []).filter((p) => !p.thought).map((p) => p.text || '').join('');
+  const u = j.usageMetadata;
+  return { text, model: j.modelVersion || model, tokens: u ? (u.promptTokenCount || 0) + (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0) : null };
+}
+
+const CALLS = { anthropic: callAnthropic, mistral: callMistral, gemini: callGemini };
+
+/** JSON de la réponse, même entouré de ``` ou de texte ; champs manquants complétés. */
+function parse(text) {
+  let t = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
   let out;
-  try { out = JSON.parse(text); } catch (_) { throw bad('Réponse illisible de l’assistant : réessayez', 502); }
-  // une correction qui ne s'applique pas telle quelle est signalée, pas proposée en un geste
-  const app = manager.get(name);
-  out.fixes = (out.fixes || []).map((f) => ({ ...f, ...check(app.dir, f) }));
-  log.info(name, `Diagnostic IA (${res.model}, ${Math.round((Date.now() - t0) / 1000)} s, ${res.usage ? res.usage.input_tokens + res.usage.output_tokens : '?'} jetons)`);
-  return { ...out, model: res.model, ms: Date.now() - t0, sent: { files: ctx.files.map((f) => f.file), logChars: ctx.logs.length } };
+  try { out = JSON.parse(t); } catch (_) {
+    const a = t.indexOf('{'); const b = t.lastIndexOf('}');
+    try { out = a >= 0 && b > a ? JSON.parse(t.slice(a, b + 1)) : null; } catch (__) { out = null; }
+  }
+  if (!out || typeof out !== 'object' || typeof out.summary !== 'string') throw fail('Réponse illisible de l’assistant : réessayez', 502);
+  return {
+    summary: out.summary, cause: String(out.cause || ''),
+    steps: Array.isArray(out.steps) ? out.steps.map(String) : [],
+    fixes: Array.isArray(out.fixes) ? out.fixes.filter((f) => f && typeof f.file === 'string').map((f) => ({ file: f.file, description: String(f.description || ''), search: String(f.search || ''), replace: String(f.replace || '') })) : [],
+    confidence: ['haute', 'moyenne', 'faible'].includes(out.confidence) ? out.confidence : 'moyenne',
+  };
+}
+
+async function diagnose(manager, name) {
+  const c = conf();
+  const keys = configured(c);
+  if (!keys.length) throw bad('Ajoutez d’abord une clé API : Claude, Mistral ou Gemini (Système → Assistant IA)');
+  // fournisseur choisi d'abord ; les autres prennent le relais s'il est en panne, à court de quota ou refuse
+  const order = [c.provider, ...keys.filter((id) => id !== c.provider)].filter((id) => c.providers[id].apiKey);
+  const chain = c.fallback ? order : order.slice(0, 1);
+  const ctx = context(manager, name);
+  const user = prompt(ctx);
+  const tried = [];
+  let first = null;
+  for (const id of chain) {
+    const t0 = Date.now();
+    try {
+      const r = await CALLS[id](c.providers[id].apiKey, modelOf(c, id), user);
+      const out = parse(r.text);
+      // une correction qui ne s'applique pas telle quelle est signalée, pas proposée en un geste
+      const app = manager.get(name);
+      out.fixes = out.fixes.map((f) => ({ ...f, ...check(app.dir, f) }));
+      const ms = Date.now() - t0;
+      log.info(name, `Diagnostic IA (${PROVIDERS[id].label}, ${r.model}, ${Math.round(ms / 1000)} s, ${r.tokens != null ? r.tokens : '?'} jetons)${tried.length ? ` après échec de ${tried.map((x) => PROVIDERS[x.provider].label).join(', ')}` : ''}`);
+      return { ...out, provider: id, providerLabel: PROVIDERS[id].label, model: r.model, ms, tried, sent: { files: ctx.files.map((f) => f.file), logChars: ctx.logs.length } };
+    } catch (e) {
+      if (!e.status) throw e;
+      first = first || e;
+      tried.push({ provider: id, error: e.message });
+      if (e.next === false) break;
+    }
+  }
+  if (tried.length > 1) throw bad(`${first.message} — ${tried.slice(1).map((x) => `${PROVIDERS[x.provider].label} : ${x.error}`).join(' ; ')}`, first.status);
+  throw first;
 }
 
 /** La correction s'applique-t-elle ? (texte présent une seule fois, ou nouveau fichier) */
@@ -198,4 +359,4 @@ function apply(manager, name, f) {
   return w;
 }
 
-module.exports = { view, update, diagnose, apply, context, citedFiles, check, SCHEMA, MODEL };
+module.exports = { view, update, diagnose, apply, context, citedFiles, check, detect, parse, SCHEMA, MODEL, PROVIDERS };

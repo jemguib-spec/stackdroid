@@ -1734,14 +1734,28 @@ function paneSettings(n, el) {
 }
 
 // ---------- assistant IA : diagnostic des plantages ----------
-function aiKeyForm(after) {
-  return `<p class="hint" style="margin-top:0">L’assistant lit les derniers logs de l’app, ses réglages et les fichiers cités dans les erreurs, puis explique le problème et propose des corrections à appliquer d’un geste. Il utilise Claude (Anthropic) avec <b>votre</b> clé API, gardée sur ce téléphone.</p>
-    <div class="card"><h3>${ic('key')}Clé API Anthropic</h3><p>Créez-la sur <a class="url" href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a> (facturation à l’usage : quelques centimes par diagnostic).</p>
-      <form id="aiF" class="row"><input id="aiK" class="grow" type="password" placeholder="sk-ant-…" autocomplete="off" spellcheck="false"><button class="btn primary">Enregistrer</button></form></div>
+const AI_PROVIDERS = {
+  anthropic: { label: 'Claude (Anthropic)', hint: 'sk-ant-…', url: 'https://console.anthropic.com/settings/keys', site: 'console.anthropic.com' },
+  mistral: { label: 'Mistral AI', hint: 'clé Mistral (32 caractères)', url: 'https://console.mistral.ai/api-keys', site: 'console.mistral.ai' },
+  gemini: { label: 'Gemini (Google)', hint: 'AIza…', url: 'https://aistudio.google.com/apikey', site: 'aistudio.google.com' },
+};
+function aiKeyForm(provider = 'anthropic') {
+  const p = AI_PROVIDERS[provider] || AI_PROVIDERS.anthropic;
+  return `<p class="hint" style="margin-top:0">L’assistant lit les derniers logs de l’app, ses réglages et les fichiers cités dans les erreurs, puis explique le problème et propose des corrections à appliquer d’un geste. Au choix : <b>Claude</b>, <b>Mistral</b> ou <b>Gemini</b>, avec <b>votre</b> clé API, gardée sur ce téléphone.</p>
+    <div class="card"><h3>${ic('key')}Clé API</h3>
+      <label class="f" style="margin-top:0">Fournisseur</label>
+      <select id="aiP">${Object.entries(AI_PROVIDERS).map(([id, x]) => `<option value="${id}" ${id === provider ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select>
+      <p id="aiH" style="margin:8px 0">Créez-la sur <a class="url" href="${p.url}" target="_blank" rel="noopener">${p.site}</a> (facturation à l’usage : quelques centimes par diagnostic ; Gemini et Mistral ont aussi une offre gratuite limitée).</p>
+      <form id="aiF" class="row"><input id="aiK" class="grow" type="password" placeholder="${esc(p.hint)}" autocomplete="off" spellcheck="false"><button class="btn primary">Enregistrer</button></form></div>
     <p class="hint">Envoyé seulement quand vous touchez « Analyser » : logs (secrets de l’app masqués), commande, langage, fichier de dépendances et extraits de code cités. Jamais vos secrets ni vos tokens.</p>`;
 }
 function bindAiKey(b, after) {
-  $('#aiF', b).onsubmit = (e) => { e.preventDefault(); act(e.submitter, () => api('PUT', '/api/ai', { apiKey: $('#aiK', b).value.trim() }), 'Clé enregistrée').then((r) => { if (r) { info.ai = true; after(); } }); };
+  $('#aiP', b).onchange = () => {
+    const p = AI_PROVIDERS[$('#aiP', b).value];
+    $('#aiK', b).placeholder = p.hint;
+    $('#aiH a', b).href = p.url; $('#aiH a', b).textContent = p.site;
+  };
+  $('#aiF', b).onsubmit = (e) => { e.preventDefault(); act(e.submitter, () => api('PUT', '/api/ai', { provider: $('#aiP', b).value, apiKey: $('#aiK', b).value.trim() }), 'Clé enregistrée').then((r) => { if (r) { info.ai = true; after(); } }); };
 }
 async function openAi(n) {
   const back = `<button class="btn sm ghost" id="aiBack">${ic('back')}Logs</button>`;
@@ -1772,7 +1786,8 @@ async function openAi(n) {
         ${f.search ? `<pre class="del">${esc(f.search)}</pre>` : ''}<pre class="add">${esc(f.replace)}</pre>
         ${f.applicable ? `<div class="row" style="align-items:center"><label class="check grow" style="margin:0"><input type="checkbox" data-rs checked><span>Redémarrer après</span></label><button class="btn sm primary" data-ap>${ic('check')}${f.create ? 'Créer le fichier' : 'Appliquer'}</button></div>`
           : `<p class="hint" style="color:var(--warn);margin:4px 0 0">À faire à la main (${esc(f.reason || 'non applicable')}) : <button class="btn sm ghost" data-ed>Ouvrir le fichier</button></p>`}</div>`).join('')}
-      <p class="hint">${esc(r.model)} · ${Math.round(r.ms / 1000)} s. Vérifiez une correction avant de l’appliquer : l’assistant peut se tromper.</p>`;
+      ${(r.tried || []).length ? `<p class="hint" style="color:var(--warn)">${r.tried.map((x) => `${esc((AI_PROVIDERS[x.provider] || {}).label || x.provider)} : ${esc(x.error)}`).join('<br>')}<br>→ réponse fournie par ${esc(r.providerLabel || '')}.</p>` : ''}
+      <p class="hint">${esc(r.providerLabel ? `${r.providerLabel} · ` : '')}${esc(r.model)} · ${Math.round(r.ms / 1000)} s. Vérifiez une correction avant de l’appliquer : l’assistant peut se tromper.</p>`;
     out.querySelectorAll('.fix').forEach((x) => {
       const f = r.fixes[x.dataset.i];
       $('[data-ap]', x) && ($('[data-ap]', x).onclick = (ev) => act(ev.currentTarget, () => api('POST', `/api/apps/${enc(n)}/ai/apply`, { ...f, restart: $('[data-rs]', x).checked }), 'Correction appliquée').then((ok) => { if (ok) { x.style.opacity = '.55'; ev.target.closest('.row').innerHTML = `<p class="hint ok" style="margin:0">${ic('check')} Appliquée</p>`; } }));
@@ -3011,12 +3026,27 @@ async function openAiSettings() {
   const b = sheet('Assistant IA', '<p class="hint">…</p>', { icon: `<span class="av node">${ic('zap')}</span>`, sub: 'diagnostic des plantages' });
   let v; try { v = await api('GET', '/api/ai'); } catch (e) { b.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return; }
   if (!v.configured) { b.innerHTML = aiKeyForm(); bindAiKey(b, openAiSettings); return; }
+  const ready = v.providers.filter((p) => p.configured);
   b.innerHTML = `<div class="card"><h3>${ic('check')}Assistant prêt</h3><p>Dans les logs d’une app, touchez <b>Diagnostiquer</b> : l’assistant explique pourquoi elle plante et propose des corrections à appliquer d’un geste.</p>
-      <dl class="kv"><dt>Modèle</dt><dd style="font-family:var(--mono)">${esc(v.model)}</dd><dt>Clé</dt><dd>${esc(v.apiKey)}</dd></dl>
-      <div class="actions"><button class="btn sm" id="aiNew">Changer de clé</button><button class="btn sm danger" id="aiDel">Retirer la clé</button></div></div>
-    <p class="hint">Chaque diagnostic est facturé sur votre compte Anthropic (quelques centimes). Rien n’est envoyé sans que vous touchiez « Analyser ».</p>`;
-  $('#aiNew', b).onclick = () => { b.innerHTML = aiKeyForm(); bindAiKey(b, openAiSettings); };
-  $('#aiDel', b).onclick = (e) => act(e.currentTarget, () => api('PUT', '/api/ai', { apiKey: '' }), 'Clé retirée').then(() => { info.ai = false; openAiSettings(); });
+      <label class="f" style="margin-top:0">Fournisseur utilisé</label>
+      <select id="aiAct">${ready.map((p) => `<option value="${p.id}" ${p.id === v.provider ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}</select>
+      <label class="f">Modèle</label>
+      <form id="aiMF" class="row"><input id="aiM" class="grow" value="${esc(v.model)}" spellcheck="false" autocomplete="off" style="font-family:var(--mono)"><button class="btn sm">Enregistrer</button></form>
+      <p class="hint" style="margin:4px 0 0">Par défaut : <code>${esc(v.providers.find((p) => p.id === v.provider).defaultModel)}</code> (vide pour y revenir).</p>
+      <label class="check"><input type="checkbox" id="aiFb" ${v.fallback ? 'checked' : ''} ${ready.length < 2 ? 'disabled' : ''}><span class="grow">Relais automatique : si ce fournisseur est en panne, à court de quota ou refuse, essayer les autres clés${ready.length < 2 ? ' (ajoutez une 2ᵉ clé)' : ''}</span></label></div>
+    <div class="section">Clés API</div>
+    ${v.providers.map((p) => `<div class="card" data-p="${p.id}"><h3>${p.configured ? ic('check') : ic('key')}${esc(p.label)}</h3>
+      <p class="hint" style="margin:0 0 8px">${p.configured ? `Clé ${esc(p.apiKey)} · modèle <code>${esc(p.model)}</code>` : 'Pas de clé'}</p>
+      <div class="actions"><button class="btn sm" data-k>${p.configured ? 'Changer de clé' : 'Ajouter une clé'}</button>${p.configured ? '<button class="btn sm danger" data-d>Retirer</button>' : ''}</div></div>`).join('')}
+    <p class="hint">Chaque diagnostic est facturé sur le compte du fournisseur (quelques centimes). Rien n’est envoyé sans que vous touchiez « Analyser ».</p>`;
+  $('#aiAct', b).onchange = (e) => act(null, () => api('PUT', '/api/ai', { provider: e.target.value }), 'Fournisseur changé').then(openAiSettings);
+  $('#aiMF', b).onsubmit = (e) => { e.preventDefault(); act(e.submitter, () => api('PUT', '/api/ai', { provider: v.provider, model: $('#aiM', b).value.trim() }), 'Modèle enregistré').then((r) => r && openAiSettings()); };
+  $('#aiFb', b).onchange = (e) => act(null, () => api('PUT', '/api/ai', { fallback: e.target.checked }), e.target.checked ? 'Relais activé' : 'Relais désactivé');
+  b.querySelectorAll('[data-p]').forEach((x) => {
+    const id = x.dataset.p;
+    $('[data-k]', x).onclick = () => { b.innerHTML = aiKeyForm(id); bindAiKey(b, openAiSettings); };
+    $('[data-d]', x) && ($('[data-d]', x).onclick = (e) => act(e.currentTarget, () => api('PUT', '/api/ai', { provider: id, apiKey: '' }), 'Clé retirée').then((r) => { if (r) { info.ai = r.configured; openAiSettings(); } }));
+  });
 }
 
 // ---------- batterie (vue d'ensemble) ----------

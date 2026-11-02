@@ -254,7 +254,25 @@ volumes: { uploads: {}, dbdata: {} }
   assert.strictEqual(ai.check(appDir, { file: 'lib/db.js', search: 'absent', replace: '' }).applicable, false);
   assert.strictEqual(ai.check(appDir, { file: 'lib/new.js', search: '', replace: 'x' }).create, true);
   assert.throws(() => ai.update({ apiKey: 'pas-une-cle' }), /sk-ant/);
-  ok('assistant IA : fichiers cités (hors bibliothèques), vérification des corrections');
+  assert.strictEqual(ai.detect('AIzaSyA0123456789abcdefghijklmnopqrstuv'), 'gemini');
+  assert.strictEqual(ai.detect('abcdefghijABCDEFGHIJ0123456789ab'), 'mistral');
+  assert.strictEqual(ai.detect('sk-ant-api03-test-0123456789abcdefghij'), 'anthropic');
+  assert.throws(() => ai.update({ provider: 'anthropic', apiKey: 'AIzaSyA0123456789abcdefghijklmnopqrstuv' }), /ressemble à une clé Gemini/);
+  assert.deepStrictEqual(ai.parse('```json\n{"summary":"s","cause":"c","fixes":[{"file":"a.js"}]}\n```').fixes, [{ file: 'a.js', description: '', search: '', replace: '' }]);
+  ok('assistant IA : fichiers cités (hors bibliothèques), vérification des corrections, clés Claude / Mistral / Gemini reconnues');
+
+  // ---------- ports : « adresse déjà utilisée » lue dans les logs, propriétaire d'un port ----------
+  const lst = require(path.join(SRC, 'listening'));
+  assert.strictEqual(lst.addrInUse('MSC000001: Failed to start service x: Address already in use /127.0.0.1:8090'), 8090);
+  assert.strictEqual(lst.addrInUse('Error: listen EADDRINUSE: address already in use :::3000'), 3000);
+  assert.strictEqual(lst.addrInUse('nginx: [emerg] bind() to 0.0.0.0:2080 failed (98: Address already in use)'), 2080);
+  assert.strictEqual(lst.addrInUse('OSError: [Errno 98] Address already in use'), 0);
+  assert.strictEqual(lst.addrInUse('Listening on 0.0.0.0:8080'), null);
+  const busy = net.createServer(); const bp = await listen(busy);
+  const own = lst.portOwner(bp);
+  if (own) { assert.ok(own.inUse); assert.ok(own.owners.some((x) => x.pid === process.pid)); }
+  busy.close();
+  ok('ports : erreurs « déjà utilisé » reconnues (Java, Node, nginx, Python), propriétaire d’un port trouvé');
 }
 
 async function daemon() {
@@ -270,7 +288,25 @@ async function daemon() {
     });
   });
   const aPort = await listen(anthropic);
-  const env = { ...process.env, DROIDNODE_HOME: HOME, NO_COLOR: '1', DROIDNODE_VERIFY_MS: '1200', DROIDNODE_STATS_MS: '400', DROIDNODE_HISTORY_MS: '300', ANTHROPIC_BASE_URL: `http://127.0.0.1:${aPort}` };
+  // fausses API Mistral et Gemini (mistral.fail : panne simulée)
+  const diag = (summary) => JSON.stringify({ summary, cause: 'c', steps: [], confidence: 'moyenne', fixes: [] });
+  const mistral = http.createServer((q, r) => {
+    let b = ''; q.on('data', (c) => { b += c; }); q.on('end', () => {
+      mistral.last = { url: q.url, headers: q.headers, body: JSON.parse(b) };
+      if (mistral.fail) { r.writeHead(503, { 'Content-Type': 'application/json' }); r.end(JSON.stringify({ message: 'overloaded' })); return; }
+      r.writeHead(200, { 'Content-Type': 'application/json' });
+      r.end(JSON.stringify({ model: 'mistral-large-2', choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: diag('Vu par Mistral') } }], usage: { prompt_tokens: 5, completion_tokens: 5 } }));
+    });
+  });
+  const gemini = http.createServer((q, r) => {
+    let b = ''; q.on('data', (c) => { b += c; }); q.on('end', () => {
+      gemini.last = { url: q.url, headers: q.headers, body: JSON.parse(b) };
+      r.writeHead(200, { 'Content-Type': 'application/json' });
+      r.end(JSON.stringify({ modelVersion: 'gemini-2.5-pro', candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'réflexion', thought: true }, { text: diag('Vu par Gemini') }] } }], usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 5 } }));
+    });
+  });
+  const mPort = await listen(mistral); const gPort = await listen(gemini);
+  const env = { ...process.env, DROIDNODE_HOME: HOME, NO_COLOR: '1', DROIDNODE_VERIFY_MS: '1200', DROIDNODE_STATS_MS: '400', DROIDNODE_HISTORY_MS: '300', ANTHROPIC_BASE_URL: `http://127.0.0.1:${aPort}`, MISTRAL_BASE_URL: `http://127.0.0.1:${mPort}`, GEMINI_BASE_URL: `http://127.0.0.1:${gPort}` };
   const out = fs.openSync(path.join(tmp, 'daemon.log'), 'a');
   const d = spawn(process.execPath, [path.join(SRC, 'server.js')], { env, stdio: ['ignore', out, out] });
   const api = async (method, p, body) => {
@@ -325,6 +361,56 @@ async function daemon() {
     assert.match(fs.readFileSync(path.join(HOME, 'apps', 'site-web', 'server.js'), 'utf8'), /listen\(port\)/);
     await wait(async () => (await req(18631, '/')).body === 'v3', 15000, 'corrigée');
     ok('assistant IA : contexte (secrets masqués), modèle, sortie structurée, correction appliquée et app relancée');
+
+    // ---------- assistant IA : Mistral, Gemini, relais automatique ----------
+    let av = await api('PUT', '/api/ai', { apiKey: 'AIzaSyA0123456789abcdefghijklmnopqrstuv' });
+    assert.strictEqual(av.provider, 'gemini'); assert.strictEqual(av.providers.filter((x) => x.configured).length, 2);
+    let g = await api('POST', '/api/apps/site-web/ai/diagnose');
+    assert.strictEqual(g.summary, 'Vu par Gemini'); assert.strictEqual(g.provider, 'gemini');
+    assert.match(gemini.last.url, /^\/v1beta\/models\/gemini-2\.5-pro:generateContent$/);
+    assert.strictEqual(gemini.last.headers['x-goog-api-key'], 'AIzaSyA0123456789abcdefghijklmnopqrstuv');
+    assert.strictEqual(gemini.last.body.generationConfig.responseMimeType, 'application/json');
+    assert.ok(!JSON.stringify(gemini.last.body).includes('tres-secret-123'), 'secret masqué (Gemini)');
+    av = await api('PUT', '/api/ai', { provider: 'mistral', apiKey: 'abcdefghijABCDEFGHIJ0123456789ab' });
+    g = await api('POST', '/api/apps/site-web/ai/diagnose');
+    assert.strictEqual(g.summary, 'Vu par Mistral'); assert.deepStrictEqual(g.tried, []);
+    assert.strictEqual(mistral.last.url, '/v1/chat/completions');
+    assert.strictEqual(mistral.last.headers.authorization, 'Bearer abcdefghijABCDEFGHIJ0123456789ab');
+    assert.strictEqual(mistral.last.body.response_format.type, 'json_schema');
+    mistral.fail = true;
+    g = await api('POST', '/api/apps/site-web/ai/diagnose');
+    assert.notStrictEqual(g.provider, 'mistral'); assert.strictEqual(g.tried[0].provider, 'mistral'); assert.match(g.tried[0].error, /indisponible/);
+    await api('PUT', '/api/ai', { fallback: false });
+    await assert.rejects(api('POST', '/api/apps/site-web/ai/diagnose'), /Mistral indisponible/);
+    mistral.fail = false;
+    av = await api('PUT', '/api/ai', { provider: 'mistral', apiKey: '' });
+    assert.notStrictEqual(av.provider, 'mistral'); assert.ok(av.configured);
+    await api('PUT', '/api/ai', { provider: 'anthropic' });
+    ok('assistant IA : Gemini et Mistral (clé reconnue, format JSON), relais vers un autre fournisseur en cas de panne');
+
+    // ---------- ports : ancienne instance tuée, port occupé expliqué ----------
+    const pdir = path.join(tmp, 'portapp'); fs.mkdirSync(pdir);
+    fs.writeFileSync(path.join(pdir, 'server.js'), "require('http').createServer((q, r) => r.end('ok')).listen(process.env.PORT);\n");
+    fs.writeFileSync(path.join(pdir, 'package.json'), '{"name":"portapp"}');
+    const holder = (port, extra) => spawn(process.execPath, ['-e', `require('net').createServer().listen(${port}, '127.0.0.1'); setInterval(() => {}, 1000)`], { env: { ...process.env, ...extra }, stdio: 'ignore', detached: true });
+    const orphan = holder(18641, { STACKDROID_RUN: 'portapp' });
+    const up = (port) => new Promise((r) => { const c = net.connect(port, '127.0.0.1'); c.once('connect', () => { c.destroy(); r(true); }); c.once('error', () => r(false)); });
+    await wait(() => up(18641), 5000, 'orphelin en écoute');
+    await api('POST', '/api/apps', { name: 'portapp', dir: pdir, port: 18641, install: false, start: true });
+    await wait(async () => (await fetch('http://127.0.0.1:18641/', { signal: AbortSignal.timeout(1000) }).then((r) => r.text())) === 'ok', 15000, 'app après orphelin');
+    assert.match((await api('GET', '/api/apps/portapp/logs')).logs, /Ancienne instance encore en marche/);
+    await wait(() => orphan.exitCode !== null || orphan.signalCode !== null, 3000, 'orphelin arrêté');
+    await api('POST', '/api/apps/portapp/stop');
+    const stranger = holder(18642, {});
+    await wait(() => up(18642), 5000, 'port occupé');
+    await api('PATCH', '/api/apps/portapp', { port: 18642 });
+    await api('POST', '/api/apps/portapp/start');
+    const plog = await wait(async () => { const l = (await api('GET', '/api/apps/portapp/logs')).logs; return /port 18642 est déjà pris/.test(l) && l; }, 15000, 'diagnostic du port');
+    assert.match(plog, /port 18642 est déjà pris par le processus \d+ \(node\)/);
+    assert.ok((await api('GET', '/api/apps/portapp')).portConflicts.some((x) => x.port === 18642));
+    stranger.kill('SIGKILL');
+    await api('POST', '/api/apps/portapp/stop').catch(() => {});
+    ok('ports : ancienne instance encore en marche arrêtée au démarrage ; port occupé : coupable nommé dans les logs');
 
     // ---------- explorateur SQLite ----------
     const { DatabaseSync } = require('node:sqlite');
@@ -408,7 +494,7 @@ async function daemon() {
   } finally {
     d.kill('SIGTERM');
     await new Promise((r) => { d.on('exit', r); setTimeout(r, 15000); });
-    anthropic.close();
+    anthropic.close(); mistral.close(); gemini.close();
   }
 }
 

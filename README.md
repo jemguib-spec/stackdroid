@@ -361,9 +361,24 @@ d'erreur, puis explique la cause en français, donne les étapes à suivre et pr
 (fichier, texte remplacé) à **appliquer d'un geste**, avec redémarrage. Il connaît les particularités du
 téléphone (ports < 1024, modules natifs, conteneurs arm64…).
 
-Il utilise Claude (Anthropic) avec **votre** clé API (menu **Entretien → Assistant IA**, créée sur
-console.anthropic.com, facturée à l'usage), gardée sur le téléphone. Rien n'est envoyé avant que vous
-touchiez « Analyser » ; les secrets de l'app sont retirés des logs envoyés.
+Au choix : **Claude** (Anthropic), **Mistral AI** ou **Gemini** (Google), avec **votre** clé API (menu
+**Entretien → Assistant IA** ; clé créée sur console.anthropic.com, console.mistral.ai ou
+aistudio.google.com, facturée à l'usage). Le fournisseur est reconnu à la forme de la clé, et le modèle
+se change dans les réglages. Avec plusieurs clés, le **relais automatique** passe au fournisseur suivant
+si le premier est en panne, à court de quota ou refuse. Les clés restent sur le téléphone. Rien n'est
+envoyé avant que vous touchiez « Analyser » ; les secrets de l'app sont retirés des logs envoyés.
+
+## Ports occupés et anciennes instances
+
+Les apps et les conteneurs partagent les ports du téléphone. Au démarrage, StackDroid :
+
+- **arrête une ancienne instance de l'app restée en vie** (StackDroid fermé brutalement, Java resté en
+  arrière-plan…), qui garderait ses ports ;
+- **prévient si un port voulu est déjà pris**, en nommant le coupable : une autre app StackDroid, un
+  processus (avec son numéro, pour `kill`), ou une autre app Android ;
+- **lit les logs** : une erreur « Address already in use » / `EADDRINUSE` (Java, Node, Python, nginx, Go…),
+  même sur un port interne au conteneur comme le 8090 d'EJBCA, est expliquée de la même façon, avec
+  une notification. L'assistant IA reçoit aussi cette information.
 
 ## Débogage Node.js
 

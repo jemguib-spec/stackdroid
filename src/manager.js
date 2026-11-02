@@ -16,6 +16,7 @@ const credentials = require('./credentials');
 const containers = require('./containers');
 const pyrt = require('./python');
 const tc = require('./toolchains');
+const listening = require('./listening');
 const { APPS_DIR, LOGS_DIR, DB_FILE, HOME, ROOT, ensureDirs, isAndroid } = require('./paths');
 
 const PRELOAD = path.join(__dirname, 'preload.js');
@@ -79,7 +80,7 @@ class Manager {
   view(name) {
     const app = this.get(name);
     const rt = this.runtime(name);
-    const { child, stopping, restartTimer, healthTimer, ...pub } = rt;
+    const { child, stopping, restartTimer, healthTimer, portHints, ...pub } = rt;
     const ports = rt.status === 'running' ? this.ports(name) : [];
     const database = app.database && app.database.enabled
       ? { enabled: true, db: app.database.db || null, user: app.database.user || null, url: this.usesPostgres(app) ? postgres.url(app) : null, overridden: !!this.userEnv(app).DATABASE_URL }
@@ -118,6 +119,7 @@ class Manager {
   // ---------- logs ----------
   logFile(name) { return path.join(LOGS_DIR, `${name}.log`); }
   log(name, text) {
+    if (this.rt[name] && this.rt[name].child && !text.startsWith('[stackdroid ')) this.watchPortErrors(name, text);
     const file = this.logFile(name);
     try {
       if (fs.existsSync(file) && fs.statSync(file).size > MAX_LOG) fs.renameSync(file, file + '.1');
@@ -677,9 +679,16 @@ class Manager {
     rt.stopping = false;
     fs.mkdirSync(RUN_DIR, { recursive: true });
     fs.rmSync(this.portsFile(name), { force: true });
+    // ancienne instance restée en vie (StackDroid fermé brutalement, proot sans --kill-on-exit…) :
+    // elle garderait les ports et le service ne pourrait pas démarrer
+    await this.reapOrphans(name);
+    if (rt.child) return this.view(name);
+    rt.portHints = new Set(); rt.portConflicts = [];
+    this.checkPorts(name, app.container ? containers.ports(app).map((x) => x.port) : [app.port].filter(Boolean));
+    const mark = { [listening.MARK]: name };
     let child;
     if (app.container) {
-      const l = containers.launch(app, this.containerEnv(app));
+      const l = containers.launch(app, { ...this.containerEnv(app), ...mark });
       this.sys(name, `Démarrage du conteneur ${app.container.image.ref} : ${containers.describe(app)}${l.user !== '0:0' ? ` (utilisateur ${l.user})` : ''}`);
       const cp = containers.ports(app);
       const blocked = cp.filter((x) => x.blocked); const moved = cp.filter((x) => x.port !== x.requested);
@@ -694,7 +703,7 @@ class Manager {
       this.sys(name, `Démarrage : ${app.script}${app.port ? ` (PORT=${app.port})` : ''}`);
       // detached => groupe de processus propre, pour tuer aussi les sous-processus (npm -> node)
       child = spawn(SHELL, ['-c', app.script], {
-        cwd: app.dir, env: this.appEnv(app), detached: true, stdio: ['ignore', 'pipe', 'pipe'],
+        cwd: app.dir, env: { ...this.appEnv(app), ...mark }, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
       });
     }
     rt.child = child;
@@ -709,6 +718,65 @@ class Manager {
     this.scheduleHealth(name, HEALTH_GRACE_MS);
     bus.changed(name);
     return this.view(name);
+  }
+
+  /** Processus d'une précédente exécution de l'app qui tournent encore hors de notre contrôle : arrêtés. */
+  async reapOrphans(name) {
+    const rt = this.rt[name] || {};
+    const mine = new Set(rt.child && rt.pid ? listening.descendants(rt.pid) : []);
+    const orphans = listening.marked(name).filter((x) => !mine.has(x.pid));
+    if (!orphans.length) return 0;
+    const desc = orphans.slice(0, 3).map((x) => `${x.pid}${listening.cmdline(x.pid) ? ` ${listening.cmdline(x.pid).split(' ')[0].split('/').pop()}` : ''}`).join(', ');
+    this.sys(name, `Ancienne instance encore en marche (processus ${desc}${orphans.length > 3 ? '…' : ''}) : arrêtée pour libérer ses ports`);
+    const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (_) { return false; } };
+    for (const x of orphans) { try { process.kill(x.pid, 'SIGTERM'); } catch (_) { /* déjà mort */ } }
+    const t = Date.now();
+    while (Date.now() - t < 5000 && orphans.some((x) => alive(x.pid))) await new Promise((r) => setTimeout(r, 150));
+    for (const x of orphans) if (alive(x.pid)) { try { process.kill(x.pid, 'SIGKILL'); } catch (_) { /* ignore */ } }
+    return orphans.length;
+  }
+
+  /** Qui occupe ce port, en clair (une autre app StackDroid, un processus, ou un programme du téléphone). */
+  describePortOwner(name, port) {
+    const o = listening.portOwner(port);
+    if (!o || !o.inUse) return null;
+    const other = o.owners.find((x) => x.app && x.app !== name);
+    if (other) return { app: other.app, text: `l'app « ${other.app} » de StackDroid : arrêtez-la ou changez son port` };
+    const self = o.owners.find((x) => x.app === name);
+    if (self) return { self: true, text: `une autre copie de cette app (processus ${self.pid})` };
+    const p = o.owners[0];
+    if (p) return { pid: p.pid, text: `le processus ${p.pid} (${p.cmd.split(' ')[0].split('/').pop() || '?'}), lancé hors de StackDroid : arrêtez-le (Terminal : kill ${p.pid}) ou changez de port` };
+    return { text: 'un autre programme du téléphone (une autre app Android, ou Termux) : fermez-le ou changez de port' };
+  }
+
+  /** Avant le démarrage : ports voulus déjà occupés ? Prévenir avec le coupable plutôt qu'un plantage obscur. */
+  checkPorts(name, ports) {
+    const rt = this.runtime(name);
+    for (const port of [...new Set(ports)]) {
+      const who = this.describePortOwner(name, port);
+      if (!who) continue;
+      rt.portHints.add(port); rt.portConflicts.push({ port, owner: who.text });
+      this.sys(name, `Attention : le port ${port} est déjà pris par ${who.text}`);
+      this.event(name, 'port', `« ${name} » : port ${port} déjà pris par ${who.app ? `« ${who.app} »` : 'un autre programme'}`, { level: 'warn' });
+    }
+  }
+
+  /** Dans les logs : « Address already in use » / EADDRINUSE → on dit quel port et qui le tient. */
+  watchPortErrors(name, text) {
+    const rt = this.rt[name];
+    for (const line of text.split('\n')) {
+      const port = listening.addrInUse(line);
+      if (port == null) continue;
+      if (!rt.portHints) rt.portHints = new Set();
+      if (rt.portHints.has(port)) continue;
+      rt.portHints.add(port);
+      if (!port) { this.sys(name, 'Un port demandé par l\'app est déjà utilisé : arrêtez l\'autre service qui l\'occupe ou changez de port'); continue; }
+      const who = this.describePortOwner(name, port);
+      const owner = who ? who.text : 'un programme qui vient de s\'arrêter, ou d\'un autre utilisateur';
+      (rt.portConflicts = rt.portConflicts || []).push({ port, owner });
+      this.sys(name, `Diagnostic : le port ${port} est déjà pris par ${owner}. Le service qui l'utilise dans l'app ne démarrera pas tant qu'il n'est pas libre.`);
+      this.event(name, 'port', `« ${name} » : port ${port} déjà utilisé`, { level: 'warn', notify: true });
+    }
   }
 
   onExit(name, child, code, signal) {
@@ -1486,6 +1554,8 @@ class Manager {
     this.statsTimer = setInterval(() => this.sampleStats(), Number(process.env.DROIDNODE_STATS_MS) || 5000);
     this.statsTimer.unref?.();
     for (const name of Object.keys(this.apps)) {
+      // instances orphelines d'un précédent démon (fermé brutalement) : elles bloqueraient les ports
+      if (!this.apps[name].autostart || this.apps[name].stack) await this.reapOrphans(name).catch(() => {});
       this.scheduleAutoUpdate(name);
       this.scheduleSync(name);
       // les services d'une stack démarrent dans l'ordre de leurs dépendances (stacks.js)

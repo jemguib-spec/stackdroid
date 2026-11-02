@@ -3,6 +3,11 @@
 Les nouveautés de chaque version de StackDroid. L'app les affiche une fois après une mise à jour
 (menu **Système → Quoi de neuf**).
 
+## 1.8.1 — 2026-11-02
+
+- **Assistant IA : Claude, Mistral ou Gemini**. Choisissez votre fournisseur (clé reconnue toute seule), changez de modèle, et avec plusieurs clés le relais automatique passe au suivant si l’un est en panne, à court de quota ou refuse.
+- **Ports occupés expliqués** : au démarrage, une ancienne instance de l’app restée en vie est arrêtée, et un port déjà pris est signalé avec son coupable (autre app, processus, autre app Android). Les erreurs « Address already in use » des logs (ex. port 8090 d’EJBCA) sont expliquées et notifiées.
+
 ## 1.8.0 — 2026-11-02
 
 - **Catalogue d’apps en un geste** : Uptime Kuma, n8n, Vaultwarden, Gitea, Home Assistant, File Browser, Adminer, Redis, MariaDB, Mosquitto, Nginx et WordPress, déjà réglés pour le téléphone (image arm64, port autorisé, données gardées, mots de passe générés).
