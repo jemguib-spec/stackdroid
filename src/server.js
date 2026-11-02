@@ -18,6 +18,9 @@ const { Webhooks, HOOK_KEY } = require('./webhooks');
 const { Backup } = require('./backup');
 const files = require('./files');
 const { DbExplorer } = require('./dbexplorer');
+const { Scheduler } = require('./scheduler');
+const alerts = require('./alerts');
+const settings = require('./settings');
 
 const cfg = loadConfig();
 const manager = new Manager();
@@ -36,6 +39,7 @@ const webhooks = new Webhooks(manager, tunnels);
 const selftest = process.env.DROIDNODE_SELFTEST ? require('./android/selftest') : null;
 const pkg = require('../package.json');
 const backup = new Backup({ manager, network, tunnels, version: pkg.version });
+const scheduler = new Scheduler(manager);
 const dbx = new DbExplorer({ url: (app) => postgres.url(app), ensure: (app) => manager.prepareDatabase(app) });
 const UI = path.join(ROOT, 'public', 'index.html');
 const CHANGELOG = path.join(ROOT, 'CHANGELOG.md');
@@ -111,7 +115,8 @@ const routes = [
   ['POST', /^\/api\/update-all$/, async () => {
     const out = {};
     for (const n of Object.keys(manager.apps)) {
-      if (!manager.apps[n].repo) continue;
+      const a = manager.apps[n];
+      if (!a.repo && !(a.source && a.source.type !== 'archive')) continue;
       try { out[n] = await manager.update(n); } catch (e) { out[n] = { error: e.message }; }
     }
     return out;
@@ -125,6 +130,19 @@ const routes = [
   ['DELETE', /^\/api\/git\/accounts\/([^/]+)$/, async (m) => { credentials.removeAccount(m[1]); return { ok: true }; }],
   ['GET', /^\/api\/git\/repos$/, async () => credentials.githubRepos()],
   ['POST', /^\/api\/git\/probe$/, async (m, b) => git.probe(b.url)],
+  // identité des commits faits depuis le téléphone
+  ['GET', /^\/api\/git\/author$/, async () => ({ ...git.author(), custom: !!settings.get('gitAuthor') })],
+  ['PUT', /^\/api\/git\/author$/, async (m, b) => {
+    const name = String(b.name || '').trim(); const email = String(b.email || '').trim();
+    if (!name && !email) { settings.set('gitAuthor', null); return { ...git.author(), custom: false }; }
+    if (!name || !/^[^\s@<>]+@[^\s@<>]+$/.test(email)) throw Object.assign(new Error('Nom et adresse e-mail valides requis'), { status: 400 });
+    settings.set('gitAuthor', { name: name.slice(0, 100), email: email.slice(0, 200) });
+    return { ...git.author(), custom: true };
+  }],
+  // --- alertes externes (Telegram, Discord, ntfy, webhook) ---
+  ['GET', /^\/api\/alerts$/, async () => alerts.view()],
+  ['PUT', /^\/api\/alerts$/, async (m, b) => alerts.update(b)],
+  ['POST', /^\/api\/alerts\/test$/, async () => alerts.test()],
   // --- journal du démon ---
   ['GET', /^\/api\/daemon\/logs$/, async (m, b, url) => ({
     lines: log.read({ lines: Number(url.searchParams.get('lines')) || 300, level: url.searchParams.get('level') || 'debug', q: url.searchParams.get('q') || '' }),
@@ -155,7 +173,7 @@ const routes = [
   ['PUT', /^\/api\/tunnels\/([^/]+)$/, async (m, b) => {
     if (m[1] === HOOK_KEY) throw Object.assign(new Error('Tunnel réservé aux webhooks'), { status: 400 });
     manager.get(m[1]);
-    return tunnels.set(m[1], { app: m[1], password: b.password, enabled: b.enabled !== false });
+    return tunnels.set(m[1], { app: m[1], password: b.password, enabled: b.enabled !== false, mode: b.mode, token: b.token, hostname: b.hostname });
   }],
   ['DELETE', /^\/api\/tunnels\/([^/]+)$/, async (m) => { await tunnels.remove(m[1]); return { ok: true }; }],
   // --- sauvegardes ---
@@ -169,7 +187,31 @@ const routes = [
   ['POST', /^\/api\/apps\/([^/]+)\/restart$/, async (m) => manager.restart(m[1])],
   ['POST', /^\/api\/apps\/([^/]+)\/install$/, async (m) => { await manager.installDeps(m[1]); return { ok: true }; }],
   ['POST', /^\/api\/apps\/([^/]+)\/reinstall$/, async (m) => { await manager.reinstall(m[1]); return manager.view(m[1]); }],
-  ['POST', /^\/api\/apps\/([^/]+)\/update$/, async (m, b) => manager.update(m[1], { force: !!b.force })],
+  ['POST', /^\/api\/apps\/([^/]+)\/update$/, async (m, b) => manager.update(m[1], { force: !!b.force, keepLocal: !!b.keepLocal, upload: b.upload || null })],
+  // --- modules natifs : diagnostic et remplacement ---
+  ['GET', /^\/api\/apps\/([^/]+)\/native$/, async (m) => manager.nativeInfo(m[1])],
+  ['POST', /^\/api\/apps\/([^/]+)\/native$/, async (m, b) => manager.nativeFix(m[1], b.from)],
+  // --- Git en écriture ---
+  ['GET', /^\/api\/apps\/([^/]+)\/git\/diff$/, async (m, b, url) => manager.gitDiff(m[1], url.searchParams.get('file'))],
+  ['POST', /^\/api\/apps\/([^/]+)\/git\/commit$/, async (m, b) => manager.gitCommit(m[1], { message: b.message, files: b.files, push: !!b.push })],
+  ['POST', /^\/api\/apps\/([^/]+)\/git\/push$/, async (m) => manager.gitPush(m[1])],
+  ['POST', /^\/api\/apps\/([^/]+)\/git\/sync$/, async (m) => manager.gitSync(m[1])],
+  ['POST', /^\/api\/apps\/([^/]+)\/git\/discard$/, async (m, b) => manager.gitDiscard(m[1], b.file)],
+  ['POST', /^\/api\/apps\/([^/]+)\/git\/stash$/, async (m, b) => manager.gitStash(m[1], b.op || 'push', b.message)],
+  ['POST', /^\/api\/apps\/([^/]+)\/git\/init$/, async (m) => manager.gitInit(m[1])],
+  ['POST', /^\/api\/apps\/([^/]+)\/git\/publish$/, async (m, b) => manager.gitPublish(m[1], { url: b.url, github: b.github, private: b.private !== false })],
+  // --- tâches planifiées ---
+  ['GET', /^\/api\/apps\/([^/]+)\/tasks$/, async (m) => scheduler.list(m[1])],
+  ['POST', /^\/api\/apps\/([^/]+)\/tasks$/, async (m, b) => scheduler.add(m[1], b)],
+  ['PATCH', /^\/api\/apps\/([^/]+)\/tasks\/([a-f0-9]+)$/, async (m, b) => scheduler.update(m[1], m[2], b)],
+  ['DELETE', /^\/api\/apps\/([^/]+)\/tasks\/([a-f0-9]+)$/, async (m) => scheduler.remove(m[1], m[2])],
+  ['POST', /^\/api\/apps\/([^/]+)\/tasks\/([a-f0-9]+)\/run$/, async (m, b, url) => {
+    const p = scheduler.run(m[1], m[2]);
+    if (url.searchParams.get('wait') === '1') return p;
+    p.catch(() => {});
+    return { started: true };
+  }],
+  ['POST', /^\/api\/apps\/([^/]+)\/tasks\/([a-f0-9]+)\/kill$/, async (m) => { scheduler.task(m[1], m[2]); return scheduler.kill(m[2]); }],
   ['POST', /^\/api\/apps\/([^/]+)\/check$/, async (m) => manager.checkUpdates(m[1])],
   ['POST', /^\/api\/apps\/([^/]+)\/checkout$/, async (m, b) => manager.checkout(m[1], b.branch)],
   ['GET', /^\/api\/apps\/([^/]+)\/diag$/, async (m) => {
@@ -243,6 +285,10 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="${path.basename(file)}"`, 'Content-Length': fs.statSync(file).size, 'Cache-Control': 'no-store' });
       return fs.createReadStream(file).pipe(res);
     }
+    if (req.method === 'POST' && url.pathname === '/api/uploads') {
+      const buf = await readRaw(req, 300 * 1024 * 1024);
+      return send(res, 200, manager.saveUpload(buf, url.searchParams.get('name') || ''));
+    }
     if (req.method === 'POST' && url.pathname === '/api/backups/upload') {
       const buf = await readRaw(req, 300 * 1024 * 1024);
       return send(res, 200, backup.importBuffer(buf));
@@ -309,6 +355,7 @@ async function shutdown(reason) {
   log.info('démon', `Arrêt (${reason}), arrêt des apps et des partages…`);
   server.close();
   backup.stop();
+  scheduler.stop();
   await tunnels.shutdown().catch(() => {});
   await webhooks.close().catch(() => {});
   await network.shutdown();
@@ -343,6 +390,8 @@ server.once('listening', async () => {
   log.info('démon', `v${pkg.version} démarré (pid ${process.pid}, node ${process.version}) sur http://${cfg.host}:${port}`);
   await webhooks.listen();
   await manager.boot();
+  scheduler.boot();
+  alerts.start();
   await network.boot();
   await tunnels.boot();
   backup.schedule();

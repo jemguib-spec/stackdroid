@@ -3,6 +3,20 @@
 Les nouveautés de chaque version de DroidNode. L'app les affiche une fois après une mise à jour
 (menu **Système → Quoi de neuf**).
 
+## 1.3.0 — 2026-11-02
+
+- **Git depuis le téléphone** : l’onglet Git montre vos modifications fichier par fichier, avec ce qui a changé ligne à ligne. Enregistrez-les (commit), envoyez-les (push), annulez un fichier, mettez des changements de côté et reprenez-les plus tard.
+- **Fusion** : si le dépôt et le téléphone ont chacun de nouveaux commits, DroidNode les fusionne avant l’envoi. Une mise à jour bloquée par vos modifications peut maintenant les garder.
+- **Publier une app** : créez le dépôt GitHub en un geste (ou envoyez vers GitLab, Gitea…) pour une app créée sur le téléphone. « Créer un dépôt Git » suit aussi les versions sans rien publier.
+- **Identité des commits** : nom et e-mail réglables dans Comptes Git.
+- **Nouvelles sources, sans Git** : archive .zip ou .tar.gz choisie sur le téléphone, archive en ligne (lien « Download ZIP », release…), paquet npm, ou dossier du téléphone.
+- **Dossier du téléphone synchronisé** : modifiez le code avec votre éditeur préféré (Acode, VS Code…), DroidNode recopie les changements et redémarre l’app tout seul.
+- **Mises à jour sans Git** : nouvelle archive, nouvelle version npm ou nouvelle synchronisation, avec retour automatique à la version d’avant si l’app ne démarre plus. Vos données (data/, .env…) sont gardées.
+- **Tâches planifiées** : une commande lancée à heures fixes dans le dossier de l’app (nettoyage, sauvegarde, rapport…), avec historique et sortie. Une tâche en échec est notifiée.
+- **Alertes hors du téléphone** : ntfy, Telegram, Discord ou webhook, quand une app plante, ne répond plus, qu’une mise à jour est annulée ou qu’une tâche échoue.
+- **Adresse Internet fixe** : avec un tunnel Cloudflare nommé et votre domaine, l’adresse (ex. api.mondomaine.fr) ne change plus.
+- **Modules natifs** : si une installation échoue à cause d’un module à compiler (bcrypt, node-sass…), DroidNode propose un remplaçant en JavaScript et l’installe sans toucher à votre code.
+
 ## 1.2.0 — 2026-11-01
 
 - **Explorateur de base de données** : nouvel onglet « Base » pour les apps PostgreSQL. Tables avec leur taille, lignes paginées, tri par colonne, filtre sur toutes les colonnes, copie en CSV.

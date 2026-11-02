@@ -16,6 +16,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.view.View
 import android.webkit.JavascriptInterface
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -33,10 +34,14 @@ class MainActivity : Activity() {
     @Volatile private var uiPort = NodeRuntime.PORT
     /** Sauvegarde à enregistrer après le choix de l'emplacement (sélecteur de fichiers d'Android). */
     private var pendingExport: File? = null
+    /** Réponse attendue par un <input type="file"> de l'interface (archive .zip à envoyer…). */
+    private var fileCallback: ValueCallback<Array<Uri>>? = null
 
     companion object {
         private const val REQ_EXPORT = 41
         private const val REQ_IMPORT = 42
+        private const val REQ_CHOOSE = 43
+        private const val REQ_STORAGE = 44
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -56,7 +61,19 @@ class MainActivity : Activity() {
             settings.setSupportMultipleWindows(false)
             addJavascriptInterface(Bridge(), "DroidNodeApp")
             // sans WebChromeClient, confirm() / prompt() / alert() ne s'affichent pas dans une WebView
-            webChromeClient = WebChromeClient()
+            webChromeClient = object : WebChromeClient() {
+                // <input type="file"> : ouvre le sélecteur de fichiers d'Android (archives, sauvegardes…)
+                override fun onShowFileChooser(view: WebView?, callback: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean {
+                    fileCallback?.onReceiveValue(null)
+                    fileCallback = callback
+                    val i = Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                    return try {
+                        @Suppress("DEPRECATION")
+                        startActivityForResult(Intent.createChooser(i, "Choisir un fichier"), REQ_CHOOSE)
+                        true
+                    } catch (e: Exception) { fileCallback = null; false }
+                }
+            }
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val u = request.url
@@ -135,6 +152,12 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_CHOOSE) {
+            val uri = data?.data
+            fileCallback?.onReceiveValue(if (resultCode == RESULT_OK && uri != null) arrayOf(uri) else null)
+            fileCallback = null
+            return
+        }
         val uri = data?.data
         if (resultCode != RESULT_OK || uri == null) { pendingExport = null; return }
         when (requestCode) {
@@ -215,6 +238,12 @@ class MainActivity : Activity() {
             val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
             @Suppress("DEPRECATION")
             runCatching { startActivityForResult(i, REQ_IMPORT) }
+        }
+        /** Lecture des dossiers du téléphone (/sdcard…) pour les apps « Dossier ». */
+        @JavascriptInterface fun hasStorage(): Boolean =
+            checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+        @JavascriptInterface fun requestStorage() = runOnUiThread {
+            requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE), REQ_STORAGE)
         }
         @JavascriptInterface fun appVersion(): String = packageManager.getPackageInfo(packageName, 0).versionName ?: ""
         @JavascriptInterface fun stdoutLog(): String =

@@ -70,4 +70,21 @@ async function githubRepos() {
   }));
 }
 
-module.exports = { load, getAccount, publicAccounts, addAccount, removeAccount, githubRepos, FILE };
+/** Crée un dépôt sur le compte GitHub connecté (pour publier une app créée sur le téléphone). */
+async function githubCreateRepo({ name, private: priv = true, description } = {}) {
+  const acc = getAccount('github.com');
+  if (!acc) throw Object.assign(new Error('Connectez d’abord votre compte GitHub (Comptes Git)'), { status: 400 });
+  if (!/^[\w.-]{1,100}$/.test(String(name || ''))) throw Object.assign(new Error('Nom de dépôt invalide'), { status: 400 });
+  const api = process.env.DROIDNODE_GITHUB_API || 'https://api.github.com';
+  const res = await fetch(`${api}/user/repos`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${acc.token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'droidnode', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, private: !!priv, description: description || 'Publié depuis DroidNode', auto_init: false }),
+  });
+  const j = await res.json().catch(() => ({}));
+  if (res.status === 422) throw Object.assign(new Error(`Le dépôt « ${name} » existe déjà sur votre compte (ou nom refusé)`), { status: 409 });
+  if (!res.ok) throw Object.assign(new Error(`GitHub : ${j.message || 'HTTP ' + res.status}`), { status: 400 });
+  return { fullName: j.full_name, cloneUrl: j.clone_url, htmlUrl: j.html_url, private: j.private, defaultBranch: j.default_branch };
+}
+
+module.exports = { load, getAccount, publicAccounts, addAccount, removeAccount, githubRepos, githubCreateRepo, FILE };

@@ -75,7 +75,7 @@ class Backup {
       }
     }
     out.network = { shares: this.network.shares.map((s) => (secrets ? s : (({ auth, ...x }) => x)(s))) };
-    out.tunnels = Object.fromEntries(Object.entries(this.tunnels.conf).map(([k, c]) => [k, secrets ? c : (({ auth, ...x }) => x)(c)]));
+    out.tunnels = Object.fromEntries(Object.entries(this.tunnels.conf).map(([k, c]) => [k, secrets ? c : (({ auth, token, ...x }) => x)(c)]));
     if (secrets) out.credentials = credentials.load();
     return out;
   }

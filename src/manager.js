@@ -10,6 +10,9 @@ const { postgres } = require('./postgres');
 const bus = require('./events');
 const dotenv = require('./dotenv');
 const { Stats } = require('./stats');
+const sources = require('./sources');
+const native = require('./native');
+const credentials = require('./credentials');
 const { APPS_DIR, LOGS_DIR, DB_FILE, HOME, ROOT, ensureDirs, isAndroid } = require('./paths');
 
 const PRELOAD = path.join(__dirname, 'preload.js');
@@ -25,7 +28,11 @@ const MAX_LOG = 5 * 1024 * 1024; // rotation à 5 Mo
 // bases embarquées : un seul processus peut les ouvrir à la fois
 const EMBEDDED_DB = ['@electric-sql/pglite', 'better-sqlite3', 'sqlite3', 'sql.js', 'lowdb', 'nedb', '@seald-io/nedb', 'level', 'classic-level'];
 const MAX_JOB_OUT = 1024 * 1024; // sortie gardée par commande du terminal
-const EDITABLE = ['script', 'build', 'port', 'env', 'secrets', 'autostart', 'autorestart', 'autoUpdate', 'branch', 'database', 'healthPath', 'healthInterval'];
+const EDITABLE = ['script', 'build', 'port', 'env', 'secrets', 'autostart', 'autorestart', 'autoUpdate', 'branch', 'database', 'healthPath', 'healthInterval', 'autoSync'];
+const UPLOADS_DIR = path.join(HOME, 'uploads');
+const UPLOAD_RE = /^[a-f0-9]{16}\.(zip|tgz|tar\.gz|tar)$/;
+const SOURCE_TYPES = ['archive', 'url', 'npm', 'local'];
+const DEPS_RE = /(^|\/)(package(-lock)?\.json|npm-shrinkwrap\.json)$/;
 const MASK = '••••••';
 const ENV_KEY = /^[A-Za-z_][A-Za-z0-9_]*$/;
 // après une mise à jour, l'app doit tenir ce temps sans s'arrêter (sinon : retour à la version d'avant)
@@ -82,7 +89,10 @@ class Manager {
       dotenv: Object.keys(dotenv.load(app.dir)),
       webhook: webhook ? { enabled: !!webhook.enabled, url: webhook.url || null, hookId: webhook.hookId || null, error: webhook.error || null, lastDelivery: webhook.lastDelivery || null } : { enabled: false },
       stats: rt.status === 'running' ? this.stats.get(name) : null,
-      canRollback: !!(app.previousHead && app.git),
+      canRollback: !!((app.previousHead && app.git) || (app.source && this.snapshots && this.snapshots[name])),
+      source: app.source ? { type: app.source.type, url: app.source.url || null, npm: app.source.npm || null, version: app.source.version || null, path: app.source.path || null, file: app.source.file || null, updatedAt: app.source.updatedAt || null } : null,
+      autoSync: app.autoSync || 0,
+      tasks: (app.tasks || []).length,
       uptime: rt.startedAt && rt.status === 'running' ? Date.now() - rt.startedAt : 0,
     };
   }
@@ -199,10 +209,14 @@ class Manager {
     // une app dont l'installation a échoué peut être ajoutée à nouveau sous le même nom
     if (this.apps[name] && this.apps[name].installError) await this.remove(name, true);
     if (this.apps[name]) throw Object.assign(new Error(`L'app « ${name} » existe déjà`), { status: 409 });
-    if (!repo && !dir && !opts.template) throw Object.assign(new Error('Il faut une URL Git (repo), un dossier (dir) ou un modèle (template)'), { status: 400 });
+    const source = this.sourceFrom(opts);
+    if (!repo && !dir && !opts.template && !source) throw Object.assign(new Error('Il faut une URL Git (repo), une archive, un paquet npm, un dossier ou un modèle'), { status: 400 });
 
     let target;
-    if (opts.template && !repo && !dir) {
+    if (source) {
+      target = path.join(APPS_DIR, name);
+      if (fs.existsSync(target)) throw Object.assign(new Error(`Le dossier ${target} existe déjà`), { status: 409 });
+    } else if (opts.template && !repo && !dir) {
       target = path.join(APPS_DIR, name);
       if (fs.existsSync(target)) throw Object.assign(new Error(`Le dossier ${target} existe déjà`), { status: 409 });
       const t = this.createFromTemplate(opts.template, name, target);
@@ -225,6 +239,8 @@ class Manager {
       autostart: !!opts.autostart, autorestart: opts.autorestart !== false,
       autoUpdate: Number(opts.autoUpdate) || 0, createdAt: new Date().toISOString(),
       ...(opts.template ? { template: opts.template } : {}),
+      ...(source ? { source } : {}),
+      ...(source && source.type === 'local' && opts.autoSync ? { autoSync: Math.max(2, Number(opts.autoSync) || 0) } : {}),
       ...(opts.healthPath ? { healthPath: String(opts.healthPath) } : {}),
       ...(opts.requiredSecrets ? { requiredSecrets: opts.requiredSecrets } : {}),
     };
@@ -235,6 +251,7 @@ class Manager {
     // ce qui s'est passé, corriger les réglages et réessayer (ou la supprimer).
     await this.withBusy(name, 'installation', () => this.setup(name, opts.install !== false));
     this.scheduleAutoUpdate(name);
+    this.scheduleSync(name);
     if (opts.start && !this.missingSecrets(this.apps[name]).length) await this.start(name);
     else if (opts.start) this.sys(name, `Pas démarrée : secret(s) à fournir (${this.missingSecrets(this.apps[name]).join(', ')}) dans Réglages → Secrets`);
     return this.view(name);
@@ -251,6 +268,7 @@ class Manager {
         this.sys(name, `git clone ${app.repo}${app.branch ? ` (branche ${app.branch})` : ''}`);
         await git.clone(app.repo, app.dir, app.branch);
       }
+      if (owned && app.source && !(fs.existsSync(app.dir) && fs.readdirSync(app.dir).length)) await this.fetchSource(name, app.dir);
       if (await git.isRepo(app.dir)) {
         app.git = true;
         if (!app.repo) app.repo = await git.remoteUrl(app.dir);
@@ -269,6 +287,8 @@ class Manager {
       this.event(name, 'install-failed', `Installation de « ${name} » échouée : ${err.message}`, { level: 'error', notify: true });
       // un clone interrompu ne doit pas être pris pour un dépôt valide
       if (owned && app.repo && !(await git.isRepo(app.dir).catch(() => false))) fs.rmSync(app.dir, { recursive: true, force: true });
+      // une source à moitié téléchargée non plus : la prochaine tentative repart de zéro
+      if (owned && app.source && !fs.existsSync(path.join(app.dir, 'package.json')) && !app.sourceFetched) fs.rmSync(app.dir, { recursive: true, force: true });
       app.installError = err.message;
       this.save();
       throw err;
@@ -277,7 +297,7 @@ class Manager {
 
   needsInstall(app) {
     if (app.installError) return true;
-    if (app.repo && !fs.existsSync(app.dir)) return true;
+    if ((app.repo || app.source) && !fs.existsSync(app.dir)) return true;
     const pkgFile = path.join(app.dir, 'package.json');
     if (!fs.existsSync(pkgFile)) return false;
     try {
@@ -306,8 +326,10 @@ class Manager {
     const app = this.get(name);
     await this.stop(name).catch(() => {});
     clearInterval(this.timers[name]);
+    clearInterval(this.syncTimers && this.syncTimers[name]);
     clearTimeout(this.runtime(name).healthTimer);
     delete this.timers[name];
+    if (this.snapshots) delete this.snapshots[name];
     delete this.apps[name];
     delete this.rt[name];
     this.save();
@@ -344,11 +366,13 @@ class Manager {
       }
       if (k === 'healthPath') { v = String(v || '').trim(); if (v && !v.startsWith('/')) v = '/' + v; }
       if (k === 'healthInterval') v = Math.max(5, Number(v) || 30);
+      if (k === 'autoSync') v = Number(v) > 0 ? Math.max(2, Number(v)) : 0;
       if (k === 'database') { app.database = { ...(app.database || {}), enabled: !!(v && (v === true || v.enabled)) }; continue; }
       app[k] = v;
     }
     this.save();
     this.scheduleAutoUpdate(name);
+    this.scheduleSync(name);
     this.scheduleHealth(name);
     bus.changed(name);
     return this.view(name);
@@ -604,7 +628,8 @@ class Manager {
       git.currentBranch(app.dir), git.head(app.dir), git.log(app.dir, 15),
       git.status(app.dir), git.branches(app.dir), git.remoteUrl(app.dir), git.aheadBehind(app.dir),
     ]);
-    return { repo: true, remote, branch, head, log, changes: status, branches, ...ab };
+    const [files, stashes, unpushed] = await Promise.all([git.changes(app.dir), git.stashCount(app.dir), git.unpushed(app.dir)]);
+    return { repo: true, remote, branch, head, log, changes: status, files, stashes, unpushed, branches, author: git.author(), ...ab };
   }
 
   /** Vérifie s'il existe des commits distants non récupérés. */
@@ -623,8 +648,17 @@ class Manager {
    * contrôle de santé), l'app revient toute seule à la version d'avant et le commit fautif est noté :
    * la mise à jour automatique ne le réessaie pas tant qu'un nouveau commit n'est pas publié.
    */
-  async update(name, { force = false, auto = false } = {}) {
+  async update(name, { force = false, auto = false, keepLocal = false, upload = null } = {}) {
     const app = this.get(name);
+    if (app.source && !(await git.isRepo(app.dir))) return this.updateSource(name, { force, auto, upload });
+    if (keepLocal) {
+      // modifications locales : mises de côté, mise à jour, puis reprises
+      const stashed = (await git.changes(app.dir)).length > 0;
+      if (stashed) await this.gitStash(name, 'push', 'Avant mise à jour');
+      try { return await this.update(name, { force, auto }); } finally {
+        if (stashed) await this.gitStash(name, 'pop').catch((e) => this.sys(name, `Reprise des modifications impossible (${e.message}) : elles restent mises de côté (onglet Git)`));
+      }
+    }
     return this.withBusy(name, 'mise à jour', async () => {
       if (!(await git.isRepo(app.dir))) throw new Error("Cette app n'est pas un dépôt Git");
       const before = await git.head(app.dir);
@@ -694,6 +728,7 @@ class Manager {
   /** Bouton « Revenir à la version précédente ». Refaire un retour arrière ré-applique la version récente. */
   async rollback(name) {
     const app = this.get(name);
+    if (app.source && !app.git) return this.rollbackSource(name);
     if (!app.previousHead) throw Object.assign(new Error('Aucune version précédente connue (pas encore de mise à jour)'), { status: 400 });
     return this.withBusy(name, 'retour arrière', async () => {
       const current = await git.head(app.dir);
@@ -800,11 +835,300 @@ class Manager {
     this.timers[name] = setInterval(async () => {
       try {
         if (this.runtime(name).busy) return;
+        if (app.source && !app.git) { if (['url', 'npm'].includes(app.source.type)) await this.updateSource(name, { auto: true }); return; }
         const { behind } = await this.checkUpdates(name);
         if (behind > 0) { this.sys(name, `Auto-update : ${behind} nouveau(x) commit(s)`); await this.update(name, { auto: true }); }
       } catch (e) { this.sys(name, `Auto-update échouée : ${e.message}`); }
     }, ms);
     this.timers[name].unref?.();
+  }
+
+  // ---------- sources hors Git : archive, adresse, paquet npm, dossier du téléphone ----------
+  /** Lit la source demandée dans les options d'ajout (ou null). */
+  sourceFrom(opts) {
+    if (opts.archive) {
+      if (!UPLOAD_RE.test(String(opts.archive))) throw Object.assign(new Error('Archive envoyée inconnue'), { status: 400 });
+      if (!fs.existsSync(path.join(UPLOADS_DIR, opts.archive))) throw Object.assign(new Error('Archive envoyée introuvable (expirée ?) : renvoyez le fichier'), { status: 400 });
+      return { type: 'archive', upload: opts.archive, file: opts.archiveName ? String(opts.archiveName).slice(0, 120) : null };
+    }
+    if (opts.archiveUrl) return { type: 'url', url: sources.archiveUrl(opts.archiveUrl) };
+    if (opts.npm) return { type: 'npm', npm: String(opts.npm).trim() };
+    if (opts.local) return { type: 'local', path: sources.checkLocal(opts.local) };
+    return null;
+  }
+
+  /** Enregistre un fichier envoyé (archive) ; renvoie son identifiant pour POST /api/apps { archive }. */
+  saveUpload(buf, name = '') {
+    const ext = /\.tar\.gz$/i.test(name) ? 'tar.gz' : /\.tgz$/i.test(name) ? 'tgz' : /\.tar$/i.test(name) ? 'tar' : buf[0] === 0x1f && buf[1] === 0x8b ? 'tgz' : 'zip';
+    sources.readArchive(buf, `x.${ext}`); // vérifie que c'est bien une archive lisible
+    fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+    // ménage : envois de plus d'un jour
+    for (const f of fs.readdirSync(UPLOADS_DIR)) { try { if (Date.now() - fs.statSync(path.join(UPLOADS_DIR, f)).mtimeMs > 86400000) fs.rmSync(path.join(UPLOADS_DIR, f)); } catch (_) { /* ignore */ } }
+    const id = `${crypto.randomBytes(8).toString('hex')}.${ext}`;
+    fs.writeFileSync(path.join(UPLOADS_DIR, id), buf);
+    return { id, size: buf.length, name: name || null };
+  }
+
+  /** Télécharge / copie la source de l'app dans `dir` (keep : dossiers de données à ne pas écraser). */
+  async fetchSource(name, dir, { keep = null, upload = null, prefetched = null } = {}) {
+    const app = this.get(name); const src = app.source;
+    if (src.type === 'local') {
+      this.sys(name, `Copie depuis le dossier du téléphone ${src.path}`);
+      const r = sources.syncDir(src.path, dir);
+      src.signature = sources.signature(src.path);
+      src.updatedAt = new Date().toISOString();
+      app.sourceFetched = true; this.save();
+      return { changed: r.changed.concat(r.removed) };
+    }
+    let buf; let hint = '';
+    if (src.type === 'archive') {
+      const id = upload || src.upload;
+      const file = path.join(UPLOADS_DIR, String(id || ''));
+      if (!id || !UPLOAD_RE.test(id) || !fs.existsSync(file)) throw Object.assign(new Error('Archive introuvable : renvoyez le fichier'), { status: 400 });
+      this.sys(name, `Extraction de l'archive ${src.file || id}`);
+      buf = fs.readFileSync(file); hint = id;
+    } else if (src.type === 'url') {
+      if (prefetched) buf = prefetched;
+      else { this.sys(name, `Téléchargement de ${src.url}`); ({ buf } = await sources.download(src.url)); }
+      hint = src.url;
+      src.hash = crypto.createHash('sha1').update(buf).digest('hex');
+    } else if (src.type === 'npm') {
+      const r = await sources.npmResolve(src.npm);
+      this.sys(name, `Paquet npm ${r.name}@${r.version}`);
+      ({ buf } = await sources.download(r.tarball)); hint = 'x.tgz';
+      src.version = r.version; src.package = r.name;
+    }
+    const entries = sources.readArchive(buf, hint);
+    const n = sources.extractTo(entries, dir, { keep });
+    const files = sources.stripRoot(entries).map((e) => e.name);
+    this.sys(name, `${n} fichier(s) extrait(s)`);
+    if (src.type === 'archive') { fs.rmSync(path.join(UPLOADS_DIR, upload || src.upload), { force: true }); delete src.upload; }
+    src.updatedAt = new Date().toISOString();
+    app.sourceFetched = true; this.save();
+    return { changed: files };
+  }
+
+  /** Copie de sécurité des fichiers de l'app (hors dépendances et données) avant une mise à jour sans Git. */
+  snapshot(dir) {
+    const files = {}; let size = 0;
+    const walk = (rel) => {
+      for (const e of fs.readdirSync(path.join(dir, rel), { withFileTypes: true })) {
+        const r = rel ? `${rel}/${e.name}` : e.name;
+        if (!rel && sources.KEEP_ON_UPDATE.has(e.name)) continue;
+        if (e.name === '.git' || e.name === 'node_modules') continue;
+        if (e.isDirectory()) walk(r);
+        else if (e.isFile()) { const b = fs.readFileSync(path.join(dir, r)); size += b.length; if (size > 80 * 1024 * 1024) throw new Error('app trop grosse pour une copie de sécurité'); files[r] = b; }
+      }
+    };
+    walk('');
+    return files;
+  }
+  restoreSnapshot(dir, files) {
+    const walk = (rel) => {
+      for (const e of fs.readdirSync(path.join(dir, rel), { withFileTypes: true })) {
+        const r = rel ? `${rel}/${e.name}` : e.name;
+        if (!rel && sources.KEEP_ON_UPDATE.has(e.name)) continue;
+        if (e.name === '.git' || e.name === 'node_modules') continue;
+        if (e.isDirectory()) walk(r); else if (!(r in files)) fs.rmSync(path.join(dir, r), { force: true });
+      }
+    };
+    walk('');
+    for (const [r, b] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(dir, r)), { recursive: true }); fs.writeFileSync(path.join(dir, r), b); }
+  }
+
+  /**
+   * Mise à jour d'une app sans Git : nouvelle version de l'archive (envoyée ou en ligne), du paquet npm, ou du
+   * dossier du téléphone. Comme pour Git : npm install si besoin, build, redémarrage, et retour à la version
+   * d'avant si elle ne démarre pas.
+   */
+  async updateSource(name, { force = false, upload = null, auto = false } = {}) {
+    const app = this.get(name);
+    if (!app.source) throw Object.assign(new Error('Cette app n’a pas de source à mettre à jour'), { status: 400 });
+    return this.withBusy(name, 'mise à jour', async () => {
+      const src = app.source;
+      if (src.type === 'archive' && !upload) throw Object.assign(new Error('Envoyez la nouvelle archive (.zip / .tgz)'), { status: 400 });
+      if (src.type === 'npm' && !force) {
+        const r = await sources.npmResolve(src.npm);
+        if (r.version === src.version) { this.sys(name, `Déjà à jour (${r.name}@${r.version})`); return { updated: false, version: r.version }; }
+      }
+      let prefetched = null;
+      if (src.type === 'url' && !force) {
+        this.sys(name, `Téléchargement de ${src.url}`);
+        ({ buf: prefetched } = await sources.download(src.url));
+        if (crypto.createHash('sha1').update(prefetched).digest('hex') === src.hash) { this.sys(name, 'Archive inchangée : déjà à jour'); return { updated: false }; }
+      }
+      if (src.type === 'local' && !force && src.signature && sources.signature(src.path) === src.signature) {
+        if (!auto) this.sys(name, 'Dossier inchangé : déjà à jour');
+        return { updated: false };
+      }
+      const before = this.snapshot(app.dir);
+      const beforeVersion = src.version || null;
+      const wasRunning = !!this.runtime(name).child;
+      let changed = [];
+      try {
+        ({ changed } = await this.fetchSource(name, app.dir, { keep: sources.KEEP_ON_UPDATE, upload, prefetched }));
+        if (force || changed.some((f) => DEPS_RE.test(f))) await this.installDeps(name, true);
+        if (app.build) await this.exec(name, app.build, app.dir, this.appEnv(app));
+        if (wasRunning) { await this.restart(name); await this.verifyStart(name); }
+      } catch (err) {
+        this.sys(name, `ÉCHEC de la mise à jour : ${err.message} — retour à la version d'avant`);
+        await this.stop(name);
+        this.restoreSnapshot(app.dir, before);
+        if (beforeVersion) src.version = beforeVersion;
+        this.save();
+        if (changed.some((f) => DEPS_RE.test(f))) await this.installDeps(name, true).catch(() => {});
+        if (wasRunning) await this.start(name).catch(() => {});
+        this.event(name, 'rollback', `« ${name} » : mise à jour annulée (${err.message}), version d'avant remise`, { level: 'error', notify: true });
+        throw Object.assign(new Error(`Mise à jour annulée (${err.message}) : version d'avant remise`), { status: 409, rolledBack: true });
+      }
+      this.snapshots = this.snapshots || {};
+      this.snapshots[name] = before;
+      app.lastUpdate = { at: new Date().toISOString(), ok: true, subject: src.type === 'npm' ? `${src.package || src.npm}@${src.version}` : src.type === 'local' ? `${changed.length} fichier(s) synchronisé(s)` : (src.file || src.url || 'nouvelle archive') };
+      this.save();
+      this.event(name, 'update', `« ${name} » mise à jour : ${app.lastUpdate.subject}`, { notify: !auto });
+      return { updated: true, files: changed.length, version: src.version || null, restarted: wasRunning };
+    });
+  }
+
+  /** Retour à la version d'avant la dernière mise à jour sans Git (gardée en mémoire jusqu'au redémarrage de DroidNode). */
+  async rollbackSource(name) {
+    const app = this.get(name);
+    const snap = this.snapshots && this.snapshots[name];
+    if (!snap) throw Object.assign(new Error('Aucune version précédente gardée'), { status: 400 });
+    return this.withBusy(name, 'retour arrière', async () => {
+      const wasRunning = !!this.runtime(name).child;
+      const current = this.snapshot(app.dir);
+      await this.stop(name);
+      this.restoreSnapshot(app.dir, snap);
+      this.snapshots[name] = current;
+      if (app.build) await this.exec(name, app.build, app.dir, this.appEnv(app)).catch(() => {});
+      if (wasRunning) await this.start(name);
+      if (app.source && app.source.type === 'local') delete app.source.signature; // pour pouvoir resynchroniser
+      app.lastUpdate = { at: new Date().toISOString(), ok: false, rolledBack: true, subject: 'version précédente' };
+      this.save();
+      this.event(name, 'rollback', `« ${name} » revenue à la version précédente`, {});
+      return { ok: true, restarted: wasRunning };
+    });
+  }
+
+  /** Dossier du téléphone : resynchronisation automatique toutes les N secondes si des fichiers ont changé. */
+  scheduleSync(name) {
+    this.syncTimers = this.syncTimers || {};
+    clearInterval(this.syncTimers[name]); delete this.syncTimers[name];
+    const app = this.apps[name];
+    if (!app || !app.source || app.source.type !== 'local' || !app.autoSync) return;
+    this.syncTimers[name] = setInterval(() => {
+      const rt = this.runtime(name);
+      if (rt.busy || !this.apps[name]) return;
+      let sig; try { sig = sources.signature(app.source.path); } catch (_) { return; }
+      if (sig === app.source.signature) return;
+      this.sys(name, 'Fichiers modifiés dans le dossier du téléphone : synchronisation');
+      this.updateSource(name, { auto: true }).catch((e) => this.sys(name, `Synchronisation : ${e.message}`));
+    }, app.autoSync * 1000);
+    this.syncTimers[name].unref?.();
+  }
+
+  // ---------- modules natifs ----------
+  nativeInfo(name) {
+    const app = this.get(name);
+    return native.analyze(app.dir, this.readLogs(name, 400));
+  }
+  async nativeFix(name, from) {
+    const app = this.get(name);
+    const r = native.apply(app.dir, from);
+    this.sys(name, r.removed ? `Module natif ${from} retiré de package.json (facultatif)` : `Module natif ${from} remplacé par ${r.to} dans package.json`);
+    await this.withBusy(name, 'installation', () => this.setup(name, true));
+    return { ...r, view: this.view(name) };
+  }
+
+  // ---------- Git : modifier et publier depuis le téléphone ----------
+  async gitRepo(name) {
+    const app = this.get(name);
+    if (!(await git.isRepo(app.dir))) throw Object.assign(new Error("Cette app n'est pas un dépôt Git (initialisez-le d'abord)"), { status: 400 });
+    return app;
+  }
+  async gitDiff(name, file) { const app = await this.gitRepo(name); return git.diff(app.dir, file); }
+  async gitDiscard(name, file) {
+    const app = await this.gitRepo(name);
+    const r = await git.discard(app.dir, file);
+    this.sys(name, `Modification annulée : ${file}`);
+    return r;
+  }
+  async gitCommit(name, { message, files, push = false } = {}) {
+    const app = await this.gitRepo(name);
+    return this.withBusy(name, 'commit', async () => {
+      const r = await git.commit(app.dir, { message, files });
+      this.sys(name, `git commit ${r.oid.slice(0, 7)} « ${String(message).split('\n')[0]} » (${r.files} fichier(s), ${r.author.name})`);
+      if (push) { await this.gitPushInner(name); r.pushed = true; }
+      return r;
+    });
+  }
+  async gitPushInner(name) {
+    const app = this.get(name);
+    const r = await git.push(app.dir);
+    this.sys(name, `git push origin ${r.branch}`);
+    // ce qui vient d'être envoyé est la version en place : la mise à jour automatique ne doit rien refaire
+    this.runtime(name).updateAvailable = false;
+    this.event(name, 'push', `« ${name} » : modifications envoyées sur ${r.branch}`, {});
+    return r;
+  }
+  async gitPush(name) { await this.gitRepo(name); return this.withBusy(name, 'envoi (push)', () => this.gitPushInner(name)); }
+  /** Récupère les commits distants en fusionnant avec les commits locaux (branches qui ont divergé). */
+  async gitSync(name) {
+    const app = await this.gitRepo(name);
+    return this.withBusy(name, 'synchronisation', async () => {
+      const before = await git.head(app.dir);
+      const r = await git.merge(app.dir);
+      this.sys(name, r.alreadyMerged ? 'Déjà à jour avec le dépôt distant' : `Fusion avec origin : ${before.slice(0, 7)} → ${r.oid.slice(0, 7)}`);
+      if (!r.alreadyMerged) {
+        const files = await git.changedFiles(app.dir, before, r.oid).catch(() => []);
+        if (files.some((f) => DEPS_RE.test(f))) await this.installDeps(name, true);
+        if (app.build) await this.exec(name, app.build, app.dir, this.appEnv(app));
+        if (this.runtime(name).child) await this.restart(name);
+      }
+      return r;
+    });
+  }
+  async gitStash(name, op, message) {
+    const app = await this.gitRepo(name);
+    const r = await git.stash(app.dir, op, message);
+    if (op !== 'list') this.sys(name, { push: 'Modifications mises de côté (stash)', pop: 'Modifications reprises (stash pop)', apply: 'Modifications réappliquées (stash apply)', drop: 'Modifications mises de côté supprimées', clear: 'Toutes les mises de côté supprimées' }[op] || `stash ${op}`);
+    return r;
+  }
+  async gitInit(name) {
+    const app = this.get(name);
+    const r = await git.init(app.dir);
+    app.git = true; app.branch = r.branch; this.save();
+    this.sys(name, `Dépôt Git créé (branche ${r.branch}), premier commit ${r.oid.slice(0, 7)}`);
+    bus.changed(name);
+    return r;
+  }
+  /**
+   * Publie l'app : crée le dépôt sur GitHub (compte connecté) ou utilise l'adresse donnée, puis envoie le code.
+   * L'app devient une app Git classique (mises à jour, webhook…).
+   */
+  async gitPublish(name, { url, github: gh, private: priv = true } = {}) {
+    const app = this.get(name);
+    if (!(await git.isRepo(app.dir))) await this.gitInit(name);
+    return this.withBusy(name, 'publication', async () => {
+      let remote = url ? git.normalizeUrl(url) : null; let created = null;
+      if (!remote && gh) {
+        created = await credentials.githubCreateRepo({ name: String(gh === true ? name : gh), private: priv });
+        remote = created.cloneUrl;
+        this.sys(name, `Dépôt GitHub créé : ${created.fullName}${created.private ? ' (privé)' : ''}`);
+      }
+      if (!remote) throw Object.assign(new Error('Indiquez une adresse de dépôt ou choisissez GitHub'), { status: 400 });
+      // modifications pas encore commitées : on les inclut dans un commit
+      if ((await git.changes(app.dir)).length) await git.commit(app.dir, { message: 'Publication depuis DroidNode' });
+      await git.setRemote(app.dir, remote);
+      await this.gitPushInner(name);
+      app.repo = remote; app.git = true; app.branch = await git.currentBranch(app.dir);
+      // la source d'origine (archive, npm…) est remplacée par le dépôt
+      delete app.source; delete app.sourceFetched;
+      this.save();
+      bus.changed(name);
+      return { remote, created };
+    });
   }
 
   // ---------- cycle de vie du démon ----------
@@ -821,11 +1145,13 @@ class Manager {
     this.statsTimer.unref?.();
     for (const name of Object.keys(this.apps)) {
       this.scheduleAutoUpdate(name);
+      this.scheduleSync(name);
       if (this.apps[name].autostart) await this.start(name).catch((e) => this.sys(name, `Autostart échoué : ${e.message}`));
     }
   }
   async shutdown() {
     clearInterval(this.statsTimer);
+    for (const t of Object.values(this.syncTimers || {})) clearInterval(t);
     for (const j of Object.values(this.jobs || {})) if (j.child) { try { process.kill(-j.child.pid, 'SIGTERM'); } catch (_) { /* ignore */ } }
     await Promise.all(Object.keys(this.apps).map((n) => this.stop(n).catch(() => {})));
     await postgres.stop();

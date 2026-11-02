@@ -1,6 +1,6 @@
 {
   "name": "droidnode",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Installer, lancer en arrière-plan et mettre à jour (via Git) des serveurs Node.js sur Android",
   "bin": {
     "droidnode": "src/cli.js"
@@ -8,7 +8,7 @@
   "main": "src/manager.js",
   "scripts": {
     "start": "node src/server.js",
-    "test": "node test/smoke.js && node test/auth.js && node test/network.js && node test/port.js && node test/install-failure.js && node test/compat.js && node test/terminal.js && node test/postgres.js && node test/units.js && node test/files.js && node test/dbexplorer.js && node test/github-hooks.js && node test/features.js"
+    "test": "node test/smoke.js && node test/auth.js && node test/network.js && node test/port.js && node test/install-failure.js && node test/compat.js && node test/terminal.js && node test/postgres.js && node test/units.js && node test/files.js && node test/dbexplorer.js && node test/github-hooks.js && node test/features.js && node test/v13.js"
   },
   "engines": {
     "node": ">=18"

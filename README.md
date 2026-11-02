@@ -11,6 +11,12 @@ vos serveurs Node.js — directement sur le téléphone, **sans Termux ni rien d
   démarrage avec le téléphone
 - Git : clone, mise à jour (pull + npm install + build + redémarrage), branches, mise à jour automatique
   ou **instantanée à chaque push** — et **retour automatique à la version d'avant** si une mise à jour casse l'app
+- **Git depuis le téléphone** : différences ligne à ligne, commit, push, mise de côté, fusion, et **publication
+  sur GitHub en un geste**
+- **Sans Git aussi** : archive .zip / .tar.gz du téléphone ou en ligne, paquet npm, ou **dossier du téléphone
+  synchronisé** avec votre éditeur de code
+- **Tâches planifiées** (comme cron) et **alertes** hors du téléphone (ntfy, Telegram, Discord, webhook)
+- **Adresse Internet fixe** avec votre domaine (tunnel Cloudflare nommé)
 - **Accès depuis Internet** en un geste (adresse https, sans compte ni réglage de la box), Wi-Fi local,
   avec **mot de passe** au choix
 - **Activité** : processeur et mémoire de chaque app en direct ; **notifications** (plantages, mises à jour),
@@ -57,7 +63,22 @@ Touchez **＋** :
   DroidNode vérifie l'accès et propose les branches avant de cloner ;
 - **Modèle** — une app prête à modifier, sans dépôt : serveur Node.js, API Express, site statique,
   API + PostgreSQL, bot Telegram (sans dépendance), bot Discord. Un bot demande son token dans
-  **Réglages → Secrets** avant de démarrer.
+  **Réglages → Secrets** avant de démarrer ;
+- **Archive** — un fichier `.zip`, `.tar.gz` ou `.tgz` choisi sur le téléphone (Téléchargements, Drive…), ou
+  l'adresse d'une archive en ligne (lien « Download ZIP » de GitHub/GitLab, archive d'une release ;
+  `github.com/moi/projet` suffit). Le dossier racine de l'archive (`projet-main/`) est retiré tout seul ;
+- **npm** — le code publié d'un paquet npm (`nom`, `nom@1.2.3`, `@scope/nom`) ;
+- **Dossier** — un dossier du téléphone (`/sdcard/Projets/mon-site`, l'accès aux fichiers est demandé
+  une fois). Il est **copié** dans DroidNode (le stockage partagé d'Android ne permet pas `npm install`) ;
+  avec **Synchroniser automatiquement**, chaque modification faite avec votre éditeur (Acode, Squircle,
+  VS Code via un partage…) est recopiée et l'app redémarre. Sur ordinateur, l'app peut aussi tourner
+  directement dans le dossier.
+
+Pour une app sans Git, **Mettre à jour** installe la nouvelle archive (à choisir), la dernière version du
+paquet npm, retélécharge l'archive en ligne (si elle a changé) ou resynchronise le dossier ; **Vérif. mises à
+jour** le fait toutes les N minutes. Comme avec Git : `npm install` si `package.json` a changé, build,
+redémarrage, et **retour à la version d'avant** si l'app ne démarre plus. Les dossiers de données de l'app
+(`data/`, `db/`, `uploads/`, `storage/`, `.env`, `node_modules`) ne sont jamais écrasés.
 
 Rien d'autre à régler : **Installer** clone, lance `npm install`, puis `npm run build` si le projet en a
 un, et démarre l'app, comme sur un ordinateur. Les ports ouverts par l'app sont détectés et affichés
@@ -156,6 +177,24 @@ boutons **Copier** et **Partager** (messagerie, e-mail, Drive…).
 
 Seules les adresses HTTPS sont prises en charge (Git est fait en JavaScript, sans SSH).
 
+### Modifier et publier depuis le téléphone
+
+L'onglet **Git** liste **Mes modifications** (A = ajouté, M = modifié, S = supprimé) : touchez un fichier
+pour voir ses différences ligne à ligne, ↶ pour l'annuler (retour au dernier commit).
+
+- **Enregistrer (commit)** les fichiers cochés avec un message, ou **Enregistrer et envoyer** (push) ;
+- **Mettre de côté** des changements (stash) puis les **Reprendre** plus tard ;
+- **Envoyer** les commits pas encore envoyés ; si le dépôt a aussi de nouveaux commits, **Fusionner avec le
+  dépôt** d'abord (merge) ;
+- **Mettre à jour** une app qui a des fichiers modifiés propose de **garder vos modifications** (mises de côté,
+  mise à jour, puis reprises) ;
+- app sans Git (modèle, archive, dossier…) : **Créer un dépôt Git** suit ses versions sur le téléphone, et
+  **Publier le projet** crée le dépôt sur votre compte GitHub (privé par défaut) ou envoie vers une adresse
+  GitLab, Gitea… L'app devient alors une app Git comme les autres (mises à jour, webhook).
+
+L'auteur des commits se règle dans **Comptes Git → Identité des commits** (par défaut : votre compte
+GitHub, avec son adresse « noreply »).
+
 ## Réseau : ouvrir les apps depuis les autres appareils
 
 Icône **Wi-Fi** en haut, ou **Réglages → Réseau local** d'une app. Un partage ouvre un port sur le
@@ -169,6 +208,23 @@ aux réseaux de confiance. **Piloter DroidNode depuis un autre appareil** expose
 Un partage peut avoir un **mot de passe** : le navigateur le demande (nom d'utilisateur libre).
 Conseillé dès que le réseau n'est pas le vôtre.
 
+## Tâches planifiées
+
+Onglet **Tâches** d'une app : une commande lancée à heures fixes dans son dossier, avec ses variables, secrets
+et sa base (`node scripts/nettoyage.js`, `npm run rapport`…). Planning au choix (toutes les 15 min, chaque jour
+à 3 h, au démarrage de DroidNode…) ou au format cron (`30 2 * * *`). **Lancer** l'exécute tout de suite ; la
+sortie va dans les logs de l'app et la dernière est gardée avec la tâche. Une tâche en échec est notifiée. Pour
+une app à base embarquée (SQLite, PGlite…), l'app peut être arrêtée pendant la tâche. Les tâches font partie des
+sauvegardes.
+
+## Alertes hors du téléphone
+
+Menu **Alertes** : DroidNode prévient aussi sur **ntfy** (le plus simple : l'app ntfy et un sujet secret),
+**Telegram** (votre bot), **Discord** (webhook d'un salon) ou un **webhook** HTTP à vous, quand une app plante,
+ne répond plus, qu'une mise à jour est annulée, qu'une installation ou une tâche échoue. Niveau au choix (problèmes
+seulement, chaque plantage, ou tout). **Envoyer un test** vérifie chaque canal. Les tokens ne sont jamais
+réaffichés, et une même alerte n'est pas répétée plus d'une fois toutes les 5 minutes.
+
 ## Accès depuis Internet
 
 Menu **Accès Internet**, ou **Réglages → Accès depuis Internet** d'une app : DroidNode ouvre un tunnel
@@ -176,6 +232,13 @@ Cloudflare « rapide » (gratuit, sans compte) et affiche une adresse `https://�
 qui mène à l'app depuis n'importe où, en 4G comme à l'autre bout du monde, sans ouvrir de port sur la
 box. Un **mot de passe** est conseillé (demandé par le navigateur). L'adresse change quand DroidNode
 redémarre. `cloudflared` (paquet Termux) est inclus dans l'APK.
+
+**Adresse fixe avec votre domaine** (Réglages → Accès depuis Internet → Adresse fixe) : créez un tunnel
+« Cloudflared » gratuit dans [Cloudflare Zero Trust](https://one.dash.cloudflare.com/) (domaine géré par
+Cloudflare), collez la commande d'installation affichée (elle contient le token) et votre adresse
+(`api.mondomaine.fr`). DroidNode indique alors le **service** à mettre dans « Public hostname » :
+`http://localhost:<port>` (port fixe, choisi une fois). L'adresse ne change plus, même après un redémarrage.
+Le token reste sur le téléphone (jamais affiché, ni dans la liste des processus).
 
 ## Sauvegardes
 
@@ -195,7 +258,7 @@ connexions refusées, actions effectuées, erreurs. Filtres Tout / Infos / Alert
 
 | ✔ Fonctionne | ✖ Ne fonctionne pas |
 |---|---|
-| Serveurs Node.js : Express, Fastify, Hono, Koa, Socket.IO, bots Discord/Telegram… | Modules natifs à compiler sur place (node-gyp : `sqlite3`, `bcrypt`, `canvas`…) : utilisez les variantes en JS/WASM (`sql.js`, `bcryptjs`, PGlite…) |
+| Serveurs Node.js : Express, Fastify, Hono, Koa, Socket.IO, bots Discord/Telegram… | Modules natifs à compiler sur place (node-gyp : `sqlite3`, `bcrypt`, `canvas`…) : utilisez les variantes en JS/WASM (`sql.js`, `bcryptjs`, PGlite…). Si l'installation échoue, DroidNode propose le remplaçant et, quand l'API est la même (`bcrypt` → `bcryptjs`, `node-sass` → `sass`), l'installe sous le même nom (alias npm) : le code ne change pas |
 | `npm install`, `npm start`, `npm run build`, TypeScript via `tsx` | Paquets sans binaire pour Android (rare : esbuild, rolldown, lightningcss en ont un) |
 | Outils avec binaire précompilé pour Android : esbuild, Vite, rolldown… | Ports < 1024 (interdits par Android sans root) |
 | Node.js 24 LTS (`--env-file`, `node --run`…) | Accès Git en SSH |
