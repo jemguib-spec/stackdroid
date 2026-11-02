@@ -114,7 +114,11 @@ class Registry {
     }
     if (res.status === 401 || res.status === 403) throw err(`Accès refusé à ${this.ref.name} : image privée ou inexistante`, 404);
     if (res.status === 404) throw err(`Image introuvable : ${this.ref.name}`, 404);
-    if (res.status === 429) throw err('Trop de téléchargements depuis Docker Hub pour l\'instant (limite des comptes anonymes) : réessayez dans quelques heures', 429);
+    if (res.status === 429) {
+      throw err(this.ref.registry === 'docker.io'
+        ? 'Trop de téléchargements depuis Docker Hub pour l\'instant (limite des comptes anonymes) : réessayez dans quelques heures'
+        : `Le registre ${registryHost(this.ref)} limite les téléchargements pour l'instant : réessayez plus tard`, 429);
+    }
     if (!res.ok) throw err(`Registre : HTTP ${res.status} pour ${url}`, 502);
     return res;
   }

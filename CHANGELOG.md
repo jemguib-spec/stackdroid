@@ -3,6 +3,16 @@
 Les nouveautés de chaque version de DroidNode. L'app les affiche une fois après une mise à jour
 (menu **Système → Quoi de neuf**).
 
+## 1.5.0 — 2026-11-02
+
+- **Nouvel accueil** : vue d’ensemble (en ligne, apps Node.js, conteneurs), filtre Tout / Node.js / Conteneurs, recherche dès 5 apps. Chaque app a son icône (Node.js en vert, conteneur en bleu) avec son état, sa source (dépôt, image…) et un bouton pour l’ouvrir dans le navigateur.
+- **Installation suivie en direct** : pour une app Node.js comme pour un conteneur, chaque étape s’affiche (récupération du code ou de l’image, téléchargement des couches avec barre de progression, npm install, build, démarrage) avec les dernières lignes des logs. Si le programme s’arrête aussitôt après le démarrage, c’est dit clairement, avec un accès direct aux logs et aux réglages.
+- **Menu réorganisé** : Créer, Services, Accès, Entretien ; « App Node.js » et « Conteneur » directement accessibles.
+- **Animations** : feuilles qui montent et descendent, glisser vers le bas pour fermer sur téléphone, apparition des apps, onglets et menu animés, retour visuel au toucher. Réduites si le téléphone le demande (accessibilité).
+- **Tablettes** : apps en grille, feuilles plus larges ; en paysage, menu toujours visible et fiche d’app en panneau sur le côté.
+- **Thème** clair, sombre ou automatique (Système → Apparence).
+- Auto-test Android : conteneur busybox (serveur web sur le port 80 décalé).
+
 ## 1.4.0 — 2026-11-02
 
 - **Conteneurs** : lancez n’importe quelle image Docker sur le téléphone, sans root ni machine virtuelle : EJBCA, Nginx, Redis, MariaDB, n8n, Uptime Kuma, Alpine, Debian… Touchez ＋ puis « Conteneur », indiquez l’image (ou choisissez-en une proposée), c’est tout.

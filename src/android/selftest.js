@@ -162,21 +162,22 @@ async function run(manager) {
     if (!p) throw new Error('proot absent de l’APK');
     return `${p.bin} ${p.version || ''} · link2symlink ${p.link2symlink} · ports ${p.ports} · ${containers.status().platform}`;
   }, { soft: true });
-  await step('conteneur : image alpine (Docker Hub) + serveur sur le port 80 décalé', async () => {
+  await step('conteneur : image busybox (Docker Hub) + serveur sur le port 80 décalé', async () => {
     const containers = require('../containers');
     if (!containers.available()) throw new Error('proot absent');
-    await manager.add({ name: 'selftest-ct', image: 'alpine:3', port: 80, autorestart: false, start: true,
-      cmd: 'sh -c "mkdir -p /srv && cat /etc/alpine-release > /srv/index.html && echo ct-ok && exec httpd -f -p 80 -h /srv"' });
+    // busybox (et non alpine) : son httpd est inclus
+    await manager.add({ name: 'selftest-ct', image: 'busybox:stable', port: 80, autorestart: false, start: true,
+      cmd: 'sh -c "mkdir -p /srv && busybox | head -1 | cut -d\\" \\" -f2 > /srv/index.html && echo ct-ok && exec httpd -f -p 80 -h /srv"' });
     try {
       const port = containers.ports(manager.apps['selftest-ct'])[0].port;
       let body = '';
-      for (let i = 0; i < 60 && !/^\d+\.\d+/.test(body); i++) { body = await get(port).catch(() => ''); if (!/^\d+\.\d+/.test(body)) await sleep(500); }
+      for (let i = 0; i < 60 && !/^v?\d+\.\d+/.test(body); i++) { body = await get(port).catch(() => ''); if (!/^v?\d+\.\d+/.test(body)) await sleep(500); }
       const logs = manager.readLogs('selftest-ct', 40);
       if (!/ct-ok/.test(logs)) throw new Error(logs.slice(-1500));
-      if (!/^\d+\.\d+/.test(body)) throw new Error(`port ${port} : ${body || 'pas de réponse'}\n${logs.slice(-1200)}`);
-      const { id } = await manager.runCommand('selftest-ct', 'apk --version && id -u');
+      if (!/^v?\d+\.\d+/.test(body)) throw new Error(`port ${port} : ${body || 'pas de réponse'}\n${logs.slice(-1200)}`);
+      const { id } = await manager.runCommand('selftest-ct', 'uname -m && id -u');
       for (let i = 0; i < 40 && !manager.job('selftest-ct', id).done; i++) await sleep(250);
-      return `Alpine ${body.trim()} sur le port ${port} · ${manager.jobOutput('selftest-ct', id).out.trim().replace(/\n/g, ' · ')}`;
+      return `BusyBox ${body.trim()} sur le port ${port} · ${manager.jobOutput('selftest-ct', id).out.trim().replace(/\n/g, ' · ')}`;
     } finally { await manager.remove('selftest-ct', true).catch(() => {}); }
   }, { soft: true });
   await step('Git : probe + clone (isomorphic-git)', async () => {

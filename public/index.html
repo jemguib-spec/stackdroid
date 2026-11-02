@@ -11,12 +11,18 @@
   --bg:#fafaf9;--surface:#fff;--fg:#1c1917;--mut:#78716c;--faint:#a8a29e;--line:#e7e5e4;--hover:#f5f5f4;
   --accent:#1c1917;--on-accent:#fafaf9;--ok:#16a34a;--warn:#d97706;--err:#dc2626;
   --mono:ui-monospace,SFMono-Regular,"JetBrains Mono",Menlo,monospace;
-  --r:14px;--viz:#2a78d6;
+  --r:14px;--viz:#2a78d6;--node:#3f8f3a;--ct:#2563eb;
+  --ease:cubic-bezier(.2,.8,.2,1);--sel:#fff;
 }
-@media (prefers-color-scheme:dark){:root{
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){
   --bg:#0c0c0d;--surface:#161618;--fg:#ededec;--mut:#a1a09c;--faint:#6b6a67;--line:#26262a;--hover:#1e1e21;
-  --accent:#ededec;--on-accent:#0c0c0d;--ok:#4ade80;--warn:#fbbf24;--err:#f87171;--viz:#3987e5;
+  --accent:#ededec;--on-accent:#0c0c0d;--ok:#4ade80;--warn:#fbbf24;--err:#f87171;--viz:#3987e5;--node:#7cc674;--ct:#6ea2ff;--sel:#2c2c31;
 }}
+:root[data-theme=dark]{
+  --bg:#0c0c0d;--surface:#161618;--fg:#ededec;--mut:#a1a09c;--faint:#6b6a67;--line:#26262a;--hover:#1e1e21;
+  --accent:#ededec;--on-accent:#0c0c0d;--ok:#4ade80;--warn:#fbbf24;--err:#f87171;--viz:#3987e5;--node:#7cc674;--ct:#6ea2ff;--sel:#2c2c31;
+}
+:root[data-theme=dark]{color-scheme:dark}:root[data-theme=light]{color-scheme:light}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--fg)}
 body{font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
@@ -52,6 +58,11 @@ button:focus:not(:focus-visible){outline:none}
 #nav button.ni.on{background:var(--hover);font-weight:600}
 #nav .ni .cnt{margin-left:auto;font:12px var(--mono);color:var(--faint)}
 #nav .sep{height:1px;background:var(--line);margin:10px 6px}
+#nav .nh{font-size:11px;color:var(--faint);text-transform:uppercase;letter-spacing:.07em;padding:14px 12px 4px}
+#nav button.ni svg{color:var(--mut)}#nav button.ni.on svg{color:var(--fg)}
+#nav button.ni .cnt.ct{color:var(--ct)}
+#nav.open button.ni,#nav.open .nh{animation:navIn .28s var(--ease) both;animation-delay:calc(var(--i,0) * 18ms)}
+@keyframes navIn{from{opacity:0;transform:translateX(-10px)}}
 #nav .foot{margin-top:auto;padding:10px 12px 0;font-size:12px;color:var(--faint)}
 @media (min-width:960px){
   #nav{transform:none;box-shadow:none}
@@ -73,14 +84,43 @@ button:focus:not(:focus-visible){outline:none}
 .title{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sub{font:12px/1.4 var(--mono);color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
 .sub .up{color:var(--warn)}
-.toggle{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center;cursor:pointer}
+.toggle{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center;cursor:pointer;color:var(--fg);flex:none;text-decoration:none;transition:transform .12s,border-color .15s,background .15s}
+.toggle.go{border-color:transparent;background:transparent;color:var(--mut)}
+.av{position:relative;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:none;background:var(--hover);color:var(--mut);transition:background .2s}
+.av svg{width:20px;height:20px}
+.av.node{background:color-mix(in srgb,var(--node) 13%,transparent);color:var(--node)}
+.av.ct{background:color-mix(in srgb,var(--ct) 13%,transparent);color:var(--ct)}
+.av .dot{position:absolute;right:-3px;bottom:-3px;width:13px;height:13px;border:2.5px solid var(--surface);box-shadow:none}
+.av .dot.running::after{content:"";position:absolute;inset:-5px;border-radius:50%;border:2px solid var(--ok);opacity:0;animation:ping 2.4s var(--ease) infinite}
+@keyframes ping{0%{transform:scale(.5);opacity:.6}70%,100%{transform:scale(1.3);opacity:0}}
+.item.in{animation:itemIn .32s var(--ease) both;animation-delay:calc(var(--i,0) * 35ms)}
+@keyframes itemIn{from{opacity:0;transform:translateY(8px)}}
+.item .sub .k{color:var(--faint)}
+.bar{display:flex;gap:8px;align-items:center;margin:16px 0 4px;flex-wrap:wrap}
+.bar .seg{flex:1 1 auto}.bar .seg button{flex:1}
+.bar .seg button b{font:500 11.5px var(--mono);color:var(--faint);margin-left:5px}
+.bar .seg button.on b{color:var(--mut)}
+.bar input{height:38px;flex:1 1 160px;width:auto}
+.overview{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0 0}
+.ov{border:1px solid var(--line);border-radius:12px;padding:9px 12px;background:var(--surface);min-width:0}
+.ov b{display:block;font-size:20px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.2}
+.ov span{font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.ov.node b{color:var(--node)}.ov.ct b{color:var(--ct)}
+.start{display:grid;gap:10px;max-width:420px;margin:18px auto 0;text-align:left}
 .toggle:hover{border-color:var(--faint)}
-.empty{text-align:center;padding:64px 16px;color:var(--mut)}
+.empty{text-align:center;padding:48px 16px;color:var(--mut);animation:fadeIn .3s var(--ease)}
+.empty .logo{width:56px;height:56px;border-radius:16px;margin:0 auto 14px;display:grid;place-items:center;background:var(--hover);color:var(--fg)}.empty .logo svg{width:26px;height:26px}
+@keyframes fadeIn{from{opacity:0}}
 .empty h2{font-size:17px;font-weight:500;color:var(--fg);margin:0 0 6px}
 
 /* boutons & champs */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:42px;padding:0 16px;border-radius:11px;border:1px solid var(--line);background:var(--surface);cursor:pointer;font-weight:500;font-size:14px;white-space:nowrap}
 .btn:hover{background:var(--hover)}
+.btn,.tpl,.chip,.icon,.seg button,.tabs button{transition:transform .12s,background .15s,border-color .15s,color .15s,box-shadow .15s}
+.btn:active:not(:disabled),.toggle:active,.tpl:active:not([disabled]),.chip:active,.icon:active{transform:scale(.96)}
+.item{transition:background .15s}.item:active{background:var(--hover)}
+.btn.go{background:var(--ok);border-color:var(--ok);color:#fff}
+.btn.go:hover{background:color-mix(in srgb,var(--ok) 88%,#000)}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .btn.ghost{border-color:transparent;background:transparent;color:var(--mut)}
 .btn.danger{color:var(--err)}
@@ -109,15 +149,46 @@ details[open] summary::before{transform:rotate(45deg)}
 dialog{border:0;padding:0;background:var(--surface);color:var(--fg);width:100%;max-width:560px;max-height:88vh;border-radius:20px 20px 0 0;margin:auto auto 0;overflow:hidden;display:flex;flex-direction:column}
 dialog:not([open]){display:none}
 dialog::backdrop{background:rgba(0,0,0,.35);backdrop-filter:blur(2px)}
-dialog[open]{animation:up .22s cubic-bezier(.2,.8,.2,1)}
-@keyframes up{from{transform:translateY(24px);opacity:0}}
+dialog[open]{animation:up .26s var(--ease)}
+@keyframes up{from{transform:translateY(40px);opacity:0}}
+dialog[open]::backdrop{animation:fadeIn .2s}
+dialog.closing{animation:down .18s ease-in forwards}
+dialog.closing::backdrop{animation:fadeOut .18s forwards}
+@keyframes down{to{transform:translateY(40px);opacity:0}}@keyframes fadeOut{to{opacity:0}}
+dialog.drag{transition:none}
+.grab{width:40px;height:5px;border-radius:99px;background:var(--line);margin:8px auto 0;flex:none}
+@media (min-width:640px){.grab{display:none}}
+.sheet-h .av{width:36px;height:36px;border-radius:11px}.sheet-h .av svg{width:18px;height:18px}
+.sheet-h .ttl{flex:1;min-width:0}
+.sheet-h .ttl h2{flex:none}
+.sheet-h .ttl small{display:block;font:12px var(--mono);color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+#pane{animation:paneIn .2s var(--ease)}
+@keyframes paneIn{from{opacity:0;transform:translateY(4px)}}
+.steps{display:grid;gap:0;margin:6px 0 14px}
+.step{display:flex;gap:12px;align-items:flex-start;padding:9px 0;position:relative}
+.step .ic{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;flex:none;border:1.5px solid var(--line);color:var(--faint);background:var(--surface);z-index:1;transition:.25s}
+.step .ic svg{width:14px;height:14px}
+.step:not(:last-child)::before{content:"";position:absolute;left:11.25px;top:33px;bottom:-9px;width:1.5px;background:var(--line)}
+.step.on .ic{border-color:var(--fg);color:var(--fg)}
+.step.done .ic{border-color:var(--ok);background:var(--ok);color:#fff}
+.step.fail .ic{border-color:var(--err);background:var(--err);color:#fff}
+.step b{display:block;font-weight:500;font-size:14px}.step:not(.on):not(.done):not(.fail) b{color:var(--mut)}
+.step small{display:block;font:12px var(--mono);color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:calc(100vw - 110px)}
+.prog{height:6px;border-radius:99px;background:var(--hover);overflow:hidden;margin:4px 0 6px}
+.prog i{display:block;height:100%;width:0;border-radius:inherit;background:var(--fg);transition:width .4s var(--ease)}
+.prog.ok i{background:var(--ok)}.prog.err i{background:var(--err)}
+.prog.ind i{width:35%!important;animation:ind 1.3s ease-in-out infinite}
+@keyframes ind{from{transform:translateX(-100%)}to{transform:translateX(290%)}}
+.tail{font:11.5px/1.5 var(--mono);color:var(--mut);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;height:132px;overflow:auto;white-space:pre-wrap;word-break:break-all}
+.done-pop{animation:pop .35s var(--ease)}@keyframes pop{0%{transform:scale(.85)}60%{transform:scale(1.06)}}
 @media (min-width:640px){dialog{border-radius:20px;margin:auto}}
 .sheet-h{display:flex;align-items:center;gap:10px;padding:16px 16px 12px 20px}
 .sheet-h h2{font-size:17px;font-weight:600;margin:0;flex:1;letter-spacing:-.01em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sheet-b{padding:0 20px 24px;overflow:auto}
 .tabs{display:flex;gap:4px;padding:3px;overflow-x:auto;scrollbar-width:none;background:var(--hover);border-radius:11px;margin:4px 0 16px}
 .tabs button{flex:1 0 auto;padding:0 8px;height:34px;border:0;border-radius:8px;background:transparent;color:var(--mut);cursor:pointer;font-size:13px;white-space:nowrap;font-weight:500}
-.tabs button.on{background:var(--surface);color:var(--fg);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.tabs button.on{background:var(--sel);color:var(--fg);box-shadow:0 1px 3px rgba(0,0,0,.1)}
+.tabs button:not(.on):hover{color:var(--fg)}
 .crumbs{display:flex;align-items:center;gap:2px;flex-wrap:wrap;font:13px var(--mono);color:var(--mut);margin:0 0 10px}
 .crumbs button{border:0;background:none;padding:4px 6px;border-radius:7px;cursor:pointer;color:inherit;font:inherit}
 .crumbs button:last-child{color:var(--fg);font-weight:600}
@@ -148,8 +219,9 @@ dialog[open]{animation:up .22s cubic-bezier(.2,.8,.2,1)}
 .dbg td.num{text-align:right}
 .dbg th.pk::after{content:" 🔑";font-size:10px}
 .seg{display:inline-flex;gap:2px;padding:3px;background:var(--hover);border-radius:10px}
+.seg button{display:inline-flex;align-items:center;justify-content:center;gap:6px}.seg button svg{width:15px;height:15px}
 .seg button{border:0;background:none;padding:5px 12px;border-radius:7px;cursor:pointer;color:var(--mut);font-size:13px;font-weight:500}
-.seg button.on{background:var(--surface);color:var(--fg);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.seg button.on{background:var(--sel);color:var(--fg);box-shadow:0 1px 3px rgba(0,0,0,.1)}
 .rowf label.f small{color:var(--faint);font-weight:400;margin-left:6px;font-family:var(--mono)}
 .rowf .nul{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--mut);margin-top:4px}
 pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11px;padding:12px;font:12px/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;height:52vh;overflow:auto}
@@ -179,8 +251,8 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
 .check input.switch{width:40px;height:24px}
 .switch:checked{background:var(--ok)}.switch:checked::after{left:19px}
 .ips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 4px}
-.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translate(-50%,20px);opacity:0;background:var(--accent);color:var(--on-accent);padding:10px 16px;border-radius:12px;font-size:14px;max-width:calc(100vw - 32px);z-index:99;transition:.2s;pointer-events:none}
-.toast.show{opacity:1;transform:translate(-50%,0)}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translate(-50%,20px) scale(.96);opacity:0;box-shadow:0 8px 24px rgba(0,0,0,.18);background:var(--accent);color:var(--on-accent);padding:10px 16px;border-radius:12px;font-size:14px;max-width:calc(100vw - 32px);z-index:99;transition:.2s;pointer-events:none}
+.toast.show{opacity:1;transform:translate(-50%,0) scale(1)}
 .toast.err{background:var(--err);color:#fff}
 .spin{animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
 
@@ -230,11 +302,45 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
 .tpl{border:1px solid var(--line);border-radius:12px;padding:12px;cursor:pointer;background:var(--surface);text-align:left;font:inherit;color:inherit}
 .tpl:hover{background:var(--hover)}
 .tpl.sel{border-color:var(--fg);box-shadow:0 0 0 1px var(--fg) inset}
+.kind .tpl{display:flex;gap:14px;align-items:flex-start}.kind .tpl .grow>b{font-size:15.5px}.kind .tpl .av{margin-top:2px}
+.kind .tpl.node:hover{border-color:color-mix(in srgb,var(--node) 50%,var(--line))}.kind .tpl.ct:hover{border-color:color-mix(in srgb,var(--ct) 50%,var(--line))}
+.kind .tpl ul{margin:8px 0 0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:4px}
+.kind .tpl li{font-size:11.5px;color:var(--mut);border:1px solid var(--line);border-radius:99px;padding:1px 8px}
 .tpl b{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600}
 .tpl span{display:block;font-size:12.5px;color:var(--mut);margin-top:4px;line-height:1.4}
 .secret{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font:12.5px var(--mono)}
 .secret:last-child{border-bottom:0}
 .news li{margin:6px 0;font-size:14px}
+/* tablette et grand écran : apps en grille, feuilles plus larges, panneau latéral en paysage */
+@media (min-width:720px){
+  .wrap{max-width:980px;padding:0 24px}
+  #apps .list{display:grid;grid-template-columns:1fr 1fr;gap:10px;background:none;border:0;overflow:visible}
+  #apps .list .item{border:1px solid var(--line);border-radius:var(--r);background:var(--surface);padding:16px}
+  #apps .list .item+.item{border-top:1px solid var(--line)}
+  #apps .list .item:hover{border-color:var(--faint)}
+  .overview{gap:12px}.ov{padding:12px 16px}.ov b{font-size:24px}
+  .bar .seg{flex:0 1 420px}
+  .kind{grid-template-columns:1fr 1fr}
+  .start{max-width:720px}
+  .tpls{grid-template-columns:repeat(3,1fr)}
+  dialog{max-width:720px;max-height:90vh}
+  .sheet-b{padding:0 28px 28px}.sheet-h{padding:20px 20px 14px 28px}
+  pre,.tail{font-size:12.5px}
+  .stats{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+}
+@media (min-width:1500px){
+  .wrap{max-width:1240px}
+  #apps .list{grid-template-columns:repeat(3,1fr)}
+}
+@media (min-width:1100px){
+  dialog{margin:0 0 0 auto;height:100vh;max-height:100vh;max-width:640px;border-radius:20px 0 0 20px}
+  dialog[open]{animation:side .26s var(--ease)}
+  dialog.closing{animation:sideOut .18s ease-in forwards}
+  @keyframes side{from{transform:translateX(60px);opacity:0}}
+  @keyframes sideOut{to{transform:translateX(60px);opacity:0}}
+  pre{height:calc(100vh - 330px)}
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after,dialog::backdrop{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 </style>
 </head>
 <body>
@@ -275,6 +381,10 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
   <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
   <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></symbol>
   <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></symbol>
   <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3.5l8.5 4.5-8.5 4.5L3.5 8z"/><path d="M3.5 12l8.5 4.5 8.5-4.5M3.5 16l8.5 4.5 8.5-4.5"/></symbol>
   <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></symbol>
 </svg>
@@ -282,18 +392,22 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
 <nav id="nav" aria-label="Menu">
   <div class="nb">droidnode</div>
   <button class="ni on" data-go="apps"><svg><use href="#i-box"/></svg>Apps<span class="cnt" id="navApps"></span></button>
-  <button class="ni" data-go="containers"><svg><use href="#i-layers"/></svg>Conteneurs</button>
+  <div class="nh">Créer</div>
+  <button class="ni" data-go="addNode"><svg><use href="#i-code"/></svg>App Node.js</button>
+  <button class="ni" data-go="addCt"><svg><use href="#i-layers"/></svg>Conteneur (image Docker)</button>
+  <div class="nh">Services</div>
+  <button class="ni" data-go="containers"><svg><use href="#i-layers"/></svg>Conteneurs<span class="cnt ct" id="navCt"></span></button>
   <button class="ni" data-go="db"><svg><use href="#i-db"/></svg>Bases de données</button>
+  <div class="nh">Accès</div>
   <button class="ni" data-go="net"><svg><use href="#i-wifi"/></svg>Réseau et partages</button>
   <button class="ni" data-go="internet"><svg><use href="#i-globe"/></svg>Accès Internet</button>
   <button class="ni" data-go="git"><svg><use href="#i-key"/></svg>Comptes Git</button>
+  <div class="nh">Entretien</div>
+  <button class="ni" data-go="updateAll"><svg><use href="#i-pull"/></svg>Tout mettre à jour</button>
   <button class="ni" data-go="backups"><svg><use href="#i-archive"/></svg>Sauvegardes</button>
   <button class="ni" data-go="alerts"><svg><use href="#i-bell"/></svg>Alertes (Telegram, Discord…)</button>
   <button class="ni" data-go="journal"><svg><use href="#i-journal"/></svg>Journal du démon</button>
   <button class="ni" data-go="system"><svg><use href="#i-cog"/></svg>Système et téléphone</button>
-  <div class="sep"></div>
-  <button class="ni" data-go="add"><svg><use href="#i-plus"/></svg>Ajouter une app</button>
-  <button class="ni" data-go="updateAll"><svg><use href="#i-pull"/></svg>Tout mettre à jour (Git)</button>
   <div class="foot" id="navFoot"></div>
 </nav>
 <div id="navShade"></div>
@@ -316,13 +430,16 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
       <div class="row"><input id="tokIn" class="grow" placeholder="token" autocomplete="off"><button class="btn primary" id="tokBtn">Valider</button></div>
     </div>
   </div>
+  <div id="appsBar"></div>
   <div id="apps"></div>
 </main>
 
-<dialog id="dlg"><div class="sheet-h"><h2 id="dlgT"></h2><button class="icon" id="dlgX" aria-label="Fermer"><svg><use href="#i-x"/></svg></button></div><div class="sheet-b" id="dlgB"></div></dialog>
+<dialog id="dlg"><div class="grab" id="dlgGrab"></div><div class="sheet-h" id="dlgH"><span id="dlgI"></span><div class="ttl"><h2 id="dlgT"></h2><small id="dlgS" hidden></small></div><button class="icon" id="dlgX" aria-label="Fermer"><svg><use href="#i-x"/></svg></button></div><div class="sheet-b" id="dlgB"></div></dialog>
 <div class="toast" id="toast"></div>
 
 <script>
+// thème choisi (Système → Apparence) ; par défaut celui du téléphone
+try { const th = localStorage.getItem('dn_theme'); if (th === 'light' || th === 'dark') document.documentElement.dataset.theme = th; } catch (_) {}
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ic = (n, cls = '') => `<svg class="${cls}"><use href="#i-${n}"/></svg>`;
@@ -398,29 +515,101 @@ async function loadGit() {
 }
 
 let lastRefresh = 0;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const kindOf = (a) => (a && a.container ? 'ct' : 'node');
+const statusClass = (a) => (a.busy ? 'busy' : a.installError || (a.health && a.health.ok === false) ? 'crashed' : a.status);
+/** Icône du type d'app (Node.js ou conteneur), avec son état en pastille. */
+const avatar = (a, dot = true) => `<span class="av ${kindOf(a)}">${ic(a && a.container ? 'layers' : 'code')}${dot && a ? `<span class="dot ${esc(statusClass(a))}"></span>` : ''}</span>`;
+const kindAvatar = (k) => `<span class="av ${k}">${ic(k === 'ct' ? 'layers' : 'code')}</span>`;
+/** D'où vient l'app : image, dépôt, archive, paquet, dossier… */
+const origin = (a) => (a.container ? a.container.ref
+  : a.repo ? a.repo.replace(/^https?:\/\/(www\.)?/, '').replace(/\.git$/, '')
+  : a.source ? ({ archive: 'archive ' + (a.source.file || ''), url: a.source.url, npm: 'npm ' + a.source.npm, local: a.source.path }[a.source.type] || '')
+  : a.template ? 'modèle ' + a.template : a.dir);
+const mainPort = (a) => (a.ports && a.ports[0] ? a.ports[0].port : a.status === 'running' ? a.port : null);
+/** Les deux façons d'ajouter, présentées pareil partout (accueil vide, bouton ＋, menu). */
+const kindCards = () => `<div class="kind">
+  <button class="tpl node" data-k="node">${kindAvatar('node')}<div class="grow"><b>App Node.js</b><span>Votre code JavaScript : installé, lancé et mis à jour comme sur un ordinateur.</span>
+    <ul><li>Dépôt Git</li><li>Modèle</li><li>Archive</li><li>npm</li><li>Dossier</li></ul></div></button>
+  <button class="tpl ct" data-k="ct" ${info.containers === false ? 'disabled' : ''}>${kindAvatar('ct')}<div class="grow"><b>Conteneur</b><span>${info.containers === false ? 'Indisponible sur cet appareil (proot introuvable).' : 'N’importe quelle image Docker, sans root ni machine virtuelle.'}</span>
+    <ul><li>EJBCA</li><li>Nginx</li><li>Redis</li><li>MariaDB</li><li>n8n</li><li>Debian…</li></ul></div></button>
+</div>`;
+const pickKind = (e) => { const it = e.target.closest('.kind .tpl'); if (!it || it.disabled) return false; if (it.dataset.k === 'ct') openAddContainer(); else openAddNode(); return true; };
+
+let filter = 'all'; let query = '';
+try { filter = localStorage.getItem('dn_filter') || 'all'; } catch (_) {}
+const shown = new Set(); let painted = false;
+
+function drawBar() {
+  const bar = $('#appsBar');
+  if (!apps.length) { bar.innerHTML = ''; return; }
+  if (!$('#flt', bar)) {
+    bar.innerHTML = `<div class="overview">
+        <button class="ov tpl" data-f="all"><b id="ovRun"></b><span>en ligne</span></button>
+        <button class="ov tpl node" data-f="node"><b id="ovNode"></b><span>apps Node.js</span></button>
+        <button class="ov tpl ct" data-f="ct"><b id="ovCt"></b><span>conteneurs</span></button></div>
+      <div class="bar"><div class="seg" id="flt"><button data-f="all">Tout<b id="fAll"></b></button><button data-f="node">Node.js<b id="fNode"></b></button><button data-f="ct">Conteneurs<b id="fCt"></b></button></div>
+        <input id="appQ" type="search" placeholder="Rechercher…" autocomplete="off" autocapitalize="off" spellcheck="false" hidden></div>`;
+    bar.onclick = (e) => {
+      const f = e.target.closest('[data-f]'); if (!f) return;
+      filter = f.dataset.f; try { localStorage.setItem('dn_filter', filter); } catch (_) {}
+      shown.clear(); refresh();
+    };
+    $('#appQ', bar).oninput = (e) => { query = e.target.value.trim().toLowerCase(); shown.clear(); refresh(); };
+  }
+  const n = apps.filter((a) => !a.container).length; const c = apps.length - n;
+  $('#ovRun', bar).textContent = `${apps.filter((a) => a.status === 'running').length}/${apps.length}`;
+  $('#ovNode', bar).textContent = n; $('#ovCt', bar).textContent = c;
+  $('#fAll', bar).textContent = apps.length; $('#fNode', bar).textContent = n; $('#fCt', bar).textContent = c;
+  bar.querySelectorAll('#flt button').forEach((x) => x.classList.toggle('on', x.dataset.f === filter));
+  $('#appQ', bar).hidden = apps.length < 5 && !query;
+}
+
 async function refresh() {
   lastRefresh = Date.now();
   try { [apps, netState, tunState] = await Promise.all([api('GET', '/api/apps'), api('GET', '/api/network'), api('GET', '/api/tunnels').catch(() => tunState)]); $('#login').hidden = true; } catch (_) { return; }
   const el = $('#apps');
+  const running = apps.filter((a) => a.status === 'running').length;
+  $('#navApps').textContent = apps.length ? `${running}/${apps.length}` : '';
+  const cts = apps.filter((a) => a.container).length;
+  $('#navCt').textContent = cts || '';
+  drawBar();
   if (!apps.length) {
-    el.innerHTML = `<div class="empty"><h2>Aucun serveur</h2><p>Ajoutez une app Node.js (dépôt Git, modèle…) ou un conteneur<br>(n’importe quelle image Docker) pour la faire tourner en arrière-plan.</p><br><button class="btn primary" onclick="openAdd()">${ic('plus')}Ajouter une app</button></div>`;
+    if (el.dataset.empty) return; // déjà affiché : pas de nouvelle animation
+    el.dataset.empty = 1;
+    el.innerHTML = `<div class="empty"><div class="logo">${ic('box')}</div><h2>Bienvenue dans DroidNode</h2><p>Faites tourner vos serveurs sur le téléphone, en arrière-plan.<br>Que voulez-vous ajouter ?</p><div class="start">${kindCards()}</div></div>`;
     return;
   }
-  const running = apps.filter((a) => a.status === 'running').length;
-  $('#navApps').textContent = `${running}/${apps.length}`;
-  el.innerHTML = `<div class="section">${apps.length} app${apps.length > 1 ? 's' : ''} · ${running} en ligne</div><div class="list">${apps.map((a) => {
+  delete el.dataset.empty;
+  const list = apps.filter((a) => (filter === 'all' || kindOf(a) === filter)
+    && (!query || `${a.name} ${origin(a)}`.toLowerCase().includes(query)));
+  if (!list.length) {
+    el.innerHTML = `<div class="empty" style="padding:36px 16px"><p>${query ? `Aucune app ne correspond à « ${esc(query)} ».` : filter === 'ct' ? 'Aucun conteneur pour l’instant.' : 'Aucune app Node.js pour l’instant.'}</p>
+      ${query ? '' : `<button class="btn" data-add="${filter}">${ic('plus')}${filter === 'ct' ? 'Nouveau conteneur' : 'Nouvelle app Node.js'}</button>`}</div>`;
+    return;
+  }
+  let k = 0;
+  el.innerHTML = `<div class="section">${list.length} ${filter === 'ct' ? 'conteneur' : 'app'}${list.length > 1 ? 's' : ''} · ${list.filter((a) => a.status === 'running').length} en ligne</div><div class="list">${list.map((a) => {
     const sick = a.health && a.health.ok === false;
-    const meta = [a.busy ? a.busy + '…' : a.installError ? 'installation échouée' : sick ? 'ne répond pas' : STATUS[a.status] || a.status, portsText(a),
+    const meta = [a.busy ? a.busy + '…' : a.installError ? (a.container ? 'création échouée' : 'installation échouée') : sick ? 'ne répond pas' : STATUS[a.status] || a.status, portsText(a),
       a.stats ? `${a.stats.cpu} % · ${Math.round(a.stats.rssMb)} Mo` : '', a.status === 'running' ? dur(a.uptime) : ''].filter(Boolean).map(esc).join(' · ');
     const on = a.status === 'running' || a.status === 'restarting';
-    return `<div class="item" data-n="${esc(a.name)}">
-      <span class="dot ${a.busy ? 'busy' : a.installError || (a.health && a.health.ok === false) ? 'crashed' : esc(a.status)}"></span>
-      <div class="grow"><div class="title">${a.container ? '<span class="tag">conteneur</span>' : ''}${esc(a.name)}</div><div class="sub">${meta}${shareOf(a.name)?.enabled ? ' · wi-fi' : ''}${tunnelOf(a.name)?.url ? ' · internet' : ''}${a.updateAvailable ? ' · <span class="up">maj dispo</span>' : ''}${(a.requiredSecrets || []).some((k) => !(a.secrets || {})[k]) ? ' · <span class="up">secret à fournir</span>' : ''}</div></div>
+    const fresh = !painted || !shown.has(a.name); shown.add(a.name);
+    const port = a.status === 'running' && mainPort(a);
+    return `<div class="item${fresh ? ' in' : ''}" style="--i:${fresh ? k++ : 0}" data-n="${esc(a.name)}">
+      ${avatar(a)}
+      <div class="grow"><div class="title">${esc(a.name)}</div><div class="sub">${meta}${shareOf(a.name)?.enabled ? ' · wi-fi' : ''}${tunnelOf(a.name)?.url ? ' · internet' : ''}${a.updateAvailable ? ' · <span class="up">maj dispo</span>' : ''}${(a.requiredSecrets || []).some((k2) => !(a.secrets || {})[k2]) ? ' · <span class="up">secret à fournir</span>' : ''}</div>
+        <div class="sub k">${esc(origin(a) || '')}</div></div>
+      ${port ? `<a class="toggle go" href="http://127.0.0.1:${port}/" target="_blank" rel="noopener" aria-label="Ouvrir dans le navigateur">${ic('ext')}</a>` : ''}
       <button class="toggle" data-a="${on ? 'stop' : 'start'}" aria-label="${on ? 'Arrêter' : 'Démarrer'}">${ic(on ? 'stop' : 'play')}</button>
     </div>`;
   }).join('')}</div>`;
+  painted = true;
 }
 $('#apps').addEventListener('click', (e) => {
+  if (pickKind(e)) return;
+  const add = e.target.closest('[data-add]'); if (add) { if (add.dataset.add === 'ct') openAddContainer(); else openAddNode(); return; }
+  if (e.target.closest('a.toggle')) return; // lien « ouvrir » : laissé au navigateur
   const item = e.target.closest('.item'); if (!item) return;
   const n = item.dataset.n; const t = e.target.closest('.toggle');
   if (t) { e.stopPropagation(); act(t, () => api('POST', `/api/apps/${enc(n)}/${t.dataset.a}`)); }
@@ -430,7 +619,38 @@ $('#apps').addEventListener('click', (e) => {
 // ---------- feuille ----------
 const dlg = $('#dlg'); let dlgTimer; let dlgStream = null;
 const closeStream = () => { if (dlgStream) { dlgStream.close(); dlgStream = null; } };
-function sheet(title, html) { clearInterval(dlgTimer); closeStream(); $('#dlgT').textContent = title; $('#dlgB').innerHTML = html; if (!dlg.open) dlg.showModal(); return $('#dlgB'); }
+/** Ouvre (ou remplace) la feuille. opts : { icon: html, sub: texte sous le titre } */
+function sheet(title, html, opts = {}) {
+  clearInterval(dlgTimer); closeStream();
+  if (dlg.classList.contains('closing')) { clearTimeout(closeT); dlg.classList.remove('closing'); }
+  $('#dlgT').textContent = title;
+  $('#dlgI').innerHTML = opts.icon || '';
+  const sub = $('#dlgS'); sub.textContent = opts.sub || ''; sub.hidden = !opts.sub;
+  const body = $('#dlgB'); body.innerHTML = html; body.scrollTop = 0;
+  if (!dlg.open) dlg.showModal();
+  else { body.style.animation = 'none'; void body.offsetHeight; body.style.animation = 'paneIn .2s var(--ease)'; }
+  return body;
+}
+// fermeture animée (la feuille redescend) ; une nouvelle feuille ouverte pendant ce temps l'annule
+let closeT = null;
+const realClose = HTMLDialogElement.prototype.close.bind(dlg);
+dlg.close = () => {
+  if (!dlg.open || dlg.classList.contains('closing')) return;
+  dlg.classList.add('closing');
+  closeT = setTimeout(() => { dlg.classList.remove('closing'); dlg.style.transform = ''; realClose(); }, 170);
+};
+// glisser la feuille vers le bas pour la fermer (téléphone)
+(() => {
+  let y0 = null; let dy = 0;
+  const start = (e) => { if (window.innerWidth >= 640) return; y0 = e.touches[0].clientY; dy = 0; dlg.classList.add('drag'); };
+  const move = (e) => { if (y0 == null) return; dy = Math.max(0, e.touches[0].clientY - y0); dlg.style.transform = `translateY(${dy}px)`; };
+  const end = () => {
+    if (y0 == null) return; y0 = null; dlg.classList.remove('drag');
+    if (dy > 90) dlg.close();
+    else { dlg.style.transition = 'transform .2s var(--ease)'; dlg.style.transform = ''; setTimeout(() => { dlg.style.transition = ''; }, 220); }
+  };
+  for (const h of [$('#dlgGrab'), $('#dlgH')]) { h.addEventListener('touchstart', start, { passive: true }); h.addEventListener('touchmove', move, { passive: true }); h.addEventListener('touchend', end); }
+})();
 $('#dlgX').onclick = () => dlg.close();
 dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
 dlg.addEventListener('close', () => { clearInterval(dlgTimer); closeStream(); refresh(); });
@@ -438,7 +658,8 @@ dlg.addEventListener('close', () => { clearInterval(dlgTimer); closeStream(); re
 // ---------- détail d'une app ----------
 function openApp(n, tab = 'logs') {
   const a = apps.find((x) => x.name === n); if (!a) return;
-  const u = '/api/apps/' + enc(n); const on = a.status === 'running';
+  const u = '/api/apps/' + enc(n); const on = a.status === 'running' || a.status === 'restarting';
+  const port = a.status === 'running' && mainPort(a);
   const b = sheet(n, `
     ${a.installError ? `<div class="card" style="margin:0 0 12px;border-color:var(--err)"><b>L’installation a échoué</b>
       <p class="hint" style="margin:6px 0 10px">${esc(a.installError)}<br>Détails dans les logs ci-dessous. Corrigez si besoin les Réglages, puis réessayez.</p>
@@ -448,7 +669,8 @@ function openApp(n, tab = 'logs') {
     ${a.lastUpdate && a.lastUpdate.rolledBack && a.lastUpdate.error ? `<div class="card errbox" style="margin:0 0 12px"><b>${ic('undo')} Mise à jour annulée automatiquement</b>
       <p class="hint" style="margin:6px 0 0">${esc(a.lastUpdate.to.slice(0, 7))} : ${esc(a.lastUpdate.error)}. L’app est revenue à ${esc(a.lastUpdate.from.slice(0, 7))} et fonctionne.</p></div>` : ''}
     <div class="actions">
-      <button class="btn" id="aRun">${ic(on ? 'stop' : 'play')}${on ? 'Arrêter' : 'Démarrer'}</button>
+      <button class="btn ${on ? '' : 'go'}" id="aRun">${ic(on ? 'stop' : 'play')}${on ? 'Arrêter' : 'Démarrer'}</button>
+      ${port ? `<a class="btn" href="http://127.0.0.1:${port}/" target="_blank" rel="noopener">${ic('ext')}Ouvrir</a>` : ''}
       <button class="btn" id="aRestart">${ic('restart')}Redémarrer</button>
       ${a.repo || a.container ? `<button class="btn" id="aPull">${ic('pull')}${a.container ? 'Mettre à jour l’image' : 'Mettre à jour'}</button>` : ''}
       ${!a.repo && a.source ? `<button class="btn" id="aSrc">${ic(a.source.type === 'archive' ? 'upload' : 'pull')}${{ archive: 'Nouvelle archive', url: 'Mettre à jour', npm: 'Mettre à jour', local: 'Synchroniser' }[a.source.type]}</button>` : ''}
@@ -456,7 +678,7 @@ function openApp(n, tab = 'logs') {
     ${a.ports && a.ports.length ? `<div class="row" style="margin:0 0 12px;align-items:flex-start"><p class="hint grow" style="margin:0">Ouvert sur :<br>${portLinks(a)}</p>
       <button class="btn sm" id="aDiag">Vitesse</button></div>` : ''}
     <div class="tabs"><button data-t="logs">Logs</button><button data-t="act">Activité</button>${a.container ? '<button data-t="ct">Conteneur</button>' : '<button data-t="git">Git</button>'}<button data-t="files">Fichiers</button>${a.database && a.database.enabled ? '<button data-t="db">Base</button>' : ''}<button data-t="term">Terminal</button><button data-t="tasks">Tâches${a.tasks ? ` <span class="badge">${a.tasks}</span>` : ''}</button><button data-t="settings">Réglages</button></div>
-    <div id="pane"></div>`);
+    <div id="pane"></div>`, { icon: avatar(a), sub: `${a.busy ? a.busy + '…' : STATUS[a.status] || a.status} · ${origin(a) || ''}` });
   $('#aRun', b).onclick = (e) => act(e.currentTarget, () => api('POST', `${u}/${on ? 'stop' : 'start'}`)).then(() => setTimeout(() => openApp(n, cur), 150));
   $('#aRetry', b) && ($('#aRetry', b).onclick = (e) => act(e.currentTarget, () => api('POST', u + '/reinstall'), 'Installation réussie').then(async () => { apps = await api('GET', '/api/apps').catch(() => apps); openApp(n, 'logs'); }));
   $('#aDiag', b) && ($('#aDiag', b).onclick = () => openDiag(n));
@@ -481,6 +703,7 @@ function openApp(n, tab = 'logs') {
   let cur = tab;
   const show = (t) => {
     cur = t; clearInterval(dlgTimer); closeStream();
+    const pane = $('#pane', b); pane.style.animation = 'none'; void pane.offsetHeight; pane.style.animation = '';
     b.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x.dataset.t === t));
     const tb = b.querySelector('.tabs'); const on = tb.querySelector('.on'); // onglet actif toujours visible (petits écrans)
     if (on) tb.scrollLeft = Math.max(0, Math.min(tb.scrollLeft, on.offsetLeft - 3), on.offsetLeft + on.offsetWidth + 3 - tb.clientWidth);
@@ -1312,14 +1535,14 @@ async function openContainers() {
     <p class="hint" style="margin-top:0">N’importe quelle image Docker (Docker Hub, ghcr.io, quay.io…) lancée sur le téléphone, sans root ni machine virtuelle. Chaque conteneur est une app comme les autres : logs, redémarrage, Wi-Fi, accès Internet, sauvegardes.</p>
     ${st.available ? '' : '<div class="card errbox"><b>Indisponible sur cet appareil</b><p class="hint" style="margin:6px 0 0">proot est introuvable. Il est inclus dans l’app Android ; sur un ordinateur, installez le paquet <code>proot</code>.</p></div>'}
     <dl class="kv"><dt>Processeur</dt><dd>${esc(st.platform)}</dd><dt>proot</dt><dd>${st.proot ? esc(st.proot.version || 'présent') : '—'}</dd><dt>Cache</dt><dd>${fmtBytes(st.cache.size)} · ${st.cache.layers} couche(s)</dd></dl>
-    <div class="list">${list.map((a) => `<div class="item" data-n="${esc(a.name)}"><span class="dot ${esc(a.busy ? 'busy' : a.installError ? 'crashed' : a.status)}"></span>
-      <div class="grow"><div class="title">${esc(a.name)}</div><div class="sub">${esc(a.container.ref)}</div></div></div>`).join('') || '<p class="hint">Aucun conteneur pour l’instant.</p>'}</div>
+    <div class="list">${list.map((a, i) => `<div class="item in" style="--i:${i}" data-n="${esc(a.name)}">${avatar(a)}
+      <div class="grow"><div class="title">${esc(a.name)}</div><div class="sub">${esc(STATUS[a.status] || a.status)}${a.container.image ? ' · ' + fmtBytes(a.container.image.size) : ''}</div><div class="sub k">${esc(a.container.ref)}</div></div></div>`).join('') || '<p class="hint" style="padding:14px">Aucun conteneur pour l’instant.</p>'}</div>
     <div class="actions" style="margin-top:12px"><button class="btn primary" id="kNew" ${st.available ? '' : 'disabled'}>${ic('plus')}Nouveau conteneur</button><button class="btn" id="kPrune">Nettoyer le cache</button></div>
     <div class="card" style="margin-top:16px"><h3>Bon à savoir</h3><p class="hint" style="margin:0">
       • Il faut une image publiée pour <b>${esc(st.platform)}</b> (la plupart des images officielles le sont).<br>
       • Les ports &lt; 1024 sont interdits sans root : ils sont décalés de 2000 (80 → 2080, 443 → 2443).<br>
       • Pas de systemd ni de réseau séparé : un conteneur = un service. Plusieurs services ? Créez plusieurs conteneurs, ils se joignent en <code>127.0.0.1</code>.<br>
-      • Plus lent qu’un vrai Docker pour l’écriture de nombreux fichiers (installation de paquets), à vitesse normale ensuite.</p></div>`);
+      • Plus lent qu’un vrai Docker pour l’écriture de nombreux fichiers (installation de paquets), à vitesse normale ensuite.</p></div>`, { icon: kindAvatar('ct'), sub: `${list.length} conteneur${list.length > 1 ? 's' : ''} · ${st.platform}` });
   $('#kNew', b).onclick = () => openAddContainer();
   $('#kPrune', b).onclick = (e) => act(e.currentTarget, () => api('POST', '/api/containers/prune'), (r) => r.removed ? `${fmtBytes(r.freed)} libérés` : 'Rien à nettoyer').then(() => openContainers());
   b.querySelector('.list').onclick = (e) => { const it = e.target.closest('.item'); if (it) openApp(it.dataset.n); };
@@ -1346,7 +1569,7 @@ async function openAddContainer(preset) {
       <label class="check"><input type="checkbox" name="start" checked>Démarrer après la création</label>
       <button class="btn primary block" id="ctBtn" ${st.available ? '' : 'disabled'}>Créer le conteneur</button>
       <p class="hint">${st.available ? 'Le téléchargement de l’image peut prendre plusieurs minutes (affiché dans les logs).' : 'Conteneurs indisponibles sur cet appareil (proot introuvable).'}</p>
-    </form>`);
+    </form>`, { icon: kindAvatar('ct'), sub: 'Docker Hub, ghcr.io, quay.io…' });
   const f = $('#fCt', b); const infoEl = $('#ctInfo', b); let t; let seq = 0; let sug = null;
   const autoName = (img) => { if (!f.name.value || f.name.dataset.auto) { f.name.value = img.replace(/^.*\//, '').replace(/[:@].*$/, '').replace(/[^\w.-]/g, '-') || 'conteneur'; f.name.dataset.auto = 1; } };
   f.name.oninput = () => delete f.name.dataset.auto;
@@ -1378,25 +1601,153 @@ async function openAddContainer(preset) {
     const body = { name: d.get('name').trim(), image: d.get('image').trim(), port: d.get('port') || undefined, env, cmd: d.get('cmd').trim() || undefined,
       volumes: d.get('volumes'), start: !!d.get('start'), autostart: !!d.get('autostart') };
     if (!body.image) return toast('Indiquez une image', true);
-    const poll = setInterval(refresh, 1500);
-    const r = await act($('#ctBtn', b), () => api('POST', '/api/apps', body), `Conteneur « ${body.name} » créé`);
-    clearInterval(poll);
-    apps = await api('GET', '/api/apps').catch(() => apps);
-    // réussi : ses logs (démarrage) ; échoué : ses logs aussi, pour voir pourquoi
-    if (apps.some((a) => a.name === body.name)) openApp(body.name, 'logs');
-    void r;
+    runInstall(body, 'ct', $('#ctBtn', b));
   };
+}
+
+// ---------- installation suivie en direct (app Node.js ou conteneur) ----------
+const STEPS = {
+  ct: [
+    { id: 'read', t: 'Lecture de l’image', re: /lecture du registre|Variante/i },
+    { id: 'dl', t: 'Téléchargement des couches', re: /Téléchargement de la couche|déjà présente|… \d+ %/ },
+    { id: 'fs', t: 'Création du système de fichiers', re: /Création du système de fichiers|extraite/ },
+    { id: 'run', t: 'Démarrage', re: /Démarrage du conteneur|Ports < 1024/ },
+  ],
+  node: [
+    { id: 'src', t: 'Récupération du code', re: /git clone|Téléchargement|archive|Synchronis|copi/i },
+    { id: 'deps', t: 'Dépendances (npm install)', re: /\$ npm (ci|install)|Pas de package\.json/ },
+    { id: 'build', t: 'Build', re: /\$ (npm run build|.*build)/ },
+    { id: 'run', t: 'Démarrage', re: /Démarrage :/ },
+  ],
+};
+const cleanLine = (l) => l.replace(/^\[droidnode [^\]]+\]\s*/, '').trim();
+
+/**
+ * Lance l'ajout et montre chaque étape en direct (logs de l'app), avec une barre de progression
+ * pour les conteneurs (couches téléchargées puis extraites). Une erreur immédiate (nom déjà pris,
+ * image invalide…) laisse le formulaire ouvert.
+ */
+async function runInstall(body, kind, btn) {
+  const before = apps.find((a) => a.name === body.name);
+  // nom déjà pris par une app qui marche : on le dit tout de suite, le formulaire reste rempli
+  if (before && !before.installError) { toast(`« ${body.name} » existe déjà : choisissez un autre nom`, true); return; }
+  const html = btn.innerHTML; btn.disabled = true; btn.innerHTML = ic('loader', 'spin');
+  let settled = false; let result = null; let error = null;
+  const req = api('POST', '/api/apps', body).then((r) => { result = r; }, (e) => { error = e; }).finally(() => { settled = true; });
+  // une ancienne tentative ratée du même nom est remplacée : on attend que la nouvelle soit en cours
+  const exists = async () => (await api('GET', '/api/apps').catch(() => apps)).some((a) => a.name === body.name && (!before || a.busy || !a.installError));
+  let created = false;
+  while (!settled && !created) { await wait(300); created = await exists(); }
+  if (!created) created = await exists();
+  if (!created) { btn.disabled = false; btn.innerHTML = html; toast(error ? error.message : 'Échec', true); return; }
+
+  const steps = STEPS[kind].filter((x) => body.start !== false || x.id !== 'run');
+  const subj = body.image || body.repo || (body.template && 'modèle ' + body.template) || (body.npm && 'npm ' + body.npm) || body.archiveName || body.archiveUrl || body.local || body.dir || '';
+  const b = sheet(body.name, `
+    <div class="steps">${steps.map((x) => `<div class="step" data-s="${x.id}"><span class="ic"></span><div class="grow"><b>${esc(x.t)}</b><small></small></div></div>`).join('')}</div>
+    <div class="prog ind" id="iProg"><i></i></div>
+    <p class="hint" id="iMsg" style="margin:0 2px 12px">${kind === 'ct' ? 'Le téléchargement peut prendre plusieurs minutes pour une grosse image. Vous pouvez fermer : il continue en arrière-plan.' : 'Vous pouvez fermer : l’installation continue en arrière-plan.'}</p>
+    <div class="tail" id="iTail"></div>
+    <div class="actions" style="margin-top:14px" id="iAct"></div>`, { icon: kindAvatar(kind), sub: `${kind === 'ct' ? 'Création du conteneur' : 'Installation'} · ${subj}` });
+  const prog = $('#iProg', b); const tail = $('#iTail', b);
+  $('#iAct', b).innerHTML = `<button class="btn" id="iBg">Continuer en arrière-plan</button>`;
+  $('#iBg', b).onclick = () => dlg.close();
+  let cur = -1; let pct = 0; const reached = new Set([0]);
+  const setStep = (i, state = 'on', detail) => {
+    b.querySelectorAll('.step').forEach((el, k) => {
+      el.classList.toggle('done', k < i || (k === i && state === 'done'));
+      el.classList.toggle('on', k === i && state === 'on');
+      el.classList.toggle('fail', k === i && state === 'fail');
+      const icn = el.querySelector('.ic');
+      const want = el.classList.contains('done') ? 'check' : el.classList.contains('fail') ? 'x' : el.classList.contains('on') ? 'loader' : '';
+      if (icn.dataset.w !== want) { icn.dataset.w = want; icn.innerHTML = want ? ic(want, want === 'loader' ? 'spin' : '') : ''; }
+    });
+    if (detail != null && b.querySelectorAll('.step')[i]) b.querySelectorAll('.step')[i].querySelector('small').textContent = detail;
+  };
+  const setPct = (v) => { pct = Math.max(pct, Math.min(100, v)); prog.classList.remove('ind'); prog.firstChild.style.width = pct + '%'; };
+  setStep(0);
+  const feed = (text) => {
+    for (const raw of text.split('\n')) {
+      const line = cleanLine(raw); if (!line) continue;
+      tail.textContent += line + '\n';
+      for (let i = Math.max(0, cur); i < steps.length; i++) if (steps[i].re.test(line)) { if (i !== cur) { cur = i; reached.add(i); setStep(i); } break; }
+      if (cur >= 0) setStep(cur, 'on', line.slice(0, 140));
+      if (kind === 'ct') {
+        let m = line.match(/couche (\d+)\/(\d+)/i);
+        if (m && /Téléchargement|déjà présente/.test(line)) setPct(5 + 60 * (m[1] - 1) / m[2]);
+        if (m && /extraite/.test(line)) setPct(65 + 30 * m[1] / m[2]);
+        if ((m = line.match(/… (\d+) %/))) setPct(pct + 1);
+        if (/Variante/.test(line)) setPct(5);
+        if (/Démarrage du conteneur/.test(line)) setPct(97);
+      }
+    }
+    if (tail.textContent.length > 20000) tail.textContent = tail.textContent.slice(-15000);
+    tail.scrollTop = tail.scrollHeight;
+  };
+  if (window.EventSource) {
+    const es = dlgStream = new EventSource(streamUrl(`/api/apps/${enc(body.name)}/logs/stream?lines=200`));
+    es.addEventListener('init', (e) => feed(JSON.parse(e.data)));
+    es.addEventListener('log', (e) => feed(JSON.parse(e.data)));
+  }
+  await req;
+  await wait(400); // dernières lignes de logs
+  const still = dlg.open && $('#iProg') === prog;
+  btn.disabled = false; btn.innerHTML = html;
+  refresh();
+  if (error) {
+    if (!still) { toast(`« ${body.name} » : ${error.message}`, true); return; }
+    setStep(Math.max(0, cur), 'fail');
+    prog.classList.remove('ind'); prog.classList.add('err'); prog.firstChild.style.width = Math.max(pct, 8) + '%';
+    $('#iMsg', b).className = 'hint err'; $('#iMsg', b).textContent = error.message;
+    $('#iAct', b).innerHTML = `<button class="btn primary" id="iOpen">Voir l’app et réessayer</button>`;
+    $('#iOpen', b).onclick = async () => { apps = await api('GET', '/api/apps').catch(() => apps); openApp(body.name, 'logs'); };
+    return;
+  }
+  if (!still) { toast(kind === 'ct' ? `Conteneur « ${body.name} » prêt` : `« ${body.name} » installée`); return; }
+  // démarrée : on laisse quelques secondes pour voir si elle tient (un programme qui s'arrête aussitôt
+  // relance en boucle : mieux vaut le dire que d'afficher « en marche »)
+  let a = null;
+  if (body.start !== false) {
+    $('#iMsg', b).textContent = 'Vérification du démarrage…';
+    for (let i = 0; i < 6; i++) {
+      await wait(700);
+      apps = await api('GET', '/api/apps').catch(() => apps);
+      a = apps.find((x) => x.name === body.name);
+      if (!a || a.status !== 'running' || a.restarts) break;
+    }
+  }
+  closeStream();
+  apps = await api('GET', '/api/apps').catch(() => apps);
+  a = apps.find((x) => x.name === body.name);
+  const unstable = body.start !== false && a && (a.status !== 'running' || a.restarts > 0);
+  if (unstable) {
+    setStep(steps.length - 1, 'fail', a.lastExit ? `s’arrête au démarrage (code ${a.lastExit.code ?? a.lastExit.signal})` : 's’arrête au démarrage');
+    prog.classList.remove('ind'); prog.classList.add('err'); setPct(100);
+    $('#iMsg', b).className = 'hint err';
+    $('#iMsg', b).textContent = `${kind === 'ct' ? 'Conteneur créé' : 'App installée'}, mais le programme s’arrête aussitôt. Les dernières lignes ci-dessus disent pourquoi ; corrigez les Réglages (variables, commande…) puis redémarrez.`;
+    $('#iAct', b).innerHTML = `<button class="btn primary" id="iOpen">Voir les logs</button><button class="btn" id="iSet">Réglages</button>`;
+    $('#iOpen', b).onclick = () => openApp(body.name, 'logs');
+    $('#iSet', b).onclick = () => openApp(body.name, 'settings');
+    toast(`« ${body.name} » s’arrête au démarrage`, true);
+    return;
+  }
+  toast(kind === 'ct' ? `Conteneur « ${body.name} » prêt` : `« ${body.name} » installée`);
+  setStep(steps.length, 'done'); prog.classList.remove('ind'); prog.classList.add('ok'); setPct(100);
+  b.querySelectorAll('.step').forEach((el, k) => { if (!reached.has(k) && !el.querySelector('small').textContent) el.querySelector('small').textContent = 'non nécessaire'; });
+  $('#dlgI').innerHTML = `<span class="av ${kind} done-pop">${ic('check')}</span>`;
+  $('#iMsg', b).className = 'hint ok';
+  $('#iMsg', b).textContent = body.start === false ? 'Prête. Démarrez-la quand vous voulez.' : 'C’est en marche.';
+  const port = a && mainPort(a);
+  $('#iAct', b).innerHTML = `<button class="btn primary" id="iOpen">${ic(kind === 'ct' ? 'layers' : 'code')}Ouvrir ${kind === 'ct' ? 'le conteneur' : 'l’app'}</button>
+    ${port ? `<a class="btn" href="http://127.0.0.1:${port}/" target="_blank" rel="noopener">${ic('ext')}Port ${port}</a>` : ''}`;
+  $('#iOpen', b).onclick = () => openApp(body.name, kind === 'ct' ? 'ct' : 'logs');
 }
 
 // ---------- ajout ----------
 /** Premier choix, pour ne pas mélanger : une app Node.js, ou un conteneur. */
 function openAdd() {
-  const b = sheet('Ajouter', `
-    <div class="kind">
-      <button class="tpl" data-k="node"><b>${ic('code')}App Node.js</b><span>Depuis un dépôt Git, un modèle prêt à l’emploi, une archive, un paquet npm ou un dossier du téléphone.</span></button>
-      <button class="tpl" data-k="ct" ${info.containers === false ? 'disabled' : ''}><b>${ic('layers')}Conteneur</b><span>N’importe quelle image Docker : EJBCA, Nginx, Redis, MariaDB, n8n, Alpine, Debian…${info.containers === false ? '<br>Indisponible sur cet appareil.' : ''}</span></button>
-    </div>`);
-  b.querySelector('.kind').onclick = (e) => { const it = e.target.closest('.tpl'); if (!it || it.disabled) return; if (it.dataset.k === 'ct') openAddContainer(); else openAddNode(); };
+  const b = sheet('Ajouter', kindCards());
+  b.querySelector('.kind').onclick = pickKind;
 }
 
 async function openAddNode() {
@@ -1430,8 +1781,8 @@ async function openAddNode() {
       </details>
       <label class="check"><input type="checkbox" name="start" checked>Démarrer après l’installation</label>
       <button class="btn primary block" id="addBtn">Installer</button>
-      <p class="hint">Le clonage et l’installation peuvent prendre une minute.</p>
-    </form>`);
+      <p class="hint">Le clonage et l’installation peuvent prendre une minute : vous suivrez chaque étape.</p>
+    </form>`, { icon: kindAvatar('node'), sub: 'Git, modèle, archive, npm ou dossier' });
   const f = $('#fAdd', b); let src = gh ? 'repos' : 'url'; let probeT; let probeId = 0; let tpl = null;
   const TPL_ICON = { box: 'box', code: 'code', globe: 'globe', db: 'db', chat: 'chat' };
   api('GET', '/api/templates').then((list) => {
@@ -1527,13 +1878,7 @@ async function openAddNode() {
       else return toast('Choisissez un fichier ou collez une adresse', true);
     } else if (src === 'npm') { body.npm = d.get('npmpkg').trim(); if (!body.npm) return toast('Indiquez un paquet npm', true); }
     else { body.repo = f.url.value.trim(); body.branch = d.get('branch') || undefined; if (!body.repo) return toast(src === 'repos' ? 'Choisissez un dépôt' : 'Indiquez une URL', true); }
-    const poll = setInterval(refresh, 1000);
-    const r = await act($('#addBtn', b), () => api('POST', '/api/apps', body), `« ${body.name} » installée`);
-    clearInterval(poll);
-    if (r) { dlg.close(); return; }
-    // échec : l'app reste dans la liste, on ouvre ses logs pour voir pourquoi
-    apps = await api('GET', '/api/apps').catch(() => apps);
-    if (apps.some((a) => a.name === body.name)) openApp(body.name, 'logs');
+    runInstall(body, 'node', $('#addBtn', b));
   };
 }
 $('#btnAdd').onclick = openAdd;
@@ -1727,7 +2072,9 @@ async function openSystem() {
   const b = sheet('DroidNode', `
     <dl class="kv"><dt>Version</dt><dd>${esc(i.version)}</dd><dt>Node</dt><dd>${esc(i.node)}</dd><dt>Démon</dt><dd>pid ${esc(i.pid)} · ${dur((i.uptime || 0) * 1000)}</dd>
       ${i.system && i.system.memTotalMb ? `<dt>Mémoire</dt><dd>${esc((i.system.memAvailableMb / 1024).toFixed(1))} Go libres sur ${esc((i.system.memTotalMb / 1024).toFixed(1))} Go · ${esc(i.system.cpus)} cœurs</dd>` : ''}
-      <dt>Inclus</dt><dd>${['PostgreSQL', 'cloudflared'].filter((x, k) => [i.postgres, i.cloudflared][k]).join(', ') || '—'}</dd></dl>
+      <dt>Inclus</dt><dd>${['PostgreSQL', 'cloudflared', 'proot (conteneurs)'].filter((x, k) => [i.postgres, i.cloudflared, i.containers][k]).join(', ') || '—'}</dd></dl>
+    <div class="section" style="margin-top:4px">Apparence</div>
+    <div class="seg" id="mTheme" style="display:flex;margin-bottom:16px"><button data-t="auto" style="flex:1">Automatique</button><button data-t="light" style="flex:1">${ic('sun')} Clair</button><button data-t="dark" style="flex:1">${ic('moon')} Sombre</button></div>
     <div class="actions" style="flex-direction:column">
       <button class="btn" id="mNews">${ic('star')}Quoi de neuf</button>
       <button class="btn" id="mBk">${ic('archive')}Sauvegardes</button>
@@ -1751,6 +2098,14 @@ async function openSystem() {
     $('#mBat', b) && ($('#mBat', b).onclick = () => APP.requestBatteryExemption());
     $('#mStop', b).onclick = () => { if (confirm('Arrêter DroidNode ? Toutes les apps seront arrêtées.')) APP.stopServer(); };
   }
+  const drawTheme = () => { const cur = document.documentElement.dataset.theme || 'auto'; $('#mTheme', b).querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.t === cur)); };
+  $('#mTheme', b).onclick = (e) => {
+    const t = e.target.closest('[data-t]'); if (!t) return;
+    if (t.dataset.t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t.dataset.t;
+    try { localStorage.setItem('dn_theme', t.dataset.t); } catch (_) {}
+    drawTheme();
+  };
+  drawTheme();
   $('#mJournal', b).onclick = openJournal;
   $('#mNews', b).onclick = openWhatsNew;
   $('#mBk', b).onclick = openBackups;
@@ -2020,7 +2375,8 @@ const nav = $('#nav'); const shade = $('#navShade');
 const navOpen = (on) => { nav.classList.toggle('open', on); shade.classList.toggle('open', on); };
 $('#btnNav').onclick = () => navOpen(true);
 shade.onclick = () => navOpen(false);
-const NAV = { apps: () => {}, containers: openContainers, alerts: openAlerts, db: openDatabases, net: openNetwork, internet: openInternet, git: openGitSettings, backups: openBackups, journal: openJournal, system: openSystem, add: openAdd,
+nav.querySelectorAll('.ni,.nh').forEach((x, i) => x.style.setProperty('--i', i));
+const NAV = { apps: () => {}, addNode: () => openAddNode(), addCt: () => openAddContainer(), containers: openContainers, alerts: openAlerts, db: openDatabases, net: openNetwork, internet: openInternet, git: openGitSettings, backups: openBackups, journal: openJournal, system: openSystem, add: openAdd,
   updateAll: () => act(null, () => api('POST', '/api/update-all'), (r) => Object.entries(r).map(([k, v]) => `${k} : ${v.error ? 'erreur' : v.updated ? 'mise à jour' : 'à jour'}`).join(' · ') || 'Aucune app Git') };
 nav.addEventListener('click', (e) => {
   const b = e.target.closest('[data-go]'); if (!b) return;
