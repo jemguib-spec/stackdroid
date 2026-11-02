@@ -33,7 +33,9 @@ function cargoBin(dir) {
 
 const LANGS = {
   rust: {
-    label: 'Rust', packages: ['rust'], bin: 'cargo', version: ['rustc', '--version'],
+    // libunwind (édition de liens de la bibliothèque standard Rust sur Android) : selon les versions de
+    // Termux, dans ndk-sysroot, libcompiler-rt ou libunwind ; trouvée et passée au linker par envFor()
+    label: 'Rust', packages: ['rust', '?ndk-sysroot', '?libcompiler-rt', '?libunwind'], bin: 'cargo', version: ['rustc', '--version'],
     detect: (d) => has(d, 'Cargo.toml'),
     install: () => 'cargo fetch',
     build: () => 'cargo build --release',
@@ -112,7 +114,35 @@ function version(id) {
 }
 
 const toolHome = () => path.join(HOME, 'toolchains');
-function envFor(id) { const l = LANGS[id]; return l && l.env ? l.env(toolHome()) : {}; }
+/** Dossiers (sous le préfixe) contenant un fichier de ce nom : recherche bornée, mise en cache. */
+const findCache = {};
+function findDirs(names, maxDepth = 7) {
+  const key = names.join(',');
+  if (findCache[key]) return findCache[key];
+  const root = prefix(); const out = new Set();
+  if (!root) return [];
+  const walk = (dir, depth) => {
+    let ents = []; try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return; }
+    for (const e of ents) {
+      if (names.includes(e.name)) out.add(dir);
+      else if (e.isDirectory() && depth < maxDepth) walk(path.join(dir, e.name), depth + 1);
+    }
+  };
+  walk(path.join(root, 'lib'), 0);
+  return (findCache[key] = [...out]);
+}
+
+function envFor(id) {
+  const l = LANGS[id]; if (!l || !l.env) return {};
+  const env = l.env(toolHome());
+  if (id === 'rust' && prefix()) {
+    // -lunwind : dossier(s) où Termux a mis libunwind (selon l'architecture et la version de clang)
+    const arch = { arm64: 'aarch64', arm: 'arm', x64: 'x86_64' }[process.arch] || '';
+    const dirs = findDirs(['libunwind.a', 'libunwind.so']).sort((a, b) => (b.includes(arch) ? 1 : 0) - (a.includes(arch) ? 1 : 0));
+    if (dirs.length) env.RUSTFLAGS = [process.env.RUSTFLAGS, ...dirs.map((d) => `-L ${d}`)].filter(Boolean).join(' ');
+  }
+  return env;
+}
 
 function list() {
   return Object.entries(LANGS).map(([id, l]) => ({
@@ -145,7 +175,7 @@ function install(id) {
     p.stdout.on('data', add); p.stderr.on('data', add);
     p.on('error', (e) => add(`\n${e.message}\n`));
     p.on('close', (code) => {
-      job.done = true; job.code = code; delete versionCache[id];
+      job.done = true; job.code = code; delete versionCache[id]; for (const k of Object.keys(findCache)) delete findCache[k];
       if (code === 0 && installed(id)) log.info('langages', `${l.label} installé : ${version(id)}`);
       else log.error('langages', `Installation de ${l.label} échouée (code ${code})`);
       setTimeout(() => { delete jobs[job.id]; }, 30 * 60_000).unref();

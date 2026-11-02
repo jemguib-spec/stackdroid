@@ -171,10 +171,17 @@ def main():
 
     say(f'Index des paquets ({a.arch})…')
     pkgs = index(a.repo, a.arch)
-    todo, order, seen = list(a.packages), [], set()
+    # « ?paquet » : facultatif (installé s'il existe dans le dépôt)
+    wanted = []
     for p in a.packages:
+        opt = p.startswith('?'); p = p.lstrip('?')
         if p not in pkgs:
+            if opt:
+                say(f'(paquet facultatif absent du dépôt : {p})')
+                continue
             raise SystemExit(f'paquet introuvable : {p}')
+        wanted.append(p)
+    todo, order, seen = list(wanted), [], set()
     while todo:
         name = todo.pop(0)
         f = pkgs.get(name)

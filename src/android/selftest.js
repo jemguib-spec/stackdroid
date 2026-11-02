@@ -222,7 +222,12 @@ async function run(manager) {
     fs.writeFileSync(path.join(dir, 'src', 'main.rs'), 'fn main() { println!("bonjour {}", 6 * 7); }\n');
     const env = Object.entries(tc.envFor('rust')).map(([k, v]) => `${k}='${v}'`).join(' ');
     const r = await sh(`${env} cargo build --release 2>&1 && ./target/release/bonjour`, dir, 600000);
-    if (r.code !== 0 || !/bonjour 42$/.test(r.out)) throw new Error(r.out.slice(-1500));
+    if (r.code !== 0 || !/bonjour 42$/.test(r.out)) {
+      // diagnostic : où sont les libunwind, quels paquets sont installés, RUSTFLAGS utilisé
+      const f = await sh(`find "${tc.prefix()}/lib" -name 'libunwind*' 2>/dev/null | head -20`, tmp);
+      let pk = ''; try { pk = Object.keys(JSON.parse(fs.readFileSync(path.join(process.env.DROIDNODE_HOME, 'toolchains.json'), 'utf8')).packages).join(' '); } catch (_) { /* absent */ }
+      throw new Error(`${r.out.slice(-900)} || libunwind : ${f.out.replace(/\n/g, ' ; ') || 'aucun'} || RUSTFLAGS=${tc.envFor('rust').RUSTFLAGS || '(vide)'} || paquets : ${pk}`);
+    }
     return `${tc.list().find((l) => l.id === 'rust').version} · installé en ${Math.round(tInst / 1000)} s · compilé et lancé en ${Math.round((Date.now() - t0 - tInst) / 1000)} s`;
   });
   await step('Git : probe + clone (isomorphic-git)', async () => {
