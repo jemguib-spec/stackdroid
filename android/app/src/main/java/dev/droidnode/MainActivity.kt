@@ -59,6 +59,9 @@ class MainActivity : Activity() {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.setSupportMultipleWindows(false)
+            // la WebView suit la taille de police d'Android (jusqu'à 200 %) : on la respecte,
+            // mais plafonnée à 150 % pour que l'interface reste utilisable sur tous les écrans
+            settings.textZoom = settings.textZoom.coerceIn(100, 150)
             addJavascriptInterface(Bridge(), "DroidNodeApp")
             // sans WebChromeClient, confirm() / prompt() / alert() ne s'affichent pas dans une WebView
             webChromeClient = object : WebChromeClient() {
