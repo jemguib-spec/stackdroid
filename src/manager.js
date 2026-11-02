@@ -1371,6 +1371,10 @@ class Manager {
     const app = this.apps[name]; const rt = this.rt[name];
     if (!app || !rt || !rt.child || rt.probing) return;
     const list = containers.ports(app);
+    // ports où le service écoute vraiment (lus dans /proc), y compris ceux que l'image ne déclare pas
+    let real = [];
+    try { real = require('./listening').listeningPorts(rt.pid); } catch (_) { /* /proc illisible */ }
+    for (const r of real) if (!list.some((x) => x.port === r.port)) list.push({ requested: r.port, port: r.port, undeclared: true, local: r.local });
     if (!list.length) return;
     rt.probing = true;
     const net = require('net');
@@ -1383,6 +1387,14 @@ class Manager {
     }))).then((r) => {
       rt.probing = false;
       const open = r.filter(Boolean);
+      // en écoute d'après /proc mais pas joignable en 127.0.0.1 (ex. ::1 seulement) : compté quand même
+      for (const x of list) if (x.undeclared && !open.includes(x)) open.push(x);
+      const before = new Set((rt.cports || []).map((x) => x.port));
+      for (const x of open) {
+        if (before.has(x.port)) continue;
+        const secs = rt.startedAt ? Math.round((Date.now() - rt.startedAt) / 1000) : null;
+        this.sys(name, `Port ${x.port} ouvert${x.requested !== x.port ? ` (${x.requested} dans le conteneur)` : ''}${x.undeclared ? ' (non déclaré par l\'image)' : ''}${secs != null ? ` après ${secs} s` : ''}`);
+      }
       const changed = JSON.stringify(open) !== JSON.stringify(rt.cports || []);
       rt.cports = open;
       if (changed) bus.changed(name);

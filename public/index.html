@@ -1608,9 +1608,12 @@ async function paneContainer(n, el) {
       <dt>Utilisateur</dt><dd>${esc(c.user || img.user || 'root')}</dd>
     </dl>
     <div class="section" style="margin-top:0">Ports</div>
-    <div class="card">${(c.declaredPorts || []).length ? (c.declaredPorts).map((p) => `<div class="vol"><code>${p.requested}</code>
+    ${a.status === 'running' && !open.size && (c.declaredPorts || []).length ? `<div class="card" style="margin:0 0 10px;border-color:color-mix(in srgb,var(--warn) 45%,var(--line))">
+      <b>Le service démarre…</b> <span class="hint">(${dur(a.uptime || 0)})</span>
+      <p class="hint" style="margin:6px 0 0">Les ports s’ouvrent quand le programme du conteneur a fini de démarrer : DroidNode n’a rien à ouvrir, ils passent à « ouvert » tout seuls. Un serveur Java comme EJBCA peut mettre plusieurs minutes sur un téléphone. Suivez l’avancement dans l’onglet Logs.</p></div>` : ''}
+    <div class="card">${[...(c.declaredPorts || []), ...(a.ports || []).filter((p) => p.undeclared && !(c.declaredPorts || []).some((d) => d.port === p.port))].length ? [...(c.declaredPorts || []), ...(a.ports || []).filter((p) => p.undeclared && !(c.declaredPorts || []).some((d) => d.port === p.port))].map((p) => `<div class="vol"><code>${p.requested}</code>${p.undeclared ? '<span class="hint" style="margin:0">non déclaré</span>' : ''}
       ${p.port !== p.requested ? `<span>→ ${p.port} (port &lt; 1024 interdit sur Android)</span>` : p.blocked ? '<span style="color:var(--warn)">interdit sans root : réglez le service sur un port ≥ 1024</span>' : '<span></span>'}
-      <span class="grow"></span>${open.has(p.port) ? `<a class="url" href="http://127.0.0.1:${p.port}/" target="_blank">ouvert</a>` : `<small class="hint" style="margin:0">${a.status === 'running' ? 'fermé' : '—'}</small>`}</div>`).join('')
+      <span class="grow"></span>${open.has(p.port) ? `<a class="url" href="http://127.0.0.1:${p.port}/" target="_blank">ouvert</a>` : `<small class="hint" style="margin:0">${a.status !== 'running' ? '—' : open.size ? 'fermé' : 'en attente'}</small>`}</div>`).join('')
       : '<p class="hint" style="margin:0">L’image ne déclare aucun port. Indiquez-en un dans Réglages → Port principal si le service en ouvre un.</p>'}
       <p class="hint">Le conteneur partage le réseau du téléphone : ses ports sont ouverts en <code>127.0.0.1</code>, les autres apps peuvent s’y connecter, et la base PostgreSQL de DroidNode lui est accessible.</p></div>
     <div class="section">Données conservées (volumes)</div>
