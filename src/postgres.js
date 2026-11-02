@@ -188,8 +188,22 @@ class Postgres {
     });
   }
 
-  /** Base et rôle de l'app (créés si besoin). Renvoie { db, user, password }. */
-  async ensureAppDb(app) {
+  /**
+   * Base et rôle de l'app (créés si besoin). Renvoie { db, user, password }.
+   * Appels simultanés pour une même app (restauration + démarrage + terminal…) : exécutés l'un après
+   * l'autre, sinon deux « CREATE DATABASE » partent ensemble et le second échoue (« already exists »).
+   */
+  ensureAppDb(app) {
+    this.locks = this.locks || new Map();
+    const key = app.name;
+    const prev = this.locks.get(key) || Promise.resolve();
+    const run = prev.catch(() => {}).then(() => this.ensureAppDbInner(app));
+    const tail = run.catch(() => {});
+    this.locks.set(key, tail);
+    tail.then(() => { if (this.locks.get(key) === tail) this.locks.delete(key); });
+    return run;
+  }
+  async ensureAppDbInner(app) {
     await this.ensure();
     const d = app.database || {};
     const db = d.db || slug(app.name);
@@ -201,8 +215,13 @@ class Postgres {
       : `CREATE ROLE ${qi(user)} WITH LOGIN NOSUPERUSER CREATEDB PASSWORD ${ql(password)}`);
     const hasDb = await this.sql(`SELECT 1 FROM pg_database WHERE datname = ${ql(db)}`);
     if (!hasDb) {
-      await this.sql(`CREATE DATABASE ${qi(db)} OWNER ${qi(user)} ENCODING 'UTF8' TEMPLATE template0`);
-      log.info('postgres', `Base « ${db} » créée pour ${app.name}`);
+      try {
+        await this.sql(`CREATE DATABASE ${qi(db)} OWNER ${qi(user)} ENCODING 'UTF8' TEMPLATE template0`);
+        log.info('postgres', `Base « ${db} » créée pour ${app.name}`);
+      } catch (e) {
+        // créée entre-temps par un autre programme : c'est ce qu'on voulait
+        if (!/already exists|existe déjà/.test(e.message)) throw e;
+      }
     }
     return { db, user, password };
   }
