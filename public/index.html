@@ -26,6 +26,8 @@
 :root[data-theme=dark]{color-scheme:dark}:root[data-theme=light]{color-scheme:light}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--fg)}
+/* filet de sécurité : un élément trop large ne doit jamais élargir toute la page sur téléphone */
+html{overflow-x:hidden}@supports (overflow:clip){html{overflow-x:clip}}
 body{font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
 button,input,select,textarea{font:inherit;color:inherit}
 a{color:inherit}
@@ -35,7 +37,7 @@ svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.75;strok
 /* en-tête */
 header{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
 header .wrap{display:flex;align-items:center;gap:8px;height:60px}
-.brand{font-weight:600;letter-spacing:-.02em;font-size:17px;flex:1}
+.brand{font-weight:600;letter-spacing:-.02em;font-size:17px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .brand span{color:var(--faint);font-weight:400}
 @media (max-width:400px){.brand span{display:none}.chip{padding:0 10px}}
 .chip{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 12px;border-radius:99px;border:1px solid var(--line);background:var(--surface);cursor:pointer;font-size:13px;color:var(--mut)}
@@ -110,7 +112,7 @@ button:focus:not(:focus-visible){outline:none}
 .ov span{font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
 .ov.node b{color:var(--node)}.ov.ct b{color:var(--ct)}.ov.py b{color:var(--py)}
 .kind .tpl.py:hover{border-color:color-mix(in srgb,var(--py) 50%,var(--line))}
-.start{display:grid;gap:10px;max-width:420px;margin:18px auto 0;text-align:left}
+.start{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;max-width:420px;margin:18px auto 0;text-align:left}
 .toggle:hover{border-color:var(--faint)}
 .empty{text-align:center;padding:48px 16px;color:var(--mut);animation:fadeIn .3s var(--ease)}
 .empty .logo{width:56px;height:56px;border-radius:16px;margin:0 auto 14px;display:grid;place-items:center;background:var(--hover);color:var(--fg)}.empty .logo svg{width:26px;height:26px}
@@ -128,7 +130,8 @@ button:focus:not(:focus-visible){outline:none}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .btn.ghost{border-color:transparent;background:transparent;color:var(--mut)}
 .btn.danger{color:var(--err)}
-.btn.block{width:100%}
+.btn.block{width:100%;min-width:0;overflow:hidden}
+.btn .ell{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .btn:disabled{opacity:.45;cursor:default}
 .btn.sm{height:34px;padding:0 12px;font-size:13px;border-radius:9px}
 .row{display:flex;gap:8px;align-items:center}
@@ -307,7 +310,7 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
 .ev time{font:11.5px var(--mono);color:var(--faint);flex:none;padding-top:2px;min-width:44px}
 .ev.error{color:var(--err)}.ev.warn{color:var(--warn)}
 .tpls{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.kind{display:grid;gap:10px}.kind .tpl{padding:16px}.kind .tpl b{font-size:16px}.kind .tpl[disabled]{opacity:.55;cursor:default}
+.kind{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}.kind .tpl{padding:16px}.kind .tpl b{font-size:16px}.kind .tpl[disabled]{opacity:.55;cursor:default}
 .tag{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.02em;border:1px solid var(--line);border-radius:6px;padding:0 5px;margin-right:6px;color:var(--mut);vertical-align:1px}
 .svcrow{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
 .svcrow .grow b{display:block;font-weight:500;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -723,7 +726,7 @@ async function refresh() {
     if (el.dataset.empty) return; // déjà affiché : pas de nouvelle animation
     el.dataset.empty = 1;
     el.innerHTML = `<div class="empty"><div class="logo">${ic('box')}</div><h2>Bienvenue dans StackDroid</h2><p>Faites tourner vos serveurs sur le téléphone, en arrière-plan.<br>Que voulez-vous ajouter ?</p><div class="start">${kindCards()}
-      <button class="btn block" data-cat style="margin-top:10px">${ic('star')}Catalogue : Uptime Kuma, n8n, Vaultwarden, Gitea…</button></div></div>`;
+      <button class="btn block" data-cat style="margin-top:10px">${ic('star')}<span class="ell">Catalogue : Uptime Kuma, n8n, Vaultwarden, Gitea…</span></button></div></div>`;
     let seenW = '1'; try { seenW = localStorage.getItem('dn_welcome'); } catch (_) {}
     if (!seenW && !dlg.open) openWelcome();
     return;
