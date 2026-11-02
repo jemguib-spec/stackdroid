@@ -209,6 +209,22 @@ async function run(manager) {
     if (!/pty-42/.test(out) || !/12 40/.test(out)) throw new Error(out.slice(-600));
     return 'shell interactif 40×12 OK';
   }, { soft: true });
+  await step('Rust : installation à la demande (paquets Termux) + cargo build + exécution', async () => {
+    const tc = require('../toolchains');
+    const t0 = Date.now();
+    const job = tc.install('rust');
+    await job.promise;
+    if (job.code !== 0 || !tc.installed('rust')) throw new Error(`installation : ${job.out.trim().split('\n').slice(-6).join(' | ')}`);
+    const tInst = Date.now() - t0;
+    const dir = path.join(tmp, 'rustapp');
+    fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'Cargo.toml'), '[package]\nname = "bonjour"\nversion = "0.1.0"\nedition = "2021"\n');
+    fs.writeFileSync(path.join(dir, 'src', 'main.rs'), 'fn main() { println!("bonjour {}", 6 * 7); }\n');
+    const env = Object.entries(tc.envFor('rust')).map(([k, v]) => `${k}='${v}'`).join(' ');
+    const r = await sh(`${env} cargo build --release 2>&1 && ./target/release/bonjour`, dir, 600000);
+    if (r.code !== 0 || !/bonjour 42$/.test(r.out)) throw new Error(r.out.slice(-1500));
+    return `${tc.list().find((l) => l.id === 'rust').version} · installé en ${Math.round(tInst / 1000)} s · compilé et lancé en ${Math.round((Date.now() - t0 - tInst) / 1000)} s`;
+  });
   await step('Git : probe + clone (isomorphic-git)', async () => {
     const url = 'https://github.com/octocat/Hello-World.git';
     const p = await git.probe(url);

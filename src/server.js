@@ -147,6 +147,9 @@ const routes = [
     }
     return out;
   }],
+  ['GET', /^\/api\/languages$/, async () => require('./toolchains').list()],
+  ['POST', /^\/api\/languages\/([a-z]+)\/install$/, async (m) => { const j = require('./toolchains').install(m[1]); return { id: j.id }; }],
+  ['GET', /^\/api\/languages\/jobs\/([a-f0-9]+)$/, async (m, b, url) => require('./toolchains').jobOutput(m[1], url.searchParams.get('from') || 0)],
   ['GET', /^\/api\/postgres$/, async () => postgres.status()],
   ['POST', /^\/api\/postgres\/start$/, async () => { await postgres.ensure(); return postgres.status(); }],
   ['POST', /^\/api\/shutdown$/, async () => { setTimeout(() => shutdown('API'), 100); return { ok: true }; }],

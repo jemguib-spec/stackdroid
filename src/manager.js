@@ -15,6 +15,7 @@ const native = require('./native');
 const credentials = require('./credentials');
 const containers = require('./containers');
 const pyrt = require('./python');
+const tc = require('./toolchains');
 const { APPS_DIR, LOGS_DIR, DB_FILE, HOME, ROOT, ensureDirs, isAndroid } = require('./paths');
 
 const PRELOAD = path.join(__dirname, 'preload.js');
@@ -93,7 +94,7 @@ class Manager {
       stats: rt.status === 'running' ? this.stats.get(name) : null,
       canRollback: !app.container && !!((app.previousHead && app.git) || (app.source && this.snapshots && this.snapshots[name])),
       container: app.container ? this.containerView(app) : null,
-      lang: app.container ? 'container' : app.lang || (pyrt.isProject(app.dir) ? 'python' : 'node'),
+      lang: app.container ? 'container' : app.lang || tc.detect(app.dir) || (pyrt.isProject(app.dir) ? 'python' : 'node'),
       source: app.source ? { type: app.source.type, url: app.source.url || null, npm: app.source.npm || null, version: app.source.version || null, path: app.source.path || null, file: app.source.file || null, updatedAt: app.source.updatedAt || null } : null,
       autoSync: app.autoSync || 0,
       tasks: (app.tasks || []).length,
@@ -166,12 +167,16 @@ class Manager {
 
   // ---------- ajout / suppression ----------
   detectBuild(dir) {
+    const lang = tc.detect(dir);
+    if (lang) return tc.LANGS[lang].build(dir) || '';
     try {
       const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
       return pkg.scripts && pkg.scripts.build ? 'npm run build' : '';
     } catch (_) { return ''; }
   }
   detectScript(dir) {
+    const lang = tc.detect(dir);
+    if (lang) return tc.LANGS[lang].script(dir);
     if (pyrt.isProject(dir)) return pyrt.detectScript(dir);
     try {
       const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
@@ -282,7 +287,8 @@ class Manager {
         if (!app.branch) app.branch = await git.currentBranch(app.dir).catch(() => null);
       }
       // langage de l'app : Python si pas de package.json et des fichiers Python (requirements.txt, *.py…)
-      app.lang = pyrt.isProject(app.dir) ? 'python' : 'node';
+      // Rust, Go, PHP, Ruby, Java (langages installés à la demande), sinon Python ou Node.js
+      app.lang = tc.detect(app.dir) || (pyrt.isProject(app.dir) ? 'python' : 'node');
       if (!app.script) app.script = this.detectScript(app.dir);
       // comme sur un ordinateur : npm run build s'il existe (null = automatique, '' = aucun build)
       if (app.build == null) app.build = this.detectBuild(app.dir);
@@ -307,6 +313,8 @@ class Manager {
   needsInstall(app) {
     if (app.installError) return true;
     if (app.container) return !containers.ready(app);
+    const lang = tc.detect(app.dir);
+    if (lang) return !tc.installed(lang) || (!!app.build && !tc.LANGS[lang].built(app.dir));
     if (pyrt.isProject(app.dir)) return pyrt.needsInstall(app.dir);
     if ((app.repo || app.source) && !fs.existsSync(app.dir)) return true;
     const pkgFile = path.join(app.dir, 'package.json');
@@ -326,6 +334,15 @@ class Manager {
   async installDeps(name, inner = false) {
     const app = this.get(name);
     const run = async () => {
+      const lang = tc.detect(app.dir);
+      if (lang) {
+        // Rust, Go… : langage téléchargé une seule fois (paquets Termux), puis ses dépendances
+        await tc.ensure(lang, (m) => this.sys(name, m));
+        const cmd = tc.LANGS[lang].install(app.dir);
+        if (cmd) await this.exec(name, cmd, app.dir, this.appEnv(app));
+        else this.sys(name, `${tc.LANGS[lang].label} prêt`);
+        return;
+      }
       if (pyrt.isProject(app.dir)) {
         // Python : environnement virtuel propre à l'app (.venv) + pip install
         if (!pyrt.available()) throw new Error('Python est introuvable sur cet appareil');
@@ -404,6 +421,7 @@ class Manager {
   /** Lance une commande (npm run admin -- …, npx …) ; sortie lue par morceaux avec jobOutput. */
   /** L'app utilise un pilote PostgreSQL (pg, postgres, Prisma…) ? */
   wantsPostgres(app) {
+    if (tc.detect(app.dir)) return tc.wantsPostgres(app.dir);
     if (pyrt.isProject(app.dir)) return pyrt.wantsPostgres(app.dir);
     try {
       const pkg = JSON.parse(fs.readFileSync(path.join(app.dir, 'package.json'), 'utf8'));
@@ -531,6 +549,8 @@ class Manager {
     if (app.port) env.PORT = String(app.port);
     // Python : .venv d'abord dans le PATH, sorties immédiates, ports relevés par sitecustomize.py
     if (pyrt.isProject(app.dir)) Object.assign(env, pyrt.env(app.dir, env));
+    const lang = app.dir && tc.detect(app.dir);
+    if (lang) Object.assign(env, tc.envFor(lang));
     // préchargé dans chaque processus node de l'app : ports détectés (et déplacés si < 1024 sur Android)
     const pre = `--require ${JSON.stringify(PRELOAD)}`;
     env.NODE_OPTIONS = env.NODE_OPTIONS ? `${pre} ${env.NODE_OPTIONS}` : pre;
@@ -544,7 +564,7 @@ class Manager {
   ports(name) {
     const app = this.apps[name]; const rt = this.rt[name] || {};
     let list;
-    if (app && app.container) list = (rt.cports || []).map((p) => ({ ...p }));
+    if (app && (app.container || (app.dir && tc.detect(app.dir)))) list = (rt.cports || []).map((p) => ({ ...p }));
     else { try { list = JSON.parse(fs.readFileSync(this.portsFile(name), 'utf8')).sort((a, b) => a.port - b.port); } catch (_) { return []; } }
     // ce qu'on sait de chaque port : interface web (titre de la page), https
     const web = rt.web || {};
@@ -1366,6 +1386,17 @@ class Manager {
     if ('mainPort' in v) c.mainPort = Number(v.mainPort) || null;
   }
 
+  /** Rust, Go, PHP… : ports où les processus de l'app écoutent (lus dans /proc). */
+  probeListening(name) {
+    const rt = this.rt[name]; if (!rt || !rt.child) return;
+    let real = [];
+    try { real = require('./listening').listeningPorts(rt.pid); } catch (_) { return; }
+    const open = real.map((r) => ({ requested: r.port, port: r.port, local: r.local }));
+    const before = new Set((rt.cports || []).map((x) => x.port));
+    for (const x of open) if (!before.has(x.port)) this.sys(name, `Port ${x.port} ouvert${rt.startedAt ? ` après ${Math.round((Date.now() - rt.startedAt) / 1000)} s` : ''}`);
+    if (JSON.stringify(open) !== JSON.stringify(rt.cports || [])) { rt.cports = open; bus.changed(name); }
+  }
+
   /** Ports réellement ouverts par le conteneur (connexion testée sur les ports déclarés). */
   probeContainerPorts(name) {
     const app = this.apps[name]; const rt = this.rt[name];
@@ -1409,6 +1440,7 @@ class Manager {
     this.stats.sample(roots);
     for (const n of Object.keys(roots)) {
       if (this.apps[n] && this.apps[n].container) this.probeContainerPorts(n);
+      else if (this.apps[n] && tc.detect(this.apps[n].dir)) this.probeListening(n);
       this.probeWebPorts(n);
     }
   }

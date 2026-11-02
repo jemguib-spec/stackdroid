@@ -439,12 +439,14 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
   <div class="nh">Créer</div>
   <button class="ni" data-go="addNode"><svg><use href="#i-code"/></svg>App Node.js</button>
   <button class="ni" data-go="addPy"><svg><use href="#i-py"/></svg>App Python</button>
+  <button class="ni" data-go="addOther"><svg><use href="#i-code"/></svg>App Rust, Go, PHP, Ruby, Java</button>
   <button class="ni" data-go="addCt"><svg><use href="#i-layers"/></svg>Conteneur (image Docker)</button>
   <div class="nh">Outils</div>
   <button class="ni" data-go="terminal"><svg><use href="#i-term"/></svg>Terminal<span class="cnt" id="navTerm"></span></button>
   <div class="nh">Services</div>
   <button class="ni" data-go="containers"><svg><use href="#i-layers"/></svg>Conteneurs<span class="cnt ct" id="navCt"></span></button>
   <button class="ni" data-go="db"><svg><use href="#i-db"/></svg>Bases de données</button>
+  <button class="ni" data-go="langs"><svg><use href="#i-code"/></svg>Langages</button>
   <div class="nh">Accès</div>
   <button class="ni" data-go="net"><svg><use href="#i-wifi"/></svg>Réseau et partages</button>
   <button class="ni" data-go="internet"><svg><use href="#i-globe"/></svg>Accès Internet</button>
@@ -1858,9 +1860,9 @@ function openAdd() {
 
 async function openAddNode(lang = 'node') {
   await loadGit();
-  const gh = github(); const isPy = lang === 'python';
-  const b = sheet(isPy ? 'Nouvelle app Python' : 'Nouvelle app Node.js', `
-    <div class="tabs"><button data-s="repos" ${gh ? '' : 'hidden'}>Mes dépôts</button><button data-s="url">URL Git</button><button data-s="tpl">Modèle</button><button data-s="zip">Archive</button>${isPy ? '' : '<button data-s="npm">npm</button>'}<button data-s="dir">Dossier</button></div>
+  const gh = github(); const isPy = lang === 'python'; const isOther = lang === 'other';
+  const b = sheet(isPy ? 'Nouvelle app Python' : isOther ? 'Nouvelle app Rust, Go, PHP, Ruby, Java' : 'Nouvelle app Node.js', `
+    <div class="tabs"><button data-s="repos" ${gh ? '' : 'hidden'}>Mes dépôts</button><button data-s="url">URL Git</button><button data-s="tpl">Modèle</button><button data-s="zip">Archive</button>${isPy || isOther ? '' : '<button data-s="npm">npm</button>'}<button data-s="dir">Dossier</button></div>
     <form id="fAdd" autocomplete="off">
       <div id="srcRepos" hidden><input id="q" placeholder="Rechercher un dépôt…"><div class="repos" id="repoList"><p class="hint" style="padding:10px">Chargement…</p></div></div>
       <div id="srcUrl" hidden><input name="url" placeholder="utilisateur/projet ou https://…" inputmode="url"><p class="hint" id="probe">${gh || gitState.accounts.length ? 'Collez l’adresse du dépôt, public ou privé.' : 'Dépôt privé ? <a href="#" id="lnkGit">Connectez Git</a> d’abord.'}</p></div>
@@ -2249,6 +2251,40 @@ async function openDiag(n) {
 
 // ---------- bases de données (PostgreSQL intégré) ----------
 const fmtSize = (n) => (n >= 1 << 30 ? (n / (1 << 30)).toFixed(1) + ' Go' : n >= 1 << 20 ? (n / (1 << 20)).toFixed(1) + ' Mo' : Math.max(1, Math.round(n / 1024)) + ' ko');
+// ---------- langages installables (Rust, Go, PHP, Ruby, Java, C/C++) ----------
+async function openLanguages() {
+  const b = sheet('Langages', '<p class="hint">Chargement…</p>');
+  let follow = null;
+  const draw = async () => {
+    let langs; try { langs = await api('GET', '/api/languages'); } catch (e) { b.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return; }
+    if (!dlg.open || $('#dlgT').textContent !== 'Langages') return;
+    b.innerHTML = `
+      <p class="hint" style="margin-top:0">Node.js et Python sont intégrés. Les autres langages se téléchargent une seule fois (paquets Android du projet Termux, sans Termux ni conteneur), puis vos projets se lancent comme une app Node.js : DroidNode reconnaît <code>Cargo.toml</code>, <code>go.mod</code>, <code>composer.json</code>, <code>Gemfile</code>, <code>pom.xml</code>, installe le langage s’il manque, compile et démarre. Les commandes (<code>cargo</code>, <code>go</code>, <code>php</code>…) marchent aussi dans le Terminal.</p>
+      <div class="list">${langs.map((l) => `<div class="item"><svg><use href="#i-code"/></svg>
+        <div class="grow"><div class="title">${esc(l.label)}</div><div class="sub">${l.installed ? esc(l.version || 'installé') : l.job ? 'installation en cours…' : esc(l.packages.join(', '))}</div></div>
+        ${l.installed ? `<span class="hint" style="margin:0">installé</span>` : l.installable ? `<button class="btn sm" data-i="${l.id}" ${l.job ? 'disabled' : ''}>${l.job ? 'En cours' : 'Installer'}</button>` : '<span class="hint" style="margin:0">app Android</span>'}</div>`).join('')}</div>
+      <pre id="lgOut" style="height:30vh;margin-top:12px" ${langs.some((l) => l.job) || follow ? '' : 'hidden'}></pre>
+      <div class="actions" style="margin-top:12px"><button class="btn" id="lgAdd">${ic('plus')}Ajouter une app Rust, Go, PHP…</button></div>`;
+    $('#lgAdd', b).onclick = () => openAddNode('other');
+    b.querySelectorAll('[data-i]').forEach((x) => { x.onclick = async () => {
+      try { const { id } = await api('POST', `/api/languages/${x.dataset.i}/install`); track(id); } catch (e) { toast(e.message, true); }
+    }; });
+    const running = langs.find((l) => l.job); if (running && !follow) track(running.job);
+  };
+  const track = (id) => {
+    follow = { id, next: 0, text: '' };
+    clearInterval(dlgTimer);
+    const poll = async () => {
+      let r; try { r = await api('GET', `/api/languages/jobs/${id}?from=${follow.next}`); } catch (e) { clearInterval(dlgTimer); return; }
+      follow.text += r.out; follow.next = r.next;
+      const pre = $('#lgOut', b); if (pre) { pre.hidden = false; pre.textContent = follow.text; pre.scrollTop = pre.scrollHeight; }
+      if (r.done) { clearInterval(dlgTimer); toast(r.code === 0 ? 'Langage installé' : 'Installation échouée', r.code !== 0); const keep = follow.text; await draw(); const p2 = $('#lgOut', b); if (p2) { p2.hidden = false; p2.textContent = keep; } follow = null; }
+    };
+    dlgTimer = setInterval(poll, 1000); poll(); draw();
+  };
+  draw();
+}
+
 async function openDatabases() {
   const b = sheet('Bases de données', '<p class="hint">Chargement…</p>');
   const draw = async () => {
@@ -2715,7 +2751,7 @@ const navOpen = (on) => { nav.classList.toggle('open', on); shade.classList.togg
 $('#btnNav').onclick = () => navOpen(true);
 shade.onclick = () => navOpen(false);
 nav.querySelectorAll('.ni,.nh').forEach((x, i) => x.style.setProperty('--i', i));
-const NAV = { apps: () => {}, terminal: () => xOpen(null), addNode: () => openAddNode('node'), addPy: () => openAddNode('python'), addCt: () => openAddContainer(), containers: openContainers, alerts: openAlerts, db: openDatabases, net: openNetwork, internet: openInternet, git: openGitSettings, backups: openBackups, journal: openJournal, system: openSystem, add: openAdd,
+const NAV = { langs: openLanguages, addOther: () => openAddNode('other'), apps: () => {}, terminal: () => xOpen(null), addNode: () => openAddNode('node'), addPy: () => openAddNode('python'), addCt: () => openAddContainer(), containers: openContainers, alerts: openAlerts, db: openDatabases, net: openNetwork, internet: openInternet, git: openGitSettings, backups: openBackups, journal: openJournal, system: openSystem, add: openAdd,
   updateAll: () => act(null, () => api('POST', '/api/update-all'), (r) => Object.entries(r).map(([k, v]) => `${k} : ${v.error ? 'erreur' : v.updated ? 'mise à jour' : 'à jour'}`).join(' · ') || 'Aucune app Git') };
 nav.addEventListener('click', (e) => {
   const b = e.target.closest('[data-go]'); if (!b) return;

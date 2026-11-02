@@ -113,6 +113,25 @@ Python (paquets `python` et `python-pip` de Termux) est livré dans l'APK : `pyt
 disponibles dans le terminal du téléphone. Limite : les paquets à compiler en C sans roue (wheel) précompilée
 pour Android ne s'installent pas (pas de compilateur sur le téléphone) ; les paquets en Python pur, oui.
 
+## Langages : Rust, Go, PHP, Ruby, Java, C/C++
+
+Node.js et Python sont intégrés à l'APK. Les autres langages se téléchargent **une seule fois, à la
+demande** (menu **Langages**, ou automatiquement à l'ajout d'un projet) : ce sont les paquets Android du
+projet Termux (Termux n'est pas nécessaire), installés dans l'espace de DroidNode par
+`src/termux_install.py` (dépendances résolues, préfixe réécrit comme pour Node.js, Python et PostgreSQL).
+
+| Projet reconnu | Langage | Installation | Build | Lancement |
+|---|---|---|---|---|
+| `Cargo.toml` | Rust (rustc, cargo, clang) | `cargo fetch` | `cargo build --release` | `./target/release/<nom>` |
+| `go.mod` | Go | `go mod download` | `go build` | binaire compilé |
+| `composer.json`, `index.php`, `artisan` | PHP + Composer | `composer install` | — | `php -S` / `php artisan serve` |
+| `Gemfile`, `config.ru` | Ruby | `bundle install` | — | `rails server` / `rackup` / `ruby app.rb` |
+| `pom.xml` | Java 21 + Maven | — | `mvn package` | `java -jar target/*.jar` |
+
+Les ports ouverts sont détectés automatiquement (lus dans `/proc`), une base PostgreSQL est fournie si le
+projet utilise un pilote PostgreSQL (sqlx, tokio-postgres, pgx, pg…), et `cargo`, `go`, `php`… marchent
+dans le Terminal. **C / C++** (clang, make, cmake) s'installe aussi depuis le menu Langages.
+
 ## Terminal
 
 Bouton **terminal** en haut (ou menu **Terminal**, ou onglet **Terminal** d'une app) : un vrai terminal
