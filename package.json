@@ -1,6 +1,6 @@
 {
   "name": "stackdroid",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "description": "Installer, lancer en arrière-plan et mettre à jour (via Git) des serveurs Node.js sur Android",
   "bin": {
     "stackdroid": "src/cli.js",
@@ -10,7 +10,7 @@
   "scripts": {
     "start": "node src/server.js",
     "build:editor": "node scripts/build-editor.js",
-    "test": "node test/smoke.js && node test/auth.js && node test/network.js && node test/port.js && node test/install-failure.js && node test/compat.js && node test/terminal.js && node test/postgres.js && node test/units.js && node test/files.js && node test/dbexplorer.js && node test/github-hooks.js && node test/features.js && node test/v13.js && node test/containers.js && node test/web.js && node test/pty.js && node test/python.js && node test/termux-install.js && node test/languages.js && node test/editor.js"
+    "test": "node test/smoke.js && node test/auth.js && node test/network.js && node test/port.js && node test/install-failure.js && node test/compat.js && node test/terminal.js && node test/postgres.js && node test/units.js && node test/files.js && node test/dbexplorer.js && node test/github-hooks.js && node test/features.js && node test/v13.js && node test/containers.js && node test/web.js && node test/pty.js && node test/python.js && node test/termux-install.js && node test/languages.js && node test/v18.js && node test/editor.js"
   },
   "engines": {
     "node": ">=18"
@@ -25,10 +25,12 @@
   ],
   "license": "MIT",
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.3.0",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
     "isomorphic-git": "^1.44.9",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@codemirror/lang-cpp": "^6.0.3",

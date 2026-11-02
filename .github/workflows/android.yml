@@ -33,6 +33,12 @@ jobs:
         run: |
           rm -rf node_modules
           npm ci --omit=dev
+          # SDK Anthropic (assistant IA) : seul le JavaScript CommonJS sert sur le téléphone
+          if [ -d node_modules/@anthropic-ai/sdk ]; then
+            rm -rf node_modules/@anthropic-ai/sdk/src
+            find node_modules/@anthropic-ai/sdk \( -name '*.d.ts' -o -name '*.d.mts' -o -name '*.mjs' -o -name '*.map' \) -delete
+            du -sh node_modules/@anthropic-ai/sdk
+          fi
           npm pack "npm@${NPM_VERSION}" --silent
           mkdir -p node_modules/npm
           tar -xzf "npm-${NPM_VERSION}.tgz" -C node_modules/npm --strip-components=1

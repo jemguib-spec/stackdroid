@@ -329,6 +329,16 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
 .secret{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font:12.5px var(--mono)}
 .secret:last-child{border-bottom:0}
 .news li{margin:6px 0;font-size:14px}
+.upbars{display:flex;gap:2px;margin-top:12px;height:26px}.upbars i{flex:1;border-radius:2px;background:var(--line)}
+.upbars i.ok{background:var(--ok)}.upbars i.mid{background:var(--warn)}.upbars i.bad{background:var(--err)}
+.cat{display:grid;grid-template-columns:1fr 1fr;gap:8px}.cat .tpl{display:flex;flex-direction:column;gap:2px;min-height:96px}
+.cat .tpl small{color:var(--faint);font-size:11px;text-transform:uppercase;letter-spacing:.04em}
+@media (min-width:720px){.cat{grid-template-columns:repeat(3,1fr)}}
+.steps{counter-reset:st;list-style:none;padding:0;margin:0}.steps li{counter-increment:st;display:flex;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.steps li:first-child{border-top:0}.steps li::before{content:counter(st);flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--hover);font-weight:600;font-size:13px}
+.steps li.done::before{content:'✓';background:var(--ok);color:#fff}
+.aibox p{margin:6px 0}.fix{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:10px}
+.fix pre{height:auto;max-height:180px;margin:6px 0;font-size:11.5px;white-space:pre-wrap}.fix .del{color:var(--err)}.fix .add{color:var(--ok)}
 /* terminal plein écran */
 #term{position:fixed;left:0;right:0;top:0;height:100%;z-index:30;display:flex;flex-direction:column;background:var(--xbg);color:var(--xfg);animation:termIn .22s var(--ease)}
 #term[hidden]{display:none}
@@ -449,20 +459,28 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
   <div class="nh">Créer</div>
   <button class="ni" data-go="addApp"><svg><use href="#i-code"/></svg>App (Node.js, Python, Rust, Go…)</button>
   <button class="ni" data-go="addCt"><svg><use href="#i-layers"/></svg>Conteneur (image Docker)</button>
+  <button class="ni" data-go="addStack"><svg><use href="#i-layers"/></svg>Stack (docker-compose)</button>
+  <button class="ni" data-go="catalog"><svg><use href="#i-star"/></svg>Catalogue d’apps</button>
   <div class="nh">Outils</div>
   <button class="ni" data-go="terminal"><svg><use href="#i-term"/></svg>Terminal<span class="cnt" id="navTerm"></span></button>
   <div class="nh">Services</div>
   <button class="ni" data-go="containers"><svg><use href="#i-layers"/></svg>Conteneurs<span class="cnt ct" id="navCt"></span></button>
+  <button class="ni" data-go="stacks"><svg><use href="#i-layers"/></svg>Stacks<span class="cnt ct" id="navStacks"></span></button>
   <button class="ni" data-go="db"><svg><use href="#i-db"/></svg>Bases de données</button>
   <button class="ni" data-go="langs"><svg><use href="#i-code"/></svg>Langages</button>
   <div class="nh">Accès</div>
   <button class="ni" data-go="net"><svg><use href="#i-wifi"/></svg>Réseau et partages</button>
   <button class="ni" data-go="internet"><svg><use href="#i-globe"/></svg>Accès Internet</button>
+  <button class="ni" data-go="proxy"><svg><use href="#i-globe"/></svg>Proxy (un port pour tout)</button>
+  <button class="ni" data-go="status"><svg><use href="#i-activity"/></svg>Page d’état publique</button>
+  <button class="ni" data-go="devices"><svg><use href="#i-wifi"/></svg>Autres appareils</button>
   <button class="ni" data-go="git"><svg><use href="#i-key"/></svg>Comptes Git</button>
   <div class="nh">Entretien</div>
   <button class="ni" data-go="updateAll"><svg><use href="#i-pull"/></svg>Tout mettre à jour</button>
   <button class="ni" data-go="backups"><svg><use href="#i-archive"/></svg>Sauvegardes</button>
   <button class="ni" data-go="alerts"><svg><use href="#i-bell"/></svg>Alertes (Telegram, Discord…)</button>
+  <button class="ni" data-go="power"><svg><use href="#i-zap"/></svg>Batterie</button>
+  <button class="ni" data-go="ai"><svg><use href="#i-zap"/></svg>Assistant IA</button>
   <button class="ni" data-go="journal"><svg><use href="#i-journal"/></svg>Journal du démon</button>
   <button class="ni" data-go="system"><svg><use href="#i-cog"/></svg>Système et téléphone</button>
   <div class="foot" id="navFoot"></div>
@@ -699,11 +717,15 @@ async function refresh() {
   $('#navApps').textContent = apps.length ? `${running}/${apps.length}` : '';
   const cts = apps.filter((a) => a.container).length;
   $('#navCt').textContent = cts || '';
+  const stk = new Set(apps.filter((a) => a.stack).map((a) => a.stack)).size; $('#navStacks').textContent = stk || '';
   drawBar();
   if (!apps.length) {
     if (el.dataset.empty) return; // déjà affiché : pas de nouvelle animation
     el.dataset.empty = 1;
-    el.innerHTML = `<div class="empty"><div class="logo">${ic('box')}</div><h2>Bienvenue dans StackDroid</h2><p>Faites tourner vos serveurs sur le téléphone, en arrière-plan.<br>Que voulez-vous ajouter ?</p><div class="start">${kindCards()}</div></div>`;
+    el.innerHTML = `<div class="empty"><div class="logo">${ic('box')}</div><h2>Bienvenue dans StackDroid</h2><p>Faites tourner vos serveurs sur le téléphone, en arrière-plan.<br>Que voulez-vous ajouter ?</p><div class="start">${kindCards()}
+      <button class="btn block" data-cat style="margin-top:10px">${ic('star')}Catalogue : Uptime Kuma, n8n, Vaultwarden, Gitea…</button></div></div>`;
+    let seenW = '1'; try { seenW = localStorage.getItem('dn_welcome'); } catch (_) {}
+    if (!seenW && !dlg.open) openWelcome();
     return;
   }
   delete el.dataset.empty;
@@ -724,7 +746,7 @@ async function refresh() {
     const port = a.status === 'running' && mainPort(a);
     return `<div class="item${fresh ? ' in' : ''}" style="--i:${fresh ? k++ : 0}" data-n="${esc(a.name)}">
       ${avatar(a)}
-      <div class="grow"><div class="title">${esc(a.name)}</div><div class="sub">${meta}${shareOf(a.name)?.enabled ? ' · wi-fi' : ''}${tunnelOf(a.name)?.url ? ' · internet' : ''}${a.updateAvailable ? ' · <span class="up">maj dispo</span>' : ''}${(a.requiredSecrets || []).some((k2) => !(a.secrets || {})[k2]) ? ' · <span class="up">secret à fournir</span>' : ''}</div>
+      <div class="grow"><div class="title">${esc(a.name)}</div><div class="sub">${meta}${shareOf(a.name)?.enabled ? ' · wi-fi' : ''}${tunnelOf(a.name)?.url ? ' · internet' : ''}${a.updateAvailable ? ' · <span class="up">maj dispo</span>' : ''}${a.stack ? ` · stack ${esc(a.stack)}` : ''}${a.powerPaused ? ' · <span class="up">pause batterie</span>' : ''}${(a.requiredSecrets || []).some((k2) => !(a.secrets || {})[k2]) ? ' · <span class="up">secret à fournir</span>' : ''}</div>
         <div class="sub k">${esc(origin(a) || '')}</div></div>
       ${port && a.ports[0] && a.ports[0].web ? `<a class="toggle go" href="${portUrl(a.ports[0])}" target="_blank" rel="noopener" aria-label="Ouvrir ${esc(a.ports[0].title || 'l’interface web')}">${ic('ext')}</a>` : ''}
       <button class="toggle" data-a="${on ? 'stop' : 'start'}" aria-label="${on ? 'Arrêter' : 'Démarrer'}">${ic(on ? 'stop' : 'play')}</button>
@@ -734,6 +756,7 @@ async function refresh() {
 }
 $('#apps').addEventListener('click', (e) => {
   if (pickKind(e)) return;
+  if (e.target.closest('[data-cat]')) { openCatalog(); return; }
   const add = e.target.closest('[data-add]'); if (add) { if (add.dataset.add === 'ct') openAddContainer(); else openAddNode(add.dataset.add === 'py' ? 'python' : 'node'); return; }
   if (e.target.closest('a.toggle')) return; // lien « ouvrir » : laissé au navigateur
   const item = e.target.closest('.item'); if (!item) return;
@@ -802,7 +825,7 @@ function openApp(n, tab = 'logs') {
       ${!a.repo && a.source ? `<button class="btn" id="aSrc">${ic(a.source.type === 'archive' ? 'upload' : 'pull')}${{ archive: 'Nouvelle archive', url: 'Mettre à jour', npm: 'Mettre à jour', local: 'Synchroniser' }[a.source.type]}</button>` : ''}
     </div>
     ${a.ports && a.ports.length ? servicesCard(a) : ''}
-    <div class="tabs"><button data-t="logs">Logs</button><button data-t="act">Activité</button>${a.container ? '<button data-t="ct">Conteneur</button>' : '<button data-t="git">Git</button>'}<button data-t="files">Fichiers</button>${a.database && a.database.enabled ? '<button data-t="db">Base</button>' : ''}<button data-t="term">Terminal</button><button data-t="tasks">Tâches${a.tasks ? ` <span class="badge">${a.tasks}</span>` : ''}</button><button data-t="settings">Réglages</button></div>
+    <div class="tabs"><button data-t="logs">Logs</button><button data-t="act">Activité</button>${a.container ? '<button data-t="ct">Conteneur</button>' : '<button data-t="git">Git</button>'}<button data-t="files">Fichiers</button>${(a.database && a.database.enabled) || (a.sqlite || []).length ? '<button data-t="db">Base</button>' : ''}<button data-t="term">Terminal</button><button data-t="tasks">Tâches${a.tasks ? ` <span class="badge">${a.tasks}</span>` : ''}</button><button data-t="settings">Réglages</button></div>
     <div id="pane"></div>`, { icon: avatar(a), sub: `${a.busy ? a.busy + '…' : STATUS[a.status] || a.status} · ${origin(a) || ''}` });
   $('#aRun', b).onclick = (e) => act(e.currentTarget, () => api('POST', `${u}/${on ? 'stop' : 'start'}`)).then(() => setTimeout(() => openApp(n, cur), 150));
   $('#aRetry', b) && ($('#aRetry', b).onclick = (e) => act(e.currentTarget, () => api('POST', u + '/reinstall'), 'Installation réussie').then(async () => { apps = await api('GET', '/api/apps').catch(() => apps); openApp(n, 'logs'); }));
@@ -842,10 +865,12 @@ function openApp(n, tab = 'logs') {
 }
 
 function paneLogs(n, el) {
-  el.innerHTML = `<pre id="lg"></pre><div class="row" style="margin-top:10px"><span class="grow"></span>
+  const sick = (() => { const x = apps.find((y) => y.name === n) || {}; return x.installError || x.status === 'crashed' || x.status === 'restarting' || (x.health && x.health.ok === false); })();
+  el.innerHTML = `<pre id="lg"></pre><div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn sm ${sick ? 'primary' : ''}" id="lgAi">${ic('zap')}Diagnostiquer${sick ? ' le problème' : ''}</button><span class="grow"></span>
     <button class="btn sm ghost" id="lgCp">${ic('copy')}Copier</button><button class="btn sm ghost" id="lgSh">Partager</button><button class="btn sm ghost" id="lgClr">Vider</button></div>`;
   const fullLogs = async () => (await api('GET', `/api/apps/${enc(n)}/logs?lines=5000`)).logs;
   $('#lgCp', el).onclick = async () => copy(await fullLogs().catch((e) => e.message), 'Logs copiés');
+  $('#lgAi', el).onclick = () => openAi(n);
   $('#lgSh', el).onclick = async () => shareText(`Logs ${n}`, await fullLogs().catch((e) => e.message));
   const pre = $('#lg', el); let text = ''; let first = true;
   const app = apps.find((x) => x.name === n) || {};
@@ -1114,10 +1139,21 @@ const toCsv = (cols, rows) => [cols, ...rows].map((r) => r.map((v) => v === null
 const tname = (s, t) => s === 'public' ? t : `${s}.${t}`;
 const sqlId = (s) => /^[a-z_][a-z0-9_]*$/.test(s) ? s : `"${s.replace(/"/g, '""')}"`;
 
+/** Adresse de l'explorateur : base PostgreSQL de l'app, ou un de ses fichiers SQLite. */
+const dbU = (n, st, sub = '') => (st.engine === 'sqlite' ? `/api/apps/${enc(n)}/sqlite${sub}${st.file ? `?file=${enc(st.file)}` : ''}` : `/api/apps/${enc(n)}/db${sub}`);
+const withQs = (u, qs) => u + (u.includes('?') ? '&' : '?') + qs.replace(/^\?/, '');
 function paneDb(n, el) {
-  const st = dbState[n] || (dbState[n] = { view: 'tables', offset: 0, readOnly: true, sql: '' });
-  el.innerHTML = `<div class="row" style="margin:0 0 12px;align-items:center"><div class="seg" id="dSeg"><button data-v="tables">${ic('table')} Tables</button><button data-v="sql">SQL</button></div>
+  const a = apps.find((x) => x.name === n) || {};
+  const pg = !!(a.database && a.database.enabled);
+  const st = dbState[n] || (dbState[n] = { view: 'tables', offset: 0, readOnly: true, sql: '', engine: pg ? 'pg' : 'sqlite', file: null });
+  const files = a.sqlite || [];
+  el.innerHTML = `${pg && files.length ? `<div class="seg" id="dEng" style="display:flex;margin:0 0 10px"><button data-e="pg" style="flex:1">PostgreSQL</button><button data-e="sqlite" style="flex:1">SQLite</button></div>` : ''}
+    ${st.engine === 'sqlite' && files.length > 1 ? `<select id="dFile" style="margin:0 0 10px;font-family:var(--mono)">${files.map((f) => `<option value="${esc(f.path)}" ${f.path === st.file ? 'selected' : ''}>${esc(f.path)} · ${fmtSize(f.size)}</option>`).join('')}</select>` : ''}
+    <div class="row" style="margin:0 0 12px;align-items:center"><div class="seg" id="dSeg"><button data-v="tables">${ic('table')} Tables</button><button data-v="sql">SQL</button></div>
     <span class="hint grow" id="dInfo" style="margin:0;text-align:right"></span></div><div id="dBody"><p class="hint">Connexion…</p></div>`;
+  if (st.engine === 'sqlite' && !st.file && files[0]) st.file = files[0].path;
+  el.querySelectorAll('#dEng button').forEach((x) => { x.classList.toggle('on', x.dataset.e === st.engine); x.onclick = () => { Object.assign(st, { engine: x.dataset.e, view: 'tables', tables: null }); paneDb(n, el); }; });
+  $('#dFile', el) && ($('#dFile', el).onchange = (e) => { Object.assign(st, { file: e.target.value, view: 'tables', tables: null }); paneDb(n, el); });
   const seg = (v) => el.querySelectorAll('#dSeg button').forEach((x) => x.classList.toggle('on', x.dataset.v === (v === 'table' ? 'tables' : v)));
   $('#dSeg', el).onclick = (e) => { const b = e.target.closest('[data-v]'); if (b) { st.view = b.dataset.v; go(); } };
   const body = () => $('#dBody', el);
@@ -1127,20 +1163,20 @@ function paneDb(n, el) {
 
 async function dbTables(n, box, st, go, info) {
   box.innerHTML = '<p class="hint">Chargement…</p>';
-  let d; try { d = await api('GET', `/api/apps/${enc(n)}/db`); } catch (e) { box.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return; }
+  let d; try { d = await api('GET', dbU(n, st)); } catch (e) { box.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return; }
   st.tables = d.tables;
-  info.textContent = `${d.db} · ${fmtSize(d.size)} · PostgreSQL ${d.version}`;
+  info.textContent = `${d.db} · ${fmtSize(d.size)} · ${d.engine === 'sqlite' ? d.version : `PostgreSQL ${d.version}`}`;
   const a = apps.find((x) => x.name === n) || {};
   box.innerHTML = `${a.database && a.database.overridden ? '<p class="hint" style="color:var(--warn)">L’app a sa propre DATABASE_URL : elle n’utilise pas cette base.</p>' : ''}
     ${d.tables.length ? `<div class="list fl">${d.tables.map((t, i) => `<div class="item" data-i="${i}">${ic('table')}
-      <div class="grow"><div class="title">${esc(tname(t.schema, t.name))}</div><div class="sub">${t.kind !== 'table' ? esc(t.kind) + ' · ' : ''}~${t.estimate.toLocaleString('fr-FR')} ligne(s) · ${fmtSize(t.size)}</div></div></div>`).join('')}</div>`
+      <div class="grow"><div class="title">${esc(tname(t.schema, t.name))}</div><div class="sub">${t.kind !== 'table' ? esc(t.kind) + ' · ' : ''}${t.estimate == null ? '?' : (d.engine === 'sqlite' ? '' : '~') + t.estimate.toLocaleString('fr-FR')} ligne(s)${t.size != null ? ` · ${fmtSize(t.size)}` : ''}</div></div></div>`).join('')}</div>`
       : `<div class="empty" style="padding:28px 0"><h2 style="font-size:17px">Base vide</h2><p>Aucune table pour l’instant : l’app les crée en général à son premier démarrage,<br>ou créez-en une dans l’onglet SQL.</p></div>`}`;
   box.querySelectorAll('[data-i]').forEach((x) => { x.onclick = () => { const t = d.tables[x.dataset.i]; Object.assign(st, { view: 'table', schema: t.schema, table: t.name, offset: 0, sort: null, desc: false, q: '' }); go(); }; });
 }
 
 async function dbTable(n, box, st, go, info) {
-  const u = `/api/apps/${enc(n)}/db/rows`;
-  const qs = () => `?schema=${enc(st.schema)}&table=${enc(st.table)}&offset=${st.offset}&limit=50${st.sort ? `&sort=${enc(st.sort)}${st.desc ? '&desc=1' : ''}` : ''}${st.q ? `&q=${enc(st.q)}` : ''}`;
+  const u = dbU(n, st, '/rows');
+  const qs = () => `schema=${enc(st.schema)}&table=${enc(st.table)}&offset=${st.offset}&limit=50${st.sort ? `&sort=${enc(st.sort)}${st.desc ? '&desc=1' : ''}` : ''}${st.q ? `&q=${enc(st.q)}` : ''}`;
   if (!box.querySelector('#tGrid')) {
     box.innerHTML = `<div class="row" style="margin:0 0 10px;align-items:center"><button class="btn sm ghost" id="tBack" aria-label="Tables">${ic('back')}</button>
         <b class="grow" style="font:600 14px var(--mono);overflow-wrap:anywhere">${esc(tname(st.schema, st.table))}</b>
@@ -1152,7 +1188,7 @@ async function dbTable(n, box, st, go, info) {
     $('#tBack', box).onclick = () => { st.view = 'tables'; go(); };
     $('#tFl', box).onsubmit = (e) => { e.preventDefault(); st.q = $('#tQ', box).value.trim(); st.offset = 0; dbTable(n, box, st, go, info); };
   }
-  let d; try { d = await api('GET', u + qs()); } catch (e) { $('#tGrid', box).innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return; }
+  let d; try { d = await api('GET', withQs(u, qs())); } catch (e) { $('#tGrid', box).innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return; }
   if (!box.isConnected) return;
   const num = d.columns.map((c) => NUMERIC.test(c.type));
   $('#tGrid', box).innerHTML = `<div class="dbg"><table><thead><tr>${d.columns.map((c) => `<th data-c="${esc(c.name)}" class="${c.pk ? 'pk' : ''}">${esc(c.name)}${st.sort === c.name ? (st.desc ? ' ↓' : ' ↑') : ''}<small>${esc(c.type)}</small></th>`).join('')}</tr></thead>
@@ -1173,7 +1209,7 @@ async function dbTable(n, box, st, go, info) {
 
 /** Formulaire d'une ligne : modifier / supprimer (row) ou ajouter (row = null). Reste dans la même feuille. */
 function dbRowForm(n, st, d, row, done) {
-  const box = $('#tGrid'); const u = `/api/apps/${enc(n)}/db/rows`;
+  const box = $('#tGrid'); const u = dbU(n, st, '/rows');
   const key = row ? Object.fromEntries(d.columns.map((c, i) => [c.name, row[i]]).filter(([k]) => d.columns.find((c) => c.name === k).pk)) : null;
   box.innerHTML = `<form class="rowf card" style="margin:0">
     <h3 style="margin-top:0">${row ? 'Modifier la ligne' : 'Nouvelle ligne'}</h3>
@@ -1225,7 +1261,7 @@ function dbSql(n, box, st, go, info) {
     if (!st.readOnly && risky && !confirm('Cette requête peut effacer des données sans retour possible. Exécuter ?')) return;
     btn.disabled = true; out.innerHTML = '<p class="hint">Exécution…</p>';
     try {
-      const r = await api('POST', `/api/apps/${enc(n)}/db/query`, { sql, readOnly: st.readOnly });
+      const r = await api('POST', dbU(n, st, '/query'), { sql, readOnly: st.readOnly });
       hist = [sql, ...hist.filter((x) => x !== sql)].slice(0, 15); try { localStorage.setItem('dn_sql_' + n, JSON.stringify(hist)); } catch (_) {}
       out.innerHTML = r.results.map((x, k) => x.columns.length
         ? `<div class="row" style="margin:${k ? 14 : 0}px 0 6px;align-items:center"><span class="hint grow" style="margin:0">${x.rowCount ?? x.rows.length} ligne(s)${x.truncated ? ' (1000 affichées)' : ''} · ${r.ms} ms</span><button class="btn sm ghost" data-csv="${k}">${ic('copy')}CSV</button></div>
@@ -1589,6 +1625,8 @@ function paneSettings(n, el) {
   <div class="card" style="margin-top:16px"><h3>${ic('db')}Base PostgreSQL</h3><div id="appDb"></div></div>
   <div class="card" style="margin-top:16px"><h3>${ic('wifi')}Réseau local</h3><div id="appNet"></div></div>
   <div class="card" style="margin-top:16px"><h3>${ic('globe')}Accès depuis Internet</h3><div id="appTun"></div></div>
+  <div class="card" style="margin-top:16px"><h3>${ic('zap')}Batterie</h3><div id="appPow"></div></div>
+  ${!ct && (a.lang || 'node') === 'node' ? `<div class="card" style="margin-top:16px"><h3>${ic('code')}Débogage</h3><div id="appDbg"></div></div>` : ''}
   <div class="actions" style="margin-top:16px">${ct ? `<button class="btn sm" id="sRecreate">${ic('restart')}Recréer le conteneur</button>` : `<button class="btn sm" id="sInst">${a.lang === 'python' ? 'pip install' : 'npm install'}</button>`}<button class="btn sm danger" id="sDel">Supprimer ${ct ? 'le conteneur' : 'l’app'}</button></div>`;
   const reload = async (tab = 'settings') => { apps = await api('GET', '/api/apps').catch(() => apps); openApp(n, tab); };
   const drawSec = () => {
@@ -1668,6 +1706,8 @@ function paneSettings(n, el) {
     $('#nOff', box).onclick = (e) => act(e.currentTarget, () => api('DELETE', '/api/network/shares/' + x.id), 'Partage fermé').then(() => setTimeout(drawNet, 300));
   };
   drawNet();
+  drawPower(n, $('#appPow', el), a);
+  if ($('#appDbg', el)) drawDebug(n, $('#appDbg', el), a);
   $('#fSet', el).onsubmit = async (e) => {
     e.preventDefault(); const f = new FormData(e.target); const env = {};
     for (const l of f.get('env').split('\n')) { const i = l.indexOf('='); if (i > 0) env[l.slice(0, i).trim()] = l.slice(i + 1).trim(); }
@@ -1688,6 +1728,86 @@ function paneSettings(n, el) {
     const files = a.dir.includes('/.droidnode/apps/') && confirm(ct ? 'Effacer aussi ses fichiers et ses données (volumes) ?\n\nAnnuler : les volumes restent dans le dossier de StackDroid.' : 'Effacer aussi les fichiers clonés ?');
     if (await act(e.currentTarget, () => api('DELETE', u + (files ? '?files=1' : '')), 'Supprimée')) dlg.close();
   };
+}
+
+// ---------- assistant IA : diagnostic des plantages ----------
+function aiKeyForm(after) {
+  return `<p class="hint" style="margin-top:0">L’assistant lit les derniers logs de l’app, ses réglages et les fichiers cités dans les erreurs, puis explique le problème et propose des corrections à appliquer d’un geste. Il utilise Claude (Anthropic) avec <b>votre</b> clé API, gardée sur ce téléphone.</p>
+    <div class="card"><h3>${ic('key')}Clé API Anthropic</h3><p>Créez-la sur <a class="url" href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a> (facturation à l’usage : quelques centimes par diagnostic).</p>
+      <form id="aiF" class="row"><input id="aiK" class="grow" type="password" placeholder="sk-ant-…" autocomplete="off" spellcheck="false"><button class="btn primary">Enregistrer</button></form></div>
+    <p class="hint">Envoyé seulement quand vous touchez « Analyser » : logs (secrets de l’app masqués), commande, langage, fichier de dépendances et extraits de code cités. Jamais vos secrets ni vos tokens.</p>`;
+}
+function bindAiKey(b, after) {
+  $('#aiF', b).onsubmit = (e) => { e.preventDefault(); act(e.submitter, () => api('PUT', '/api/ai', { apiKey: $('#aiK', b).value.trim() }), 'Clé enregistrée').then((r) => { if (r) { info.ai = true; after(); } }); };
+}
+async function openAi(n) {
+  const back = `<button class="btn sm ghost" id="aiBack">${ic('back')}Logs</button>`;
+  const b = sheet(`Diagnostic · ${n}`, '<p class="hint">…</p>', { icon: `<span class="av node">${ic('zap')}</span>` });
+  const wire = () => { $('#aiBack', b) && ($('#aiBack', b).onclick = () => openApp(n, 'logs')); };
+  if (!info.ai) { b.innerHTML = aiKeyForm() + back; bindAiKey(b, () => openAi(n)); wire(); return; }
+  let c; try { c = await api('GET', `/api/apps/${enc(n)}/ai/context`); } catch (e) { b.innerHTML = `<p class="hint err">${esc(e.message)}</p>${back}`; wire(); return; }
+  b.innerHTML = `<div class="card"><h3>${ic('zap')}Analyser avec l’assistant</h3>
+      <p>Seront envoyés : ${c.logChars.toLocaleString('fr-FR')} caractères de logs${c.files.length ? `, ${c.files.map((f) => `<code>${esc(f)}</code>`).join(' ')}` : ''} et les réglages de l’app (sans les secrets).</p>
+      <button class="btn primary block" id="aiGo">${ic('zap')}Analyser</button></div>
+    <div id="aiOut"></div><div class="row" style="margin-top:12px">${back}<span class="grow"></span><button class="btn sm ghost" id="aiKey">Clé API…</button></div>`;
+  wire();
+  $('#aiKey', b).onclick = () => { b.innerHTML = aiKeyForm() + back; bindAiKey(b, () => openAi(n)); wire(); };
+  $('#aiGo', b).onclick = async (e) => {
+    const btn = e.currentTarget; const out = $('#aiOut', b);
+    btn.disabled = true; btn.innerHTML = `${ic('loader', 'spin')}Analyse en cours (jusqu’à une minute)…`;
+    let r;
+    try { r = await api('POST', `/api/apps/${enc(n)}/ai/diagnose`); } catch (err) {
+      out.innerHTML = `<div class="card errbox"><b>Analyse impossible</b><p class="hint" style="margin:6px 0 0">${esc(err.message)}</p></div>`;
+      btn.disabled = false; btn.innerHTML = `${ic('zap')}Réessayer`; return;
+    }
+    btn.closest('.card').remove();
+    const conf = { haute: 'ok', moyenne: '', faible: 'err' }[r.confidence] ?? '';
+    out.innerHTML = `<div class="card aibox"><h3 style="margin-bottom:4px">${esc(r.summary)}</h3><span class="pill ${conf}">confiance ${esc(r.confidence)}</span>
+        <p style="margin-top:10px">${esc(r.cause)}</p>
+        ${r.steps.length ? `<div class="section" style="margin:12px 0 4px">À faire</div><ol style="margin:0;padding-left:20px">${r.steps.map((x) => `<li style="margin:4px 0">${esc(x)}</li>`).join('')}</ol>` : ''}</div>
+      ${r.fixes.map((f, i) => `<div class="fix" data-i="${i}"><b>${ic('file')} ${esc(f.file)}</b><p class="hint" style="margin:4px 0">${esc(f.description)}</p>
+        ${f.search ? `<pre class="del">${esc(f.search)}</pre>` : ''}<pre class="add">${esc(f.replace)}</pre>
+        ${f.applicable ? `<div class="row" style="align-items:center"><label class="check grow" style="margin:0"><input type="checkbox" data-rs checked><span>Redémarrer après</span></label><button class="btn sm primary" data-ap>${ic('check')}${f.create ? 'Créer le fichier' : 'Appliquer'}</button></div>`
+          : `<p class="hint" style="color:var(--warn);margin:4px 0 0">À faire à la main (${esc(f.reason || 'non applicable')}) : <button class="btn sm ghost" data-ed>Ouvrir le fichier</button></p>`}</div>`).join('')}
+      <p class="hint">${esc(r.model)} · ${Math.round(r.ms / 1000)} s. Vérifiez une correction avant de l’appliquer : l’assistant peut se tromper.</p>`;
+    out.querySelectorAll('.fix').forEach((x) => {
+      const f = r.fixes[x.dataset.i];
+      $('[data-ap]', x) && ($('[data-ap]', x).onclick = (ev) => act(ev.currentTarget, () => api('POST', `/api/apps/${enc(n)}/ai/apply`, { ...f, restart: $('[data-rs]', x).checked }), 'Correction appliquée').then((ok) => { if (ok) { x.style.opacity = '.55'; ev.target.closest('.row').innerHTML = `<p class="hint ok" style="margin:0">${ic('check')} Appliquée</p>`; } }));
+      $('[data-ed]', x) && ($('[data-ed]', x).onclick = () => { const st = fileState[n] || (fileState[n] = { dir: '', draft: null }); st.pending = { path: f.file, line: 1, col: 1 }; openApp(n, 'files'); });
+    });
+  };
+}
+
+// ---------- batterie : pause sous un seuil ou hors chargeur ----------
+function drawPower(n, box, a) {
+  const p = a.power || {}; const b = info.battery;
+  box.innerHTML = `<p>Mettez l’app en pause pour économiser la batterie ; elle repart toute seule quand ça va mieux.</p>
+    <div class="row" style="flex-wrap:wrap;gap:8px"><div class="grow" style="min-width:150px"><label class="f" style="margin-top:0">Pause sous</label>
+      <select id="pMin">${[0, 10, 15, 20, 30, 40, 50].map((v) => `<option value="${v}" ${(p.minBattery || 0) === v ? 'selected' : ''}>${v ? v + ' % de batterie' : 'jamais'}</option>`).join('')}</select></div></div>
+    <label class="check"><input type="checkbox" id="pChg" ${p.chargingOnly ? 'checked' : ''}><span class="grow">Seulement quand le téléphone est branché</span></label>
+    ${a.powerPaused ? `<p class="hint" style="color:var(--warn)">En pause : ${esc(a.powerPaused)}. Démarrer l’app à la main la relance quand même.</p>` : ''}
+    <p class="hint">${b ? `Batterie : ${esc(b.level)} %${b.plugged ? ' · branché' : ''}${b.saver ? ' · économiseur d’énergie actif' : ''}.` : 'Niveau de batterie inconnu sur cet appareil : la pause ne se déclenchera pas.'}</p>`;
+  const save = () => act(null, () => api('PATCH', '/api/apps/' + enc(n), { power: { minBattery: Number($('#pMin', box).value), chargingOnly: $('#pChg', box).checked } }), 'Réglage batterie enregistré');
+  $('#pMin', box).onchange = save; $('#pChg', box).onchange = save;
+}
+
+// ---------- débogage Node.js (inspecteur) ----------
+function drawDebug(n, box, a) {
+  const i = a.inspector; const ip = netState.addresses[0] && netState.addresses[0].ip;
+  const sh = i && netState.shares.find((x) => !x.app && x.targetPort === i.port);
+  box.innerHTML = `<label class="check" style="margin:0"><input type="checkbox" class="switch" id="gOn" ${i ? 'checked' : ''}><span class="grow">Inspecteur Node.js (points d’arrêt, console, profilage)</span></label>
+    ${i ? `<div class="row" style="margin-top:10px;align-items:center"><label class="f grow" style="margin:0">Port</label><input id="gPort" type="number" inputmode="numeric" value="${esc(i.port)}" style="width:110px"></div>
+      <p class="hint">${i.open ? `${ic('check')} Ouvert dans le processus ${esc(i.pid)}` : a.status === 'running' ? 'Redémarrez l’app pour ouvrir l’inspecteur.' : 'Ouvert au prochain démarrage.'}</p>
+      <p class="hint" style="margin:6px 0">Depuis l’ordinateur : partagez le port sur le Wi-Fi, puis dans Chrome ouvrez <code>chrome://inspect</code> → <b>Configure…</b> → ajoutez <code>${esc(ip || 'IP-du-téléphone')}:${esc(sh ? sh.port : i.port + 10000)}</code>. VS Code : configuration « Attach » vers la même adresse.</p>
+      <div class="actions">${sh ? `<button class="btn sm" id="gCp">${ic('copy')}${esc(ip || '')}:${esc(sh.port)}</button><button class="btn sm danger" id="gOff">Arrêter le partage</button>` : `<button class="btn sm" id="gShare">${ic('wifi')}Partager sur le Wi-Fi</button>`}</div>
+      <p class="hint">L’inspecteur n’a pas de mot de passe : ne le partagez que sur un réseau de confiance, et désactivez-le après.</p>`
+    : '<p class="hint">Ouvre l’inspecteur dans le processus de l’app (pas dans npm) au prochain démarrage. À n’activer que pour déboguer : quiconque atteint ce port peut exécuter du code dans l’app.</p>'}`;
+  const save = (v) => act(null, () => api('PATCH', '/api/apps/' + enc(n), { inspect: v }), v ? 'Inspecteur activé : redémarrez l’app' : 'Inspecteur désactivé').then(async () => { apps = await api('GET', '/api/apps').catch(() => apps); openApp(n, 'settings'); });
+  $('#gOn', box).onchange = (e) => save(e.target.checked ? { port: 9229 } : false);
+  $('#gPort', box) && ($('#gPort', box).onchange = (e) => save({ port: Number(e.target.value) }));
+  $('#gShare', box) && ($('#gShare', box).onclick = (e) => act(e.currentTarget, () => api('POST', '/api/network/shares', { host: '127.0.0.1', targetPort: i.port, port: i.port + 10000, name: `${n} (débogage)` }), 'Port de débogage partagé sur le Wi-Fi').then(() => refresh().then(() => drawDebug(n, box, apps.find((x) => x.name === n) || a))));
+  $('#gCp', box) && ($('#gCp', box).onclick = () => copy(`${ip}:${sh.port}`, 'Adresse copiée'));
+  $('#gOff', box) && ($('#gOff', box).onclick = (e) => act(e.currentTarget, () => api('DELETE', '/api/network/shares/' + sh.id), 'Partage fermé').then(() => refresh().then(() => drawDebug(n, box, apps.find((x) => x.name === n) || a))));
 }
 
 // ---------- conteneurs ----------
@@ -1769,7 +1889,7 @@ async function openContainers() {
     <div class="card" style="margin-top:16px"><h3>Bon à savoir</h3><p class="hint" style="margin:0">
       • Il faut une image publiée pour <b>${esc(st.platform)}</b> (la plupart des images officielles le sont).<br>
       • Les ports &lt; 1024 sont interdits sans root : ils sont décalés de 2000 (80 → 2080, 443 → 2443).<br>
-      • Pas de systemd ni de réseau séparé : un conteneur = un service. Plusieurs services ? Créez plusieurs conteneurs, ils se joignent en <code>127.0.0.1</code>.<br>
+      • Pas de systemd ni de réseau séparé : un conteneur = un service. Plusieurs services ensemble ? Utilisez une <b>Stack</b> (fichier docker-compose) : ils se joignent par leur nom.<br>
       • Plus lent qu’un vrai Docker pour l’écriture de nombreux fichiers (installation de paquets), à vitesse normale ensuite.</p></div>`, { icon: kindAvatar('ct'), sub: `${list.length} conteneur${list.length > 1 ? 's' : ''} · ${st.platform}` });
   $('#kNew', b).onclick = () => openAddContainer();
   $('#kPrune', b).onclick = (e) => act(e.currentTarget, () => api('POST', '/api/containers/prune'), (r) => r.removed ? `${fmtBytes(r.freed)} libérés` : 'Rien à nettoyer').then(() => openContainers());
@@ -1985,8 +2105,11 @@ async function runInstall(body, kind, btn) {
 // ---------- ajout ----------
 /** Premier choix, pour ne pas mélanger : une app Node.js, ou un conteneur. */
 function openAdd() {
-  const b = sheet('Ajouter', kindCards());
+  const b = sheet('Ajouter', `${kindCards()}<div class="kind" id="addMore" style="margin-top:10px">
+    <button class="tpl ct" data-m="catalog" ${info.containers === false ? 'disabled' : ''}><span class="av ct">${ic('star')}</span><div class="grow"><b>Catalogue</b><span>Uptime Kuma, n8n, Vaultwarden, Gitea, Home Assistant… déjà réglés, en un geste.</span></div></button>
+    <button class="tpl ct" data-m="stack" ${info.containers === false ? 'disabled' : ''}><span class="av ct">${ic('layers')}</span><div class="grow"><b>Stack</b><span>Plusieurs services ensemble à partir d’un fichier docker-compose.yml.</span></div></button></div>`);
   b.querySelector('.kind').onclick = pickKind;
+  $('#addMore', b).onclick = (e) => { const x = e.target.closest('[data-m]'); if (!x || x.disabled) return; if (x.dataset.m === 'catalog') openCatalog(); else openAddStack(); };
 }
 
 /** Langages d'app (hors conteneur) : un seul formulaire, le langage est reconnu dans le code récupéré. */
@@ -2321,6 +2444,10 @@ async function openSystem() {
     <div class="actions" style="flex-direction:column">
       <button class="btn" id="mNews">${ic('star')}Quoi de neuf</button>
       <button class="btn" id="mBk">${ic('archive')}Sauvegardes</button>
+      <button class="btn" id="mAi">${ic('zap')}Assistant IA</button>
+      <button class="btn" id="mDev">${ic('wifi')}Autres appareils</button>
+      <button class="btn" id="mPow">${ic('zap')}Batterie</button>
+      <button class="btn" id="mWel">${ic('star')}Guide de démarrage</button>
       <button class="btn" id="mJournal">${ic('journal')}Journal du démon</button>
       <button class="btn" id="mNet">${ic('wifi')}Réseau et partages</button>
       <button class="btn" id="mAll">${ic('pull')}Mettre à jour toutes les apps</button>
@@ -2352,6 +2479,7 @@ async function openSystem() {
   $('#mJournal', b).onclick = openJournal;
   $('#mNews', b).onclick = openWhatsNew;
   $('#mBk', b).onclick = openBackups;
+  $('#mAi', b).onclick = openAiSettings; $('#mDev', b).onclick = openDevices; $('#mPow', b).onclick = openPower; $('#mWel', b).onclick = openWelcome;
   $('#mNet', b).onclick = openNetwork;
   $('#mAll', b).onclick = (e) => act(e.currentTarget, () => api('POST', '/api/update-all'), (r) => Object.entries(r).map(([k, v]) => `${k} : ${v.error ? 'erreur' : v.updated ? 'mise à jour' : 'à jour'}`).join(' · ') || 'Aucune app Git');
   $('#mOut', b) && ($('#mOut', b).onclick = () => { try { localStorage.removeItem('dn_token'); } catch (_) {} location.reload(); });
@@ -2481,6 +2609,8 @@ function tile(el, { label, value, unit, values, times, foot, fmt }) {
 async function paneActivity(n, el) {
   const u = '/api/apps/' + enc(n);
   el.innerHTML = `<div class="stats"><div class="stat" id="sCpu"></div><div class="stat" id="sMem"></div></div>
+    <div class="section" style="display:flex;align-items:center;gap:8px"><span class="grow">Historique</span><span class="seg" id="hRange"><button data-r="24h">24 h</button><button data-r="7d">7 j</button><button data-r="30d">30 j</button></span></div>
+    <div id="actHist"><p class="hint">…</p></div>
     <div id="actHealth"></div><div id="actVer"></div>
     <div class="section">Événements récents</div><div class="card" style="padding:4px 16px" id="actEv"><p class="hint">…</p></div>`;
   let sys = null; api('GET', '/api/info').then((i) => { sys = i.system; }).catch(() => {});
@@ -2512,8 +2642,31 @@ async function paneActivity(n, el) {
     $('#actEv', el).innerHTML = evs.length ? evs.map((e) => `<div class="ev ${esc(e.level)}"><time>${esc(hhmm(e.at))}</time><span>${esc(e.message)}</span></div>`).join('')
       : '<p class="hint">Rien depuis le démarrage de StackDroid : démarrages, plantages, mises à jour et alertes de santé s’afficheront ici.</p>';
   };
-  await draw(); drawEv();
-  dlgTimer = setInterval(() => { draw(); drawEv(); }, 2500);
+  let range = '24h'; try { range = localStorage.getItem('dn_hrange') || '24h'; } catch (_) {}
+  const drawHist = async () => {
+    const box = $('#actHist', el); if (!box) return;
+    el.querySelectorAll('#hRange button').forEach((x) => x.classList.toggle('on', x.dataset.r === range));
+    let h; try { h = await api('GET', `${u}/history?range=${range}`); } catch (e) { box.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return; }
+    if (!el.isConnected) return;
+    const pct = (v) => (v == null ? '—' : `${v.toLocaleString('fr-FR', { maximumFractionDigits: v >= 99.9 || v < 10 ? 2 : 1 })} %`);
+    const pts = h.points; const label = { '24h': '24 heures', '7d': '7 jours', '30d': '30 jours' }[range];
+    const step = Math.max(1, Math.ceil(pts.length / 96)); const bars = [];
+    for (let i = 0; i < pts.length; i += step) { const g = pts.slice(i, i + step); bars.push({ t: g[0].t, up: g.reduce((a2, x) => a2 + x.up, 0) / g.length }); }
+    box.innerHTML = `<div class="card" style="margin-bottom:12px"><div class="row" style="gap:16px;flex-wrap:wrap">
+        ${['24h', '7d', '30d'].map((k) => `<div><div class="hint" style="margin:0">${{ '24h': '24 h', '7d': '7 jours', '30d': '30 jours' }[k]}</div><b style="font-size:18px">${pct(h.uptime[k])}</b></div>`).join('')}
+        <span class="hint grow" style="margin:0;align-self:flex-end;text-align:right">disponibilité</span></div>
+      ${bars.length ? `<div class="upbars" role="img" aria-label="Disponibilité sur ${label}">${bars.map((x) => `<i class="${x.up >= 0.995 ? 'ok' : x.up >= 0.5 ? 'mid' : 'bad'}" title="${esc(new Date(x.t).toLocaleString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }))} : ${Math.round(x.up * 100)} %"></i>`).join('')}</div>` : '<p class="hint">Pas encore de mesure : l’historique se remplit chaque minute (gardé 30 jours).</p>'}</div>
+      ${pts.length > 1 ? '<div class="stats"><div class="stat" id="hCpu"></div><div class="stat" id="hMem"></div></div>' : ''}`;
+    if (pts.length > 1) {
+      const times = pts.map((x) => x.t);
+      tile($('#hCpu', box), { label: `Processeur · ${label}`, value: Math.max(...pts.map((x) => x.cpu)), unit: '%', values: pts.map((x) => x.cpu), times, fmt: (v) => `${v} %`, foot: 'pic sur la période' });
+      tile($('#hMem', box), { label: `Mémoire · ${label}`, value: Math.max(...pts.map((x) => x.mem)), unit: 'Mo', values: pts.map((x) => x.mem), times, fmt: (v) => `${Math.round(v)} Mo`, foot: 'pic sur la période' });
+    }
+  };
+  $('#hRange', el).onclick = (e) => { const x = e.target.closest('[data-r]'); if (!x) return; range = x.dataset.r; try { localStorage.setItem('dn_hrange', range); } catch (_) {} drawHist(); };
+  await draw(); drawEv(); drawHist();
+  let k = 0;
+  dlgTimer = setInterval(() => { draw(); drawEv(); if (++k % 24 === 0) drawHist(); }, 2500);
 }
 
 async function setSharePassword(btn, x) {
@@ -2537,11 +2690,11 @@ async function openInternet() {
       ${!tunState.available ? '<div class="card warnbox"><b>cloudflared indisponible</b><p class="hint" style="margin:6px 0 0">Il est inclus dans l’app Android. Sur ordinateur, installez <code>cloudflared</code>.</p></div>' : ''}
       <div class="card" style="padding:4px 16px">${list.length ? list.map((t) => `<div class="share">
           <span class="dot ${t.url ? 'running' : t.error ? 'crashed' : 'busy'}" style="margin-top:7px"></span>
-          <div class="grow"><div class="title">${esc(t.key)} ${t.mode === 'named' ? '<span class="badge">adresse fixe</span> ' : ''}${t.protected ? '<span class="badge" style="color:var(--ok)">mot de passe</span>' : '<span class="badge" style="color:var(--warn)">ouvert</span>'}</div>
+          <div class="grow"><div class="title">${esc(t.kind === 'status' ? 'Page d’état' : t.kind === 'proxy' ? 'Proxy' : t.key)} ${t.mode === 'named' ? '<span class="badge">adresse fixe</span> ' : ''}${t.protected ? '<span class="badge" style="color:var(--ok)">mot de passe</span>' : '<span class="badge" style="color:var(--warn)">ouvert</span>'}</div>
             <div class="sub">${t.url ? `<a class="url" href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.url.replace('https://', ''))}</a>` : esc(t.error || 'ouverture…')}</div>
             <div class="hint">${t.active} connexion(s) · ${t.total} au total</div></div>
           ${t.url ? `<button class="icon" data-cp="${esc(t.url)}" aria-label="Copier">${ic('copy')}</button>` : ''}
-          <button class="icon" data-d="${esc(t.key)}" aria-label="Fermer">${ic('trash')}</button></div>`).join('') : '<p class="hint" style="padding:8px 0">Aucune app ouverte sur Internet.</p>'}</div>
+          <button class="icon" data-d="${esc(t.key)}" data-k="${esc(t.kind)}" aria-label="Fermer">${ic('trash')}</button></div>`).join('') : '<p class="hint" style="padding:8px 0">Aucune app ouverte sur Internet.</p>'}</div>
       ${tunState.available && free.length ? `<label class="f">Ouvrir une app</label>
         <div class="row"><select id="iApp" class="grow">${free.map((a) => `<option>${esc(a.name)}</option>`).join('')}</select></div>
         <input id="iPw" type="password" placeholder="Mot de passe (conseillé)" autocomplete="new-password" style="margin-top:8px">
@@ -2549,7 +2702,7 @@ async function openInternet() {
       ${hooks ? `<p class="hint">Webhooks (mise à jour instantanée) : ${hooks.url ? esc(hooks.url.replace('https://', '')) : esc(hooks.error || 'ouverture…')}</p>` : ''}
       <p class="hint">L’adresse « trycloudflare » change quand StackDroid redémarre. Pour une adresse fixe avec votre domaine : <b>Réglages de l’app → Accès depuis Internet → Adresse fixe</b>. Ne partagez une app sans mot de passe que si elle a sa propre connexion.</p>`;
     b.querySelectorAll('[data-cp]').forEach((x) => { x.onclick = () => copy(x.dataset.cp, 'Adresse copiée'); });
-    b.querySelectorAll('[data-d]').forEach((x) => { x.onclick = (e) => act(e.currentTarget, () => api('DELETE', '/api/tunnels/' + enc(x.dataset.d)), 'Accès fermé').then(draw); });
+    b.querySelectorAll('[data-d]').forEach((x) => { x.onclick = (e) => act(e.currentTarget, () => api('DELETE', x.dataset.k === 'status' ? '/api/status-page/tunnel' : x.dataset.k === 'proxy' ? '/api/proxy/tunnel' : '/api/tunnels/' + enc(x.dataset.d)), 'Accès fermé').then(draw); });
     $('#iOn', b) && ($('#iOn', b).onclick = (e) => {
       const pw = $('#iPw', b).value;
       if (!pw && !confirm('Sans mot de passe, toute personne qui a l’adresse peut ouvrir l’app. Continuer ?')) return;
@@ -2582,6 +2735,7 @@ async function openBackups() {
       <div class="card"><h3>${ic('archive')}Nouvelle sauvegarde</h3>
         <label class="check" style="margin:4px 0 0"><input type="checkbox" id="bSec" checked><span class="grow">Inclure secrets, mots de passe et tokens<span class="hint" style="display:block;margin:0">Indispensable pour tout retrouver ; gardez alors le fichier en lieu sûr.</span></span></label>
         <button class="btn primary block" id="bNew" style="margin-top:10px">Sauvegarder maintenant</button></div>
+      <div class="card"><h3>${ic('globe')}En ligne (Nextcloud, S3…)</h3><div id="bCloud"><p class="hint">…</p></div></div>
       <div class="card"><h3>${ic('restart')}Restaurer depuis un fichier</h3><p>Ajoute ce qui manque (re-clone les dépôts, recrée les bases) sans rien écraser.</p>
         <button class="btn sm" id="bImp">Choisir un fichier .dnbackup</button><input type="file" id="bFile" accept=".dnbackup" hidden></div>
       <div class="section">Sur ce téléphone</div>
@@ -2590,9 +2744,10 @@ async function openBackups() {
           <div class="sub">${fmtSize(x.size)} · ${esc(x.file)}</div></div>
         <button class="btn sm" data-a="save">${APP ? 'Enregistrer' : 'Télécharger'}</button><button class="btn sm" data-a="restore">Restaurer</button><span class="grow"></span>
         <button class="icon" data-a="del" aria-label="Supprimer">${ic('trash')}</button></div>`).join('')}</div>` : '<p class="hint">Aucune sauvegarde pour l’instant.</p>'}`;
-    $('#bNew', b).onclick = (e) => act(e.currentTarget, () => api('POST', '/api/backups', { secrets: $('#bSec', b).checked }), (x) => `Sauvegarde créée (${fmtSize(x.size)})${x.warnings && x.warnings.length ? ' · ' + x.warnings.join(' ; ') : ''}`)
+    $('#bNew', b).onclick = (e) => act(e.currentTarget, () => api('POST', '/api/backups', { secrets: $('#bSec', b).checked }), (x) => `Sauvegarde créée (${fmtSize(x.size)})${x.cloud ? (x.cloud.sent ? ' · envoyée en ligne' : ` · non envoyée en ligne : ${x.cloud.error}`) : ''}${x.warnings && x.warnings.length ? ' · ' + x.warnings.join(' ; ') : ''}`)
       .then((x) => { if (x && x.file) { draw(); if (confirm('Enregistrer aussi le fichier hors du téléphone (Drive, ordinateur…) ?')) downloadBackup(x); } });
     $('#bImp', b).onclick = () => { if (APP && APP.importFile) APP.importFile(); else $('#bFile', b).click(); };
+    cloudCard($('#bCloud', b));
     $('#bFile', b).onchange = async (e) => {
       const file = e.target.files[0]; if (!file) return;
       const res = await fetch('/api/backups/upload', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/octet-stream' }, body: file });
@@ -2624,6 +2779,323 @@ async function openRestore(file) {
     <p class="hint">Les clones et installations continuent en arrière-plan : suivez-les dans la liste.</p>`;
   $('#rGo', b).onclick = (e) => act(e.currentTarget, () => api('POST', `/api/backups/${enc(file)}/restore`, { overwriteDatabases: !!($('#rOver', b) && $('#rOver', b).checked) }),
     (r) => `${r.apps.length} app(s) en cours de restauration${r.errors.length ? ' · ' + r.errors.join(' ; ') : ''}`).then((r) => { if (r) dlg.close(); });
+}
+
+// ---------- catalogue d'apps en un geste ----------
+async function openCatalog() {
+  const b = sheet('Catalogue d’apps', '<p class="hint">Chargement…</p>', { icon: `<span class="av ct">${ic('star')}</span>`, sub: 'déjà réglées pour le téléphone' });
+  let list; try { list = await api('GET', '/api/catalog'); } catch (e) { b.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return; }
+  const cats = [...new Set(list.map((x) => x.category))];
+  b.innerHTML = `<div id="catBox"><p class="hint" style="margin-top:0">Des services connus, prêts à installer : image pour votre téléphone, port autorisé par Android, données gardées, mots de passe générés. Un geste, et l’app tourne.</p>
+    ${info.containers === false ? '<div class="card errbox"><b>Conteneurs indisponibles sur cet appareil</b><p class="hint" style="margin:6px 0 0">Le catalogue utilise des conteneurs (proot introuvable).</p></div>' : ''}
+    <div class="cat" style="margin-top:12px">${cats.flatMap((c) => list.filter((x) => x.category === c)).map((x) => {
+      const have = x.kind === 'stack' ? false : apps.some((a) => a.catalog === x.id);
+      return `<button class="tpl" data-id="${esc(x.id)}" ${info.containers === false ? 'disabled' : ''}><small>${esc(x.category)}${x.kind === 'stack' ? ` · ${x.services} services` : ''}</small><b>${esc(x.title)}${have ? ' <span class="badge">installée</span>' : ''}</b><span>${esc(x.description)}</span></button>`;
+    }).join('')}</div>
+    <p class="hint">Une app absente ? <b>Créer → Conteneur</b> accepte n’importe quelle image Docker, et <b>Stack</b> un fichier docker-compose.</p></div>`;
+  $('#catBox', b).onclick = (e) => {
+    const t = e.target.closest('[data-id]'); if (!t || t.disabled) return;
+    const x = list.find((y) => y.id === t.dataset.id);
+    let name = x.id; let k = 2; while (apps.some((a) => a.name === name || a.name.startsWith(name + '-'))) name = `${x.id}-${k++}`;
+    const d = sheet(x.title, `<p class="hint" style="margin-top:0">${esc(x.description)}</p>
+      <dl class="kv">${x.kind === 'stack' ? `<dt>Services</dt><dd>${esc(x.services)}</dd>` : `<dt>Image</dt><dd style="font-family:var(--mono)">${esc(x.image)}</dd><dt>Port</dt><dd>${esc(x.port)}${x.port < 1024 ? ` (${x.port + 2000} sur Android)` : ''}</dd>${(x.volumes || []).length ? `<dt>Données</dt><dd style="font-family:var(--mono)">${x.volumes.map(esc).join('<br>')}</dd>` : ''}`}
+        ${(x.secrets || x.variables || []).length ? `<dt>Mots de passe</dt><dd>générés (${(x.secrets || x.variables).map(esc).join(', ')})</dd>` : ''}</dl>
+      ${x.notes ? `<div class="card warnbox"><p class="hint" style="margin:0">${esc(x.notes)}</p></div>` : ''}
+      <label class="f">Nom</label><input id="cName" value="${esc(name)}" autocapitalize="off" spellcheck="false">
+      <button class="btn primary block" id="cGo" style="margin-top:14px">${ic('pull')}Installer</button>
+      <button class="btn ghost block" id="cBack" style="margin-top:6px">${ic('back')}Catalogue</button>`, { icon: `<span class="av ct">${ic('star')}</span>`, sub: x.category });
+    $('#cBack', d).onclick = openCatalog;
+    $('#cGo', d).onclick = (ev) => act(ev.currentTarget, () => api('POST', `/api/catalog/${enc(x.id)}/install`, { name: $('#cName', d).value.trim() }), 'Installation lancée')
+      .then(async (r) => { if (!r) return; apps = await api('GET', '/api/apps').catch(() => apps); if (r.kind === 'stack') openStack(r.stack.name); else openApp(r.app.name, 'logs'); });
+  };
+}
+
+// ---------- stacks (docker-compose) ----------
+const STACK_STATE = { running: 'en ligne', stopped: 'arrêté', crashed: 'planté', restarting: 'redémarre', busy: 'occupé', failed: 'échec' };
+async function openStacks() {
+  const b = sheet('Stacks', '<p class="hint">Chargement…</p>', { icon: `<span class="av ct">${ic('layers')}</span>`, sub: 'plusieurs services ensemble (docker-compose)' });
+  const draw = async () => {
+    let list; try { list = await api('GET', '/api/stacks'); } catch (e) { b.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return; }
+    if (!dlg.open || $('#dlgT').textContent !== 'Stacks') return;
+    b.innerHTML = `<p class="hint" style="margin-top:0">Une stack lance plusieurs conteneurs qui travaillent ensemble (site + base de données + cache…), à partir d’un fichier <code>docker-compose.yml</code>. Chaque service joint les autres par son nom (<code>db</code>, <code>redis</code>…), comme avec Docker.</p>
+      <div class="list">${list.map((s) => `<div class="item" data-s="${esc(s.name)}"><span class="av ct">${ic('layers')}<span class="dot ${s.state !== 'ready' ? (s.state === 'error' ? 'crashed' : 'busy') : s.running === s.total && s.total ? 'running' : s.running ? 'restarting' : 'stopped'}"></span></span>
+        <div class="grow"><div class="title">${esc(s.name)}</div><div class="sub">${s.state === 'ready' ? `${s.running}/${s.total} en ligne` : esc(s.state === 'error' ? 'erreur' : s.state)} · ${s.services.map((x) => esc(x.service)).join(', ')}</div></div></div>`).join('') || '<p class="hint" style="padding:14px">Aucune stack pour l’instant.</p>'}</div>
+      <div class="actions" style="margin-top:12px"><button class="btn primary" id="sNew" ${info.containers === false ? 'disabled' : ''}>${ic('plus')}Nouvelle stack</button><button class="btn" id="sCat">${ic('star')}Catalogue</button></div>`;
+    $('#sNew', b).onclick = () => openAddStack();
+    $('#sCat', b).onclick = openCatalog;
+    b.querySelector('.list').onclick = (e) => { const it = e.target.closest('[data-s]'); if (it) openStack(it.dataset.s); };
+  };
+  await draw(); dlgTimer = setInterval(draw, 3000);
+}
+
+function openAddStack(prefill = '') {
+  const b = sheet('Nouvelle stack', `
+    <label class="f">Nom</label><input id="kName" placeholder="monsite" autocapitalize="off" spellcheck="false">
+    <label class="f">Fichier docker-compose.yml</label>
+    <div class="seg" id="kSrc" style="display:flex;margin-bottom:8px"><button data-v="paste" class="on" style="flex:1">Coller</button><button data-v="url" style="flex:1">Adresse en ligne</button><button data-v="file" style="flex:1">Fichier</button></div>
+    <textarea id="kYml" rows="12" spellcheck="false" autocapitalize="off" style="font:12.5px/1.45 var(--mono)" placeholder="services:\n  db:\n    image: mariadb\n    environment:\n      MARIADB_ROOT_PASSWORD: \${DB_PASSWORD}\n  app:\n    image: wordpress\n    depends_on: [db]">${esc(prefill)}</textarea>
+    <input id="kUrl" hidden placeholder="https://github.com/moi/projet/blob/main/docker-compose.yml" autocapitalize="off" spellcheck="false">
+    <input id="kFile" type="file" accept=".yml,.yaml,text/yaml" hidden>
+    <div id="kPrev"></div>
+    <button class="btn primary block" id="kGo" style="margin-top:12px" disabled>${ic('play')}Créer et démarrer</button>`, { icon: `<span class="av ct">${ic('layers')}</span>` });
+  let mode = 'paste'; let vars = {}; let t = null;
+  const yml = $('#kYml', b);
+  $('#kSrc', b).onclick = (e) => {
+    const x = e.target.closest('[data-v]'); if (!x) return; mode = x.dataset.v;
+    b.querySelectorAll('#kSrc button').forEach((y) => y.classList.toggle('on', y === x));
+    yml.hidden = mode === 'url'; $('#kUrl', b).hidden = mode !== 'url';
+    if (mode === 'file') { mode = 'paste'; $('#kFile', b).click(); b.querySelectorAll('#kSrc button').forEach((y) => y.classList.toggle('on', y.dataset.v === 'paste')); }
+    preview();
+  };
+  $('#kFile', b).onchange = async (e) => { const f = e.target.files[0]; if (f) { yml.value = await f.text(); if (!$('#kName', b).value) $('#kName', b).value = f.name.replace(/\.(ya?ml)$/, '').replace(/docker-compose|compose/, '').replace(/[^\w.-]+/g, '') || ''; preview(); } };
+  const preview = async () => {
+    const box = $('#kPrev', b); const go = $('#kGo', b);
+    if (mode === 'url') { box.innerHTML = '<p class="hint">Le fichier sera téléchargé à la création (lien GitHub « blob » accepté).</p>'; go.disabled = !$('#kUrl', b).value.trim(); return; }
+    if (!yml.value.trim()) { box.innerHTML = ''; go.disabled = true; return; }
+    let r; try { r = await api('POST', '/api/stacks/parse', { compose: yml.value, variables: vars, name: $('#kName', b).value }); } catch (e) { box.innerHTML = `<p class="hint err" style="margin-top:8px">${esc(e.message)}</p>`; go.disabled = true; return; }
+    box.innerHTML = `<div class="section">Services (ordre de démarrage)</div>
+      <div class="card" style="padding:4px 16px">${r.services.map((x) => `<div class="share"><span class="av ct" style="width:28px;height:28px">${ic('layers')}</span><div class="grow"><div class="title">${esc(x.service)}</div>
+        <div class="sub" style="font-family:var(--mono)">${esc(x.image)}${x.port ? ` · :${esc(x.port)}` : ''}${x.dependsOn.length ? ` · après ${x.dependsOn.map(esc).join(', ')}` : ''}</div></div></div>`).join('')}</div>
+      ${r.missing.length ? `<div class="section">Variables à renseigner</div>${r.missing.map((k) => `<div class="row" style="margin-bottom:6px;align-items:center"><code style="flex:0 0 40%;overflow:hidden;text-overflow:ellipsis">${esc(k)}</code><input data-var="${esc(k)}" class="grow" value="${esc(vars[k] || '')}" ${/PASS|SECRET|TOKEN|KEY/i.test(k) ? 'type="password" placeholder="vide : générée"' : ''} autocomplete="off"></div>`).join('')}` : ''}
+      ${r.warnings.length ? `<div class="card warnbox" style="margin-top:10px"><p class="hint" style="margin:0">${r.warnings.map(esc).join('<br>')}</p></div>` : ''}`;
+    box.querySelectorAll('[data-var]').forEach((inp) => { inp.oninput = () => { vars[inp.dataset.var] = inp.value; }; });
+    go.disabled = false;
+  };
+  yml.oninput = () => { clearTimeout(t); t = setTimeout(preview, 500); };
+  $('#kUrl', b).oninput = preview; $('#kName', b).oninput = () => { clearTimeout(t); t = setTimeout(preview, 500); };
+  $('#kGo', b).onclick = (e) => {
+    const name = $('#kName', b).value.trim();
+    if (!name) return toast('Donnez un nom à la stack', true);
+    // mots de passe laissés vides : générés
+    const all = { ...vars };
+    b.querySelectorAll('[data-var]').forEach((inp) => { if (!inp.value && /PASS|SECRET|TOKEN|KEY/i.test(inp.dataset.var)) all[inp.dataset.var] = Array.from(crypto.getRandomValues(new Uint8Array(18)), (x) => 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[x % 57]).join(''); else all[inp.dataset.var] = inp.value; });
+    act(e.currentTarget, () => api('POST', '/api/stacks', mode === 'url' ? { name, url: $('#kUrl', b).value.trim(), variables: all } : { name, compose: yml.value, variables: all }), 'Stack créée : téléchargement des images…').then((r) => r && openStack(r.name));
+  };
+  if (prefill) preview();
+}
+
+async function openStack(name) {
+  const b = sheet(name, '<p class="hint">Chargement…</p>', { icon: `<span class="av ct">${ic('layers')}</span>`, sub: 'stack' });
+  const u = '/api/stacks/' + enc(name);
+  const draw = async () => {
+    let s; try { s = await api('GET', u); } catch (e) { b.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; clearInterval(dlgTimer); return; }
+    if (!dlg.open || $('#dlgT').textContent !== name) return;
+    const busy = s.state !== 'ready' && s.state !== 'error';
+    $('#dlgS').textContent = busy ? s.state + '…' : `${s.running}/${s.total} en ligne`; $('#dlgS').hidden = false;
+    b.innerHTML = `${s.state === 'error' ? `<div class="card errbox"><b>Erreur</b><p class="hint" style="margin:6px 0 0">${esc(s.error)}</p></div>` : ''}
+      <div class="actions"><button class="btn go" data-a="start" ${busy ? 'disabled' : ''}>${ic('play')}Démarrer</button><button class="btn" data-a="stop" ${busy ? 'disabled' : ''}>${ic('stop')}Arrêter</button>
+        <button class="btn" data-a="restart" ${busy ? 'disabled' : ''}>${ic('restart')}Redémarrer</button><button class="btn" data-a="update" ${busy ? 'disabled' : ''}>${ic('pull')}Mettre à jour les images</button></div>
+      <div class="section">Services</div>
+      <div class="list">${s.services.map((x) => `<div class="item" data-n="${esc(x.app)}" ${x.missing ? 'style="opacity:.5;cursor:default"' : ''}><span class="av ct">${ic('layers')}<span class="dot ${esc(x.status === 'failed' ? 'crashed' : x.status || '')}"></span></span>
+        <div class="grow"><div class="title">${esc(x.service)}</div><div class="sub">${x.missing ? 'supprimé' : esc(x.busy ? x.busy + '…' : STACK_STATE[x.status] || x.status)}${(x.ports || []).length ? ' · ' + x.ports.map((p) => ':' + p.port).join(' ') : ''}${x.stats ? ` · ${x.stats.cpu} % · ${Math.round(x.stats.rssMb)} Mo` : ''}</div><div class="sub k">${esc(x.image || '')}</div></div>
+        ${(x.ports || []).find((p) => p.web) ? `<a class="toggle go" href="${portUrl(x.ports.find((p) => p.web))}" target="_blank" rel="noopener" aria-label="Ouvrir">${ic('ext')}</a>` : ''}</div>`).join('')}</div>
+      ${s.warnings.length ? `<div class="card warnbox" style="margin-top:12px"><b>Adapté au téléphone</b><p class="hint" style="margin:6px 0 0">${s.warnings.map(esc).join('<br>')}</p></div>` : ''}
+      <details style="margin-top:12px"><summary class="hint" style="cursor:pointer">docker-compose.yml</summary><pre style="height:auto;max-height:320px;font-size:11.5px">${esc(s.compose)}</pre></details>
+      <div class="actions" style="margin-top:16px"><button class="btn sm danger" id="kDel">Supprimer la stack</button></div>`;
+    b.querySelectorAll('[data-a]').forEach((x) => { x.onclick = (e) => act(e.currentTarget, () => api('POST', `${u}/${x.dataset.a}`), { start: 'Stack démarrée', stop: 'Stack arrêtée', restart: 'Stack redémarrée', update: 'Images vérifiées' }[x.dataset.a]).then(draw); });
+    b.querySelectorAll('.item[data-n]').forEach((x) => { x.onclick = (e) => { if (e.target.closest('a')) return; if (apps.some((a) => a.name === x.dataset.n)) openApp(x.dataset.n); }; });
+    $('#kDel', b).onclick = async (e) => {
+      if (!confirm(`Supprimer la stack « ${name} » et ses ${s.total} conteneur(s) ?`)) return;
+      const files = confirm('Effacer aussi leurs données (volumes) ?\n\nAnnuler : les données restent sur le téléphone.');
+      if (await act(e.currentTarget, () => api('DELETE', u + (files ? '?files=1' : '')), 'Stack supprimée')) openStacks();
+    };
+  };
+  await draw(); dlgTimer = setInterval(draw, 2500);
+}
+
+// ---------- proxy inverse : un port pour toutes les apps ----------
+async function openProxy() {
+  const b = sheet('Proxy', '<p class="hint">Chargement…</p>', { icon: `<span class="av node">${ic('globe')}</span>`, sub: 'un seul port pour toutes les apps' });
+  const draw = async () => {
+    let p; try { p = await api('GET', '/api/proxy'); } catch (e) { b.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return; }
+    const ip = p.addresses[0] && p.addresses[0].ip; const base = ip ? `http://${ip}:${p.port}` : `http://IP:${p.port}`;
+    b.innerHTML = `<p class="hint" style="margin-top:0">Toutes vos apps derrière un seul port, chacune à son adresse : <code>${esc(base)}/blog/</code>, <code>${esc(base)}/api/</code>… WebSocket compris. Un seul partage, un seul tunnel Internet pour tout.</p>
+      <div class="card"><label class="check" style="margin:0"><input type="checkbox" class="switch" id="xOn" ${p.enabled ? 'checked' : ''}><span class="grow"><b>Proxy actif</b>${p.enabled ? `<span class="hint" style="display:block;margin:0">${p.listening ? `en écoute sur le port ${esc(p.port)} · ${p.stats.requests} requête(s)` : esc(p.error || 'démarrage…')}</span>` : ''}</span></label>
+        <div class="row" style="margin-top:10px;gap:8px;align-items:center"><label class="f grow" style="margin:0">Port</label><input id="xPort" type="number" inputmode="numeric" value="${esc(p.port)}" style="width:110px"></div>
+        <label class="check"><input type="checkbox" id="xLan" ${p.lanOnly ? 'checked' : ''}><span class="grow">Réseau local seulement</span></label>
+        <div class="row" style="align-items:center"><span class="grow">${p.protected ? `<span class="pill ok">${ic('shield')}mot de passe</span>` : '<span class="pill">sans mot de passe</span>'}</span><button class="btn sm" id="xPw">${p.protected ? 'Changer' : 'Mot de passe…'}</button></div></div>
+      <div class="section">Adresses</div>
+      <div class="card" style="padding:4px 16px" id="xRoutes">${p.routes.map((r, i) => `<div class="share"><div class="grow"><div class="title" style="font-family:var(--mono)">${r.match === 'host' ? esc(r.value) : esc(r.value === '/' ? '/' : r.value + '/')}</div>
+          <div class="sub">→ ${esc(r.app)}${r.port ? ':' + esc(r.port) : ''}${r.match === 'path' && r.value !== '/' ? (r.strip ? ' · préfixe retiré' : ' · préfixe gardé') : ''}</div>
+          ${p.listening && r.match === 'path' ? `<a class="url" href="${esc(base + (r.value === '/' ? '/' : r.value + '/'))}" target="_blank" rel="noopener">${esc(base + (r.value === '/' ? '/' : r.value + '/'))}</a>` : ''}</div>
+          <button class="icon" data-del="${i}" aria-label="Supprimer">${ic('trash')}</button></div>`).join('') || '<p class="hint" style="padding:8px 0">Aucune adresse : ajoutez-en une ci-dessous.</p>'}</div>
+      <form id="xAdd" class="card"><h3>${ic('plus')}Ajouter</h3>
+        <div class="row" style="gap:8px"><select id="xM" style="flex:0 0 120px"><option value="path">Chemin</option><option value="host">Nom d’hôte</option></select><input id="xV" class="grow" placeholder="/blog" autocapitalize="off" spellcheck="false"></div>
+        <select id="xApp" style="margin-top:8px">${apps.map((a) => `<option>${esc(a.name)}</option>`).join('')}</select>
+        <label class="check"><input type="checkbox" id="xStrip" checked><span class="grow">Retirer le préfixe avant d’envoyer à l’app<span class="hint" style="display:block;margin:0">/blog/page → /page (décochez si l’app sait qu’elle est sous /blog).</span></span></label>
+        <button class="btn primary block" ${apps.length ? '' : 'disabled'}>Ajouter</button></form>
+      <div class="card"><h3>${ic('globe')}Sur Internet</h3>${p.tunnel ? `<p>${p.tunnel.url ? `<a class="url" href="${esc(p.tunnel.url)}" target="_blank" rel="noopener">${esc(p.tunnel.url.replace('https://', ''))}</a>` : esc(p.tunnel.error || 'ouverture…')}</p><button class="btn sm danger" id="xTunOff">Fermer l’accès Internet</button>`
+        : `<p>Une adresse https pour toutes les apps du proxy (tunnel Cloudflare). Le mot de passe du proxy s’applique.</p><button class="btn sm" id="xTun" ${info.cloudflared && p.enabled ? '' : 'disabled'}>Ouvrir sur Internet</button>`}</div>`;
+    const put = (body, msg) => act(null, () => api('PUT', '/api/proxy', body), msg).then(draw);
+    $('#xOn', b).onchange = (e) => put({ enabled: e.target.checked }, e.target.checked ? 'Proxy démarré' : 'Proxy arrêté');
+    $('#xPort', b).onchange = (e) => put({ port: Number(e.target.value) }, 'Port modifié');
+    $('#xLan', b).onchange = (e) => put({ lanOnly: e.target.checked }, 'Enregistré');
+    $('#xPw', b).onclick = () => { const pw = prompt(p.protected ? 'Nouveau mot de passe (vide : retirer) :' : 'Mot de passe du proxy (nom d’utilisateur libre) :', ''); if (pw !== null) put({ password: pw }, pw ? 'Mot de passe défini' : 'Mot de passe retiré'); };
+    $('#xM', b).onchange = (e) => { $('#xV', b).placeholder = e.target.value === 'host' ? 'blog.maison.lan' : '/blog'; $('#xStrip', b).closest('label').hidden = e.target.value === 'host'; };
+    $('#xAdd', b).onsubmit = (e) => { e.preventDefault(); const v = $('#xV', b).value.trim(); if (!v) return; put({ routes: [...p.routes, { match: $('#xM', b).value, value: v, app: $('#xApp', b).value, strip: $('#xStrip', b).checked }], ...(p.enabled ? {} : { enabled: true }) }, 'Adresse ajoutée'); };
+    b.querySelectorAll('[data-del]').forEach((x) => { x.onclick = () => put({ routes: p.routes.filter((_, i) => i !== Number(x.dataset.del)) }, 'Adresse supprimée'); });
+    $('#xTun', b) && ($('#xTun', b).onclick = (e) => act(e.currentTarget, () => api('PUT', '/api/proxy/tunnel', {}), 'Ouverture du tunnel…').then(() => setTimeout(draw, 3000)));
+    $('#xTunOff', b) && ($('#xTunOff', b).onclick = (e) => act(e.currentTarget, () => api('DELETE', '/api/proxy/tunnel'), 'Accès Internet fermé').then(draw));
+  };
+  draw();
+}
+
+// ---------- page d'état publique ----------
+async function openStatusPage() {
+  const b = sheet('Page d’état', '<p class="hint">Chargement…</p>', { icon: `<span class="av node">${ic('activity')}</span>`, sub: 'disponibilité de vos services, à partager' });
+  const draw = async () => {
+    let p; try { p = await api('GET', '/api/status-page'); } catch (e) { b.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return; }
+    const sel = new Set(p.apps && p.apps.length ? p.apps : apps.map((a) => a.name));
+    const share = netState.shares.find((x) => !x.app && x.targetPort === p.port);
+    const ip = netState.addresses[0] && netState.addresses[0].ip;
+    b.innerHTML = `<p class="hint" style="margin-top:0">Une page publique (sans token) qui montre si vos services sont en ligne, avec 30 jours de disponibilité. Aucun détail technique n’y apparaît.</p>
+      <div class="card"><label class="check" style="margin:0"><input type="checkbox" class="switch" id="pOn" ${p.enabled ? 'checked' : ''}><span class="grow"><b>Page d’état active</b>${p.enabled ? `<span class="hint" style="display:block;margin:0">${p.listening ? `127.0.0.1:${esc(p.port)}` : esc(p.error || '…')}</span>` : ''}</span></label>
+        <label class="f">Titre</label><input id="pTitle" value="${esc(p.title)}">
+        <label class="f">Services affichés</label>${apps.map((a) => `<label class="check" style="margin:4px 0"><input type="checkbox" data-app="${esc(a.name)}" ${sel.has(a.name) ? 'checked' : ''}><span class="grow">${esc(a.name)}</span></label>`).join('') || '<p class="hint">Aucune app.</p>'}
+        <button class="btn primary block" id="pSave" style="margin-top:10px">Enregistrer</button></div>
+      ${p.enabled && p.listening ? `<div class="actions"><a class="btn" href="http://127.0.0.1:${esc(p.port)}/" target="_blank" rel="noopener">${ic('ext')}Voir la page</a>
+        ${share ? `<button class="btn" data-cp="http://${esc(ip || '')}:${esc(share.port)}/">${ic('wifi')}${esc(ip || '')}:${esc(share.port)}</button>` : `<button class="btn" id="pWifi">${ic('wifi')}Partager sur le Wi-Fi</button>`}
+        ${p.tunnel ? (p.tunnel.url ? `<button class="btn" data-cp="${esc(p.tunnel.url)}">${ic('globe')}${esc(p.tunnel.url.replace('https://', ''))}</button><button class="btn sm danger" id="pTunOff">Fermer Internet</button>` : `<span class="hint">${esc(p.tunnel.error || 'Ouverture du tunnel…')}</span>`)
+          : `<button class="btn" id="pTun" ${info.cloudflared ? '' : 'disabled'}>${ic('globe')}Publier sur Internet</button>`}</div>` : ''}
+      <div class="section">Aperçu</div><div class="card" style="padding:4px 16px">${p.preview.services.map((x) => `<div class="share"><span class="dot ${x.state === 'up' ? 'running' : x.state === 'down' ? 'crashed' : 'restarting'}" style="margin-top:7px"></span><div class="grow"><div class="title">${esc(x.name)}</div><div class="sub">${x.uptime30 == null ? 'pas encore de mesure' : `${x.uptime30} % sur 30 jours`}</div></div></div>`).join('') || '<p class="hint">Aucun service.</p>'}</div>`;
+    $('#pOn', b).onchange = (e) => act(null, () => api('PUT', '/api/status-page', { enabled: e.target.checked }), e.target.checked ? 'Page d’état active' : 'Page d’état arrêtée').then(draw);
+    $('#pSave', b).onclick = (e) => {
+      const chosen = [...b.querySelectorAll('[data-app]')].filter((x) => x.checked).map((x) => x.dataset.app);
+      act(e.currentTarget, () => api('PUT', '/api/status-page', { title: $('#pTitle', b).value, apps: chosen.length === apps.length ? [] : chosen }), 'Enregistré').then(draw);
+    };
+    b.querySelectorAll('[data-cp]').forEach((x) => { x.onclick = () => copy(x.dataset.cp, 'Adresse copiée'); });
+    $('#pWifi', b) && ($('#pWifi', b).onclick = (e) => act(e.currentTarget, () => api('POST', '/api/network/shares', { host: '127.0.0.1', targetPort: p.port, port: p.port + 10000, name: 'Page d’état' }), 'Partagée sur le Wi-Fi').then(() => refresh().then(draw)));
+    $('#pTun', b) && ($('#pTun', b).onclick = (e) => act(e.currentTarget, () => api('PUT', '/api/status-page/tunnel', {}), 'Ouverture du tunnel…').then(() => setTimeout(draw, 3000)));
+    $('#pTunOff', b) && ($('#pTunOff', b).onclick = (e) => act(e.currentTarget, () => api('DELETE', '/api/status-page/tunnel'), 'Fermé').then(draw));
+  };
+  draw();
+}
+
+// ---------- autres téléphones ----------
+async function openDevices() {
+  const b = sheet('Autres appareils', '<p class="hint">Recherche des appareils…</p>', { icon: `<span class="av node">${ic('wifi')}</span>`, sub: 'piloter plusieurs téléphones StackDroid' });
+  const draw = async () => {
+    let r; try { r = await api('GET', '/api/devices'); } catch (e) { b.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return; }
+    if (!dlg.open || $('#dlgT').textContent !== 'Autres appareils') return;
+    if (document.activeElement && ['vLink', 'vName'].includes(document.activeElement.id)) return;
+    b.innerHTML = `<p class="hint" style="margin-top:0">Gardez un œil sur vos autres téléphones StackDroid (un ancien téléphone qui sert de serveur…) et démarrez ou arrêtez leurs apps d’ici.</p>
+      ${r.devices.map((d) => `<div class="card" data-d="${esc(d.id)}"><div class="row" style="align-items:center"><span class="dot ${d.online ? 'running' : 'crashed'}"></span><b class="grow">${esc(d.name)}</b>
+          ${d.online ? `<span class="hint" style="margin:0">v${esc(d.version)} · ${d.apps.filter((a) => a.status === 'running').length}/${d.apps.length} en ligne</span>` : ''}</div>
+        ${d.online ? `<div class="list" style="margin-top:8px">${d.apps.map((a) => `<div class="item" style="cursor:default"><span class="dot ${esc(a.status === 'failed' ? 'crashed' : a.status)}"></span><div class="grow"><div class="title">${esc(a.name)}</div><div class="sub">${esc(STATUS[a.status] || a.status)}${a.ports.length ? ' · ' + a.ports.map((p) => ':' + p).join(' ') : ''}${a.cpu != null ? ` · ${a.cpu} % · ${Math.round(a.mem)} Mo` : ''}</div></div>
+            <button class="toggle" data-app="${esc(a.name)}" data-a="${a.status === 'running' || a.status === 'restarting' ? 'stop' : 'start'}" aria-label="Démarrer ou arrêter">${ic(a.status === 'running' || a.status === 'restarting' ? 'stop' : 'play')}</button></div>`).join('') || '<p class="hint" style="padding:10px">Aucune app.</p>'}</div>`
+          : `<p class="hint err" style="margin:8px 0 0">${esc(d.error)}</p>`}
+        <div class="actions" style="margin-top:8px"><button class="btn sm" data-open>${ic('ext')}Ouvrir</button><button class="btn sm ghost" data-ren>Renommer</button><span class="grow"></span><button class="icon" data-rm aria-label="Retirer">${ic('trash')}</button></div></div>`).join('')}
+      <form class="card" id="vAdd"><h3>${ic('plus')}Ajouter un appareil</h3>
+        <p>Sur l’autre téléphone : <b>Réseau et partages → Piloter StackDroid depuis un autre appareil</b>, puis <b>Lien avec token</b>. Collez-le ici.</p>
+        <input id="vLink" placeholder="http://192.168.1.20:8091/#token=…" autocapitalize="off" spellcheck="false">
+        <input id="vName" placeholder="Nom (ex. Serveur du salon)" style="margin-top:8px">
+        <button class="btn primary block" style="margin-top:10px">Ajouter</button></form>
+      <p class="hint">Les deux appareils doivent être sur le même réseau (ou joignables via Tailscale, un VPN…). Le token reste sur ce téléphone.</p>`;
+    $('#vAdd', b).onsubmit = (e) => { e.preventDefault(); act(e.submitter, () => api('POST', '/api/devices', { link: $('#vLink', b).value, name: $('#vName', b).value }), 'Appareil ajouté').then((x) => { if (x) { $('#vLink', b).value = ''; draw(); } }); };
+    b.querySelectorAll('[data-d]').forEach((card) => {
+      const id = card.dataset.d;
+      card.querySelectorAll('[data-app]').forEach((x) => { x.onclick = (e) => act(e.currentTarget, () => api('POST', `/api/devices/${id}/apps/${enc(x.dataset.app)}/${x.dataset.a}`), x.dataset.a === 'stop' ? 'Arrêtée' : 'Démarrée').then(draw); });
+      $('[data-open]', card).onclick = async () => { try { const l = await api('GET', `/api/devices/${id}/open`); window.open(l.url, '_blank', 'noopener'); } catch (e) { toast(e.message, true); } };
+      $('[data-ren]', card).onclick = () => { const nm = prompt('Nom de l’appareil :', $('b', card).textContent); if (nm) act(null, () => api('PATCH', `/api/devices/${id}`, { name: nm }), 'Renommé').then(draw); };
+      $('[data-rm]', card).onclick = () => { if (confirm('Retirer cet appareil de la liste ? (rien n’est supprimé sur l’appareil)')) act(null, () => api('DELETE', `/api/devices/${id}`), 'Appareil retiré').then(draw); };
+    });
+  };
+  await draw(); dlgTimer = setInterval(draw, 10000);
+}
+
+// ---------- assistant IA : réglages ----------
+async function openAiSettings() {
+  const b = sheet('Assistant IA', '<p class="hint">…</p>', { icon: `<span class="av node">${ic('zap')}</span>`, sub: 'diagnostic des plantages' });
+  let v; try { v = await api('GET', '/api/ai'); } catch (e) { b.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return; }
+  if (!v.configured) { b.innerHTML = aiKeyForm(); bindAiKey(b, openAiSettings); return; }
+  b.innerHTML = `<div class="card"><h3>${ic('check')}Assistant prêt</h3><p>Dans les logs d’une app, touchez <b>Diagnostiquer</b> : l’assistant explique pourquoi elle plante et propose des corrections à appliquer d’un geste.</p>
+      <dl class="kv"><dt>Modèle</dt><dd style="font-family:var(--mono)">${esc(v.model)}</dd><dt>Clé</dt><dd>${esc(v.apiKey)}</dd></dl>
+      <div class="actions"><button class="btn sm" id="aiNew">Changer de clé</button><button class="btn sm danger" id="aiDel">Retirer la clé</button></div></div>
+    <p class="hint">Chaque diagnostic est facturé sur votre compte Anthropic (quelques centimes). Rien n’est envoyé sans que vous touchiez « Analyser ».</p>`;
+  $('#aiNew', b).onclick = () => { b.innerHTML = aiKeyForm(); bindAiKey(b, openAiSettings); };
+  $('#aiDel', b).onclick = (e) => act(e.currentTarget, () => api('PUT', '/api/ai', { apiKey: '' }), 'Clé retirée').then(() => { info.ai = false; openAiSettings(); });
+}
+
+// ---------- batterie (vue d'ensemble) ----------
+async function openPower() {
+  const b = sheet('Batterie', '<p class="hint">…</p>', { icon: `<span class="av node">${ic('zap')}</span>` });
+  let p; try { p = await api('GET', '/api/power'); } catch (e) { b.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return; }
+  const bat = p.battery;
+  b.innerHTML = `<div class="card"><h3>${ic('zap')}${bat ? `${esc(bat.level)} %${bat.plugged ? ' · branché' : ''}` : 'Batterie inconnue'}</h3>
+      <p>${bat ? (bat.saver ? 'Économiseur d’énergie d’Android actif.' : 'Les apps réglées ci-dessous se mettent en pause toutes seules, puis repartent.') : 'Le niveau de batterie n’est pas lisible ici : aucune app ne sera mise en pause.'}</p></div>
+    <div class="section">Apps économes</div>
+    <div class="list">${apps.map((a) => { const x = p.apps.find((y) => y.name === a.name); return `<div class="item" data-n="${esc(a.name)}">${avatar(a)}<div class="grow"><div class="title">${esc(a.name)}</div>
+      <div class="sub">${x ? [x.minBattery ? `pause sous ${x.minBattery} %` : '', x.chargingOnly ? 'seulement branché' : ''].filter(Boolean).join(' · ') : 'toujours active'}${x && x.paused ? ` · <span class="up">en pause (${esc(x.paused.why)})</span>` : ''}</div></div></div>`; }).join('') || '<p class="hint" style="padding:14px">Aucune app.</p>'}</div>
+    <p class="hint">Réglez chaque app dans <b>Réglages → Batterie</b>. ${APP && APP.isBatteryOptimized && APP.isBatteryOptimized() ? 'Pensez aussi à autoriser StackDroid à fonctionner en arrière-plan (Système et téléphone → Économie de batterie).' : ''}</p>`;
+  b.querySelector('.list').onclick = (e) => { const it = e.target.closest('[data-n]'); if (it) openApp(it.dataset.n, 'settings'); };
+}
+
+// ---------- sauvegardes en ligne (WebDAV, S3) ----------
+async function cloudCard(box) {
+  let c; try { c = await api('GET', '/api/cloud'); } catch (e) { box.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return; }
+  const form = (x = {}) => `<form id="clF">
+      <div class="seg" id="clT" style="display:flex;margin-bottom:8px"><button type="button" data-t="webdav" style="flex:1">WebDAV / Nextcloud</button><button type="button" data-t="s3" style="flex:1">S3 / R2 / B2</button></div>
+      <div data-for="webdav"><input name="url" placeholder="https://cloud.exemple.fr/remote.php/dav/files/moi/" value="${esc(x.url || '')}" autocapitalize="off" spellcheck="false">
+        <div class="row" style="margin-top:8px;gap:8px"><input name="user" class="grow" placeholder="utilisateur" value="${esc(x.user || '')}" autocapitalize="off"><input name="password" class="grow" type="password" placeholder="mot de passe d’application" value="${esc(x.password || '')}" autocomplete="new-password"></div></div>
+      <div data-for="s3" hidden><input name="endpoint" placeholder="https://<compte>.r2.cloudflarestorage.com (vide : Amazon S3)" value="${esc(x.endpoint || '')}" autocapitalize="off" spellcheck="false">
+        <div class="row" style="margin-top:8px;gap:8px"><input name="bucket" class="grow" placeholder="bucket" value="${esc(x.bucket || '')}" autocapitalize="off"><input name="region" style="width:120px" placeholder="région" value="${esc(x.region || '')}" autocapitalize="off"></div>
+        <div class="row" style="margin-top:8px;gap:8px"><input name="accessKey" class="grow" placeholder="clé d’accès" value="${esc(x.accessKey || '')}" autocapitalize="off" spellcheck="false"><input name="secretKey" class="grow" type="password" placeholder="clé secrète" value="${esc(x.secretKey || '')}" autocomplete="new-password"></div></div>
+      <label class="f">Phrase secrète de chiffrement (conseillée)</label><input name="passphrase" type="password" placeholder="8 caractères au moins — à ne pas perdre" value="${esc(x.passphrase || '')}" autocomplete="new-password">
+      <p class="hint" style="margin-top:4px">Le stockage ne voit qu’un fichier chiffré. Sans cette phrase, impossible de restaurer : notez-la ailleurs.</p>
+      <div class="row" style="gap:8px;align-items:center"><label class="check grow" style="margin:0"><input type="checkbox" name="auto" ${x.auto !== false ? 'checked' : ''}><span>Envoyer la sauvegarde quotidienne</span></label><input name="keep" type="number" min="1" style="width:80px" value="${esc(x.keep || 14)}" title="Sauvegardes automatiques gardées en ligne"></div>
+      <button class="btn primary block" style="margin-top:10px">Enregistrer et tester</button></form>`;
+  const drawForm = (x) => {
+    box.innerHTML = form(x);
+    let type = x.type || 'webdav';
+    const setT = (t) => { type = t; box.querySelectorAll('#clT button').forEach((y) => y.classList.toggle('on', y.dataset.t === t)); box.querySelectorAll('[data-for]').forEach((y) => { y.hidden = y.dataset.for !== t; }); };
+    setT(type);
+    $('#clT', box).onclick = (e) => { const y = e.target.closest('[data-t]'); if (y) setT(y.dataset.t); };
+    $('#clF', box).onsubmit = (e) => {
+      e.preventDefault(); const f = new FormData(e.target); const body = { type, auto: !!f.get('auto'), keep: Number(f.get('keep')) };
+      for (const k of type === 'webdav' ? ['url', 'user', 'password'] : ['endpoint', 'bucket', 'region', 'accessKey', 'secretKey']) body[k] = f.get(k);
+      body.passphrase = f.get('passphrase');
+      act(e.submitter, async () => { await api('PUT', '/api/cloud', body); return api('POST', '/api/cloud/test'); }, (r) => `Stockage prêt (${r.files} sauvegarde(s) en ligne)`).then((r) => r && cloudCard(box));
+    };
+  };
+  if (!c.configured) {
+    box.innerHTML = `<p>Envoyez chaque sauvegarde dans votre stockage en ligne : tout se retrouve même si le téléphone est perdu.</p><button class="btn sm" id="clSet">Configurer</button>`;
+    $('#clSet', box).onclick = () => drawForm({});
+    return;
+  }
+  box.innerHTML = `<p>${esc(c.type === 'webdav' ? c.url : `${c.endpoint || 'Amazon S3'} · ${c.bucket}`)}${c.encrypted ? ` <span class="pill ok">${ic('lock')}chiffré</span>` : ' <span class="pill" style="color:var(--warn)">non chiffré</span>'}</p>
+    <p class="hint">${c.auto ? `Sauvegarde quotidienne envoyée (${esc(c.keep)} gardées en ligne).` : 'Envoi des sauvegardes manuelles seulement.'}${c.last ? ` Dernier envoi : ${esc(new Date(c.last.at).toLocaleString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }))} ${c.last.ok ? '✓' : `✗ ${esc(c.last.error)}`}` : ''}</p>
+    <div class="actions"><button class="btn sm" id="clList">${ic('archive')}En ligne…</button><button class="btn sm ghost" id="clEdit">Modifier</button><button class="btn sm ghost" id="clOff">Déconnecter</button></div><div id="clFiles"></div>`;
+  $('#clEdit', box).onclick = () => drawForm(c);
+  $('#clOff', box).onclick = (e) => { if (confirm('Ne plus envoyer les sauvegardes en ligne ? (les fichiers déjà envoyés restent)')) act(e.currentTarget, () => api('DELETE', '/api/cloud'), 'Stockage déconnecté').then(() => cloudCard(box)); };
+  $('#clList', box).onclick = async (e) => {
+    const out = $('#clFiles', box); out.innerHTML = '<p class="hint">Lecture…</p>';
+    let r; try { r = await api('GET', '/api/cloud/files'); } catch (err) { out.innerHTML = `<p class="hint err">${esc(err.message)}</p>`; return; }
+    out.innerHTML = r.files.length ? `<div class="list" style="margin-top:10px">${r.files.map((x) => `<div class="item" style="cursor:default" data-f="${esc(x.name)}"><div class="grow"><div class="title" style="font-size:13px">${esc(x.at ? new Date(x.at).toLocaleString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : x.name)}</div><div class="sub">${fmtSize(x.size)} · ${esc(x.name)}</div></div>
+      <button class="btn sm" data-imp>Restaurer</button><button class="icon" data-del aria-label="Supprimer">${ic('trash')}</button></div>`).join('')}</div>` : '<p class="hint">Aucune sauvegarde en ligne pour l’instant.</p>';
+    out.querySelectorAll('[data-f]').forEach((it) => {
+      const f = it.dataset.f;
+      $('[data-imp]', it).onclick = (ev) => act(ev.currentTarget, () => api('POST', `/api/cloud/files/${enc(f)}/import`), 'Téléchargée').then((x) => x && openRestore(x.file));
+      $('[data-del]', it).onclick = (ev) => { if (confirm('Supprimer cette sauvegarde en ligne ?')) act(ev.currentTarget, () => api('DELETE', `/api/cloud/files/${enc(f)}`), 'Supprimée').then(() => it.remove()); };
+    });
+  };
+}
+
+// ---------- premier lancement : guide ----------
+function openWelcome() {
+  const step = (done, title, body) => `<li class="${done ? 'done' : ''}"><div class="grow"><b>${title}</b><div class="hint" style="margin:2px 0 0">${body}</div></div></li>`;
+  const batOk = !(APP && APP.isBatteryOptimized && APP.isBatteryOptimized());
+  const b = sheet('Bienvenue', `<p style="margin-top:0">StackDroid transforme ce téléphone en serveur : vos apps tournent en arrière-plan, redémarrent toutes seules et se mettent à jour. Trois étapes pour bien démarrer :</p>
+    <ol class="steps">
+      ${APP ? step(batOk, 'Laisser StackDroid travailler en arrière-plan', batOk ? 'C’est fait : Android ne coupera pas vos serveurs.' : 'Sinon Android peut suspendre les serveurs écran éteint. <button class="btn sm" id="wBat" style="margin-top:6px">Autoriser</button>') : ''}
+      ${step(false, 'Ajouter une première app', 'Le plus simple : une app du catalogue (Uptime Kuma, n8n…), ou votre code (Git, archive, dossier).<div class="actions" style="margin-top:6px"><button class="btn sm primary" id="wCat">' + ic('star') + 'Catalogue</button><button class="btn sm" id="wApp">' + ic('code') + 'Mon code</button></div>')}
+      ${step(false, 'L’ouvrir depuis vos autres appareils', 'Partage Wi-Fi en un geste, ou adresse https sur Internet (sans configurer la box), avec mot de passe.')}
+    </ol>
+    <button class="btn ghost block" id="wSkip" style="margin-top:12px">Plus tard</button>`, { icon: `<span class="av node">${ic('star')}</span>` });
+  const done = () => { try { localStorage.setItem('dn_welcome', '1'); } catch (_) {} };
+  $('#wBat', b) && ($('#wBat', b).onclick = () => APP.requestBatteryExemption());
+  $('#wCat', b).onclick = () => { done(); openCatalog(); };
+  $('#wApp', b).onclick = () => { done(); openAddNode(); };
+  $('#wSkip', b).onclick = () => { done(); dlg.close(); };
 }
 
 // ---------- quoi de neuf ----------
@@ -2886,6 +3358,7 @@ $('#btnNav').onclick = () => navOpen(true);
 shade.onclick = () => navOpen(false);
 nav.querySelectorAll('.ni,.nh').forEach((x, i) => x.style.setProperty('--i', i));
 const NAV = { langs: openLanguages, addApp: () => openAddNode(), addOther: () => openAddNode(), apps: () => {}, terminal: () => xOpen(null), addNode: () => openAddNode(), addPy: () => openAddNode(), addCt: () => openAddContainer(), containers: openContainers, alerts: openAlerts, db: openDatabases, net: openNetwork, internet: openInternet, git: openGitSettings, backups: openBackups, journal: openJournal, system: openSystem, add: openAdd,
+  catalog: openCatalog, addStack: () => openAddStack(), stacks: openStacks, proxy: openProxy, status: openStatusPage, devices: openDevices, power: openPower, ai: openAiSettings,
   updateAll: () => act(null, () => api('POST', '/api/update-all'), (r) => Object.entries(r).map(([k, v]) => `${k} : ${v.error ? 'erreur' : v.updated ? 'mise à jour' : 'à jour'}`).join(' · ') || 'Aucune app Git') };
 nav.addEventListener('click', (e) => {
   const b = e.target.closest('[data-go]'); if (!b) return;

@@ -29,7 +29,14 @@ vos serveurs Node.js — directement sur le téléphone, **sans Termux ni rien d
 - **Conteneurs** : n'importe quelle image Docker (EJBCA, Nginx, Redis, MariaDB, n8n, Alpine, Debian…)
   lancée sur le téléphone **sans root ni machine virtuelle**, supervisée comme une app
 - **Modèles** prêts à l'emploi : serveur Node.js, API Express, site statique, API + PostgreSQL, bots Telegram et Discord
-- **Explorateur de base de données** (tables, modification des lignes, console SQL)
+- **Catalogue d'apps en un geste** (Uptime Kuma, n8n, Vaultwarden, Gitea, Home Assistant…) et **stacks
+  docker-compose** : plusieurs services ensemble, qui se joignent par leur nom
+- **Sauvegardes en ligne chiffrées** (Nextcloud/WebDAV, S3, R2, B2…), **historique sur 30 jours** et
+  **page d'état publique**, **pause automatique sur batterie faible**
+- **Proxy inverse** (un port pour toutes les apps), **déploiement depuis l'ordinateur** (`stackdroid deploy`),
+  **plusieurs téléphones** pilotés d'un seul écran
+- **Diagnostic des plantages par IA** avec corrections en un geste, **débogage Node.js** (Chrome DevTools, VS Code)
+- **Explorateur de base de données** PostgreSQL et SQLite (tables, modification des lignes, console SQL)
 - **Éditeur de code** intégré : coloration syntaxique (Python, JS/TS, JSON, HTML/CSS, SQL, Rust, Go, PHP, Java,
   C/C++, Ruby, YAML, Markdown…), erreurs soulignées pendant la frappe, traces d'erreur des logs cliquables
 - Logs en direct, terminal par app, journal du démon, interface claire/sombre
@@ -197,17 +204,58 @@ Limites à connaître :
 - pas de réseau séparé : les ports du conteneur sont ceux du téléphone (`127.0.0.1`), les conteneurs et
   les apps se joignent directement, et la base PostgreSQL de StackDroid est accessible. Les ports < 1024
   sont interdits sans root : proot les décale de 2000 (80 → 2080, 443 → 2443) ;
-- un conteneur = un service (pas de systemd, pas de docker-compose) : pour plusieurs services, créez
-  plusieurs conteneurs ;
+- un conteneur = un service (pas de systemd) : pour plusieurs services ensemble, utilisez une **stack**
+  (fichier docker-compose, ci-dessous) ;
 - plus lent qu'un vrai Docker pour écrire beaucoup de fichiers (installation de paquets), vitesse normale
   ensuite ; pas de limite de mémoire ou de processeur par conteneur ;
 - aucune isolation de sécurité : n'installez que des images de confiance.
+
+## Catalogue d'apps
+
+Menu **Créer → Catalogue d'apps** (ou ＋ → Catalogue) : Uptime Kuma, n8n, Vaultwarden, Gitea, Home
+Assistant, File Browser, Adminer, Redis, MariaDB, Mosquitto, Nginx, WordPress (avec sa base). Chaque
+entrée est déjà réglée pour le téléphone : image publiée pour ARM, port ≥ 1024 (Vaultwarden sur 8000,
+File Browser sur 8081…), dossiers de données gardés, mots de passe générés et rangés dans les
+**Secrets**. En ligne de commande : `stackdroid catalog`, puis `stackdroid install uptime-kuma`.
+
+## Stacks (docker-compose)
+
+Menu **Créer → Stack** : collez un fichier `docker-compose.yml` (ou son adresse, un lien GitHub
+« blob » suffit, ou choisissez le fichier). StackDroid montre les services dans leur ordre de démarrage,
+demande les variables `${VAR}` à renseigner (mots de passe laissés vides : générés), puis crée un
+conteneur par service et les démarre dans l'ordre de `depends_on` (chacun attend que ceux dont il
+dépend aient ouvert leur port).
+
+- Chaque service joint les autres **par son nom** (`db`, `redis`…) : les noms sont ajoutés au
+  `/etc/hosts` de tous les conteneurs de la stack et pointent sur `127.0.0.1` (réseau partagé).
+- Pris en charge : `image`, `ports`, `environment` (liste ou objet), `volumes` (nommés — partagés entre
+  services s'ils sont utilisés par plusieurs —, `./dossier`, `/chemin`), `command`, `entrypoint`, `user`,
+  `working_dir`, `depends_on`, `restart`, `hostname`, `container_name`, `extra_hosts`, `${VAR:-défaut}`.
+- Ignoré, avec un avertissement : `build` (publiez l'image), `networks`, `healthcheck`, `deploy`,
+  `cap_add`… Un port publié différent (`8085:80`) n'existe pas sur le téléphone : le service écoute
+  directement sur son port (80 → 2080).
+- Chaque service reste une app à part entière (logs, terminal, santé, Wi-Fi, Internet). La stack se
+  démarre, s'arrête, se met à jour (toutes les images) et se supprime d'un geste. En ligne de commande :
+  `stackdroid stack up monsite --file docker-compose.yml --var DB_PASSWORD=…`, `stackdroid stack ls`.
 
 ## Activité, santé et notifications
 
 Onglet **Activité** d'une app : processeur (100 % = un cœur) et mémoire de l'app et de ses
 sous-processus, avec les 5 dernières minutes en courbe (touchez la courbe pour lire une valeur),
 état du contrôle de santé, dernière mise à jour et événements récents.
+
+**Historique** (même onglet) : disponibilité sur 24 h, 7 jours et 30 jours (temps en marche et en bonne
+santé, pendant que StackDroid tournait), barres de disponibilité, processeur et mémoire sur la période.
+Une mesure par minute gardée 24 h, une moyenne par heure gardée 30 jours.
+
+**Page d'état publique** (menu **Accès → Page d'état publique**) : une page sans token, à donner à vos
+utilisateurs, qui montre si chaque service choisi est en ligne avec 30 jours de disponibilité (aucun
+port, aucun log, aucune adresse). Partagez-la sur le Wi-Fi ou publiez-la sur Internet d'un geste.
+Version JSON : `/status.json`.
+
+**Batterie** (Réglages de l'app → Batterie) : mise en pause sous un seuil (10 à 50 %) ou quand le
+téléphone est débranché, reprise toute seule au seuil + 5 % ou au branchement. Démarrer l'app à la main
+pendant une pause est respecté. Vue d'ensemble : menu **Entretien → Batterie**.
 
 **Contrôle de santé** (Réglages → Contrôle de santé, ex. `/health`) : StackDroid interroge cette page
 toutes les 30 s ; après 3 échecs de suite (erreur 5xx ou plus de 5 s sans réponse), l'app est
@@ -243,6 +291,14 @@ Onglet **Base** d'une app (ou bouton **Explorer** du menu **Bases de données**)
 
 L'explorateur se connecte avec le rôle de l'app : il a exactement ses droits, pas plus. Chaque requête
 est limitée à 15 s, et les modifications faites depuis la console sont notées dans les logs de l'app.
+
+### Bases SQLite
+
+L'onglet **Base** apparaît aussi pour les apps qui ont des bases SQLite (fichiers `.db`, `.sqlite`,
+`.sqlite3` dans leur dossier, ou dans les volumes d'un conteneur, comme Uptime Kuma) : mêmes tables,
+filtres, modification des lignes et console SQL (lecture seule par défaut). Une table sans clé primaire
+se modifie par son `rowid`. Le moteur SQLite de Node.js est utilisé : rien à installer, et l'app peut
+continuer de tourner pendant ce temps.
 
 ## Secrets et fichier .env
 
@@ -296,6 +352,26 @@ ordinateur (`npm run admin -- ajouter vous@exemple.fr`, `npm install paquet`, `n
 scripts du projet et les dernières commandes sont proposés en raccourcis ; si la commande pose une
 question, répondez dans le champ du bas (**Fin** = Ctrl-D). Logs, terminal et journal du démon ont des
 boutons **Copier** et **Partager** (messagerie, e-mail, Drive…).
+
+## Diagnostic par IA
+
+Dans les **Logs** d'une app, **Diagnostiquer** (mis en avant quand l'app plante) : l'assistant lit les
+derniers logs, les réglages, le fichier de dépendances et les extraits de code cités dans les traces
+d'erreur, puis explique la cause en français, donne les étapes à suivre et propose des corrections
+(fichier, texte remplacé) à **appliquer d'un geste**, avec redémarrage. Il connaît les particularités du
+téléphone (ports < 1024, modules natifs, conteneurs arm64…).
+
+Il utilise Claude (Anthropic) avec **votre** clé API (menu **Entretien → Assistant IA**, créée sur
+console.anthropic.com, facturée à l'usage), gardée sur le téléphone. Rien n'est envoyé avant que vous
+touchiez « Analyser » ; les secrets de l'app sont retirés des logs envoyés.
+
+## Débogage Node.js
+
+Réglages de l'app → **Débogage** : l'inspecteur Node.js s'ouvre dans le processus de l'app (pas dans
+`npm`) au prochain démarrage, sur le port 9229 par défaut. Partagez-le sur le Wi-Fi d'un geste, puis
+sur l'ordinateur : `chrome://inspect` → **Configure…** → `IP-du-téléphone:port`, ou une configuration
+« Attach » dans VS Code. Points d'arrêt, console, profilage mémoire et processeur. L'inspecteur n'a pas
+de mot de passe : réseau de confiance seulement, et désactivez-le après.
 
 ## Git
 
@@ -351,6 +427,42 @@ aux réseaux de confiance. **Piloter StackDroid depuis un autre appareil** expos
 Un partage peut avoir un **mot de passe** : le navigateur le demande (nom d'utilisateur libre).
 Conseillé dès que le réseau n'est pas le vôtre.
 
+### Proxy : un seul port pour toutes les apps
+
+Menu **Accès → Proxy** : un port (8088 par défaut) sert toutes les apps, chacune à son adresse —
+par chemin (`http://téléphone:8088/blog/` → app « blog », préfixe retiré ou gardé) ou par nom d'hôte
+(`api.maison.lan`). WebSocket compris, en-têtes `X-Forwarded-*` transmis, redirections corrigées.
+Réseau local seulement par défaut, mot de passe au choix, et **un seul tunnel Internet** (adresse https)
+pour publier toutes les apps du proxy. Une règle disparaît avec son app.
+
+### Plusieurs téléphones
+
+Menu **Accès → Autres appareils** : collez le « lien avec token » d'un autre téléphone StackDroid
+(Réseau et partages → Piloter StackDroid depuis un autre appareil). Vous voyez ses apps, leur état,
+processeur et mémoire, et vous les démarrez ou arrêtez d'ici ; **Ouvrir** affiche son interface complète.
+C'est le démon qui interroge l'autre appareil : le token ne quitte pas le téléphone. Les deux appareils
+doivent se joindre (même Wi-Fi, Tailscale, VPN…).
+
+## Déployer depuis l'ordinateur
+
+```sh
+npx stackdroid deploy ./mon-projet --to "http://192.168.1.20:8091/#token=…" --name mon-site
+```
+
+Le lien est celui de **Réseau et partages → Piloter StackDroid depuis un autre appareil**. Le dossier
+est envoyé en archive (sans `node_modules`, `.git`, `.venv`… ni ce que liste `.stackdroidignore`) :
+la première fois l'app est créée et démarrée, ensuite elle est mise à jour (dépendances, build,
+redémarrage), avec retour automatique à la version d'avant si elle ne démarre plus. Options :
+`--script`, `--port`, `--no-start`. Variables `STACKDROID_URL` et `STACKDROID_TOKEN` acceptées, par
+exemple dans une action GitHub (avec un tunnel nommé ou Tailscale pour joindre le téléphone) :
+
+```yaml
+- run: npx stackdroid deploy . --name mon-site
+  env:
+    STACKDROID_URL: https://stackdroid.mondomaine.fr
+    STACKDROID_TOKEN: ${{ secrets.STACKDROID_TOKEN }}
+```
+
 ## Tâches planifiées
 
 Onglet **Tâches** d'une app : une commande lancée à heures fixes dans son dossier, avec ses variables, secrets
@@ -392,6 +504,15 @@ Drive…). **Restaurer** (sur ce téléphone ou un nouveau) ajoute ce qui manque
 recrée les bases, sans rien écraser. StackDroid fait aussi une sauvegarde automatique chaque jour
 sur le téléphone (7 gardées).
 
+### Sauvegardes en ligne
+
+Sauvegardes → **En ligne** : WebDAV (Nextcloud, ownCloud, Koofr, pCloud, NAS Synology/QNAP…) ou S3
+(Amazon S3, Cloudflare R2, Backblaze B2, Wasabi, MinIO…). Chaque sauvegarde manuelle, et la
+quotidienne si vous le cochez, y est envoyée ; les automatiques sont limitées au nombre choisi (14 par
+défaut). Avec une **phrase secrète**, le fichier est chiffré (AES-256-GCM) avant l'envoi : le stockage ne
+voit rien, mais sans la phrase la restauration est impossible. **En ligne…** liste les sauvegardes du
+stockage pour en restaurer une sur ce téléphone ou un nouveau.
+
 ## Journal du démon
 
 Menu **⋯ → Journal du démon** : démarrages et plantages des apps, mises à jour Git, partages et
@@ -404,8 +525,10 @@ connexions refusées, actions effectuées, erreurs. Filtres Tout / Infos / Alert
 | Serveurs Node.js : Express, Fastify, Hono, Koa, Socket.IO, bots Discord/Telegram… | Modules natifs à compiler sur place (node-gyp : `sqlite3`, `bcrypt`, `canvas`…) : utilisez les variantes en JS/WASM (`sql.js`, `bcryptjs`, PGlite…). Si l'installation échoue, StackDroid propose le remplaçant et, quand l'API est la même (`bcrypt` → `bcryptjs`, `node-sass` → `sass`), l'installe sous le même nom (alias npm) : le code ne change pas |
 | `npm install`, `npm start`, `npm run build`, TypeScript via `tsx` | Paquets sans binaire pour Android (rare : esbuild, rolldown, lightningcss en ont un) |
 | Outils avec binaire précompilé pour Android : esbuild, Vite, rolldown… | Ports < 1024 (interdits par Android sans root) |
-| Node.js 24 LTS (`--env-file`, `node --run`…) | Accès Git en SSH |
-| Conteneurs : images Docker publiées pour ARM (Nginx, Redis, MariaDB, EJBCA…), sans root | Images seulement amd64 (pas d'émulation), docker-compose, systemd dans un conteneur |
+| Node.js 24 LTS (`--env-file`, `node --run`…) | |
+| Conteneurs : images Docker publiées pour ARM (Nginx, Redis, MariaDB, EJBCA…), sans root | Images seulement amd64 (pas d'émulation), systemd dans un conteneur |
+| Stacks docker-compose (services à partir d'images) | `build:` dans un docker-compose (publiez l'image), réseaux Docker séparés |
+| Adresses Git `git@…` et `ssh://` (converties en https, avec le token du compte) | Serveur Git accessible seulement en SSH (clé SSH) |
 
 ## Comment ça marche
 
@@ -519,8 +642,21 @@ npm test                  # bout en bout : apps, Git, réseau, santé, retour ar
 | POST | `/api/backups/upload`, `/api/backups/:fichier/restore` | envoi d'un fichier (corps brut), restauration `{overwriteDatabases}` |
 | GET | `/api/templates`, `/api/summary`, `/api/events?after=`, `/api/changelog` | modèles, résumé, événements, notes de version |
 | GET | `/api/stream`, `/api/apps/:nom/logs/stream` | flux en direct (Server-Sent Events ; `?token=` accepté) |
+| GET, POST | `/api/catalog`, `/api/catalog/:id/install` | catalogue d'apps / installer `{name}` |
+| GET/POST, POST | `/api/stacks`, `/api/stacks/parse` | stacks / créer `{name, compose \| url, variables, start}` / aperçu sans rien créer |
+| GET/DELETE, POST | `/api/stacks/:nom` (`?files=1`), `/api/stacks/:nom/start\|stop\|restart\|update` | détail, suppression, actions |
+| GET/PUT/DELETE, POST | `/api/cloud`, `/api/cloud/test` | stockage en ligne `{type: webdav\|s3, url, user, password, endpoint, bucket, region, accessKey, secretKey, passphrase, auto, keep}`, test |
+| GET, POST, DELETE | `/api/cloud/files`, `/api/cloud/files/:f/import`, `/api/cloud/files/:f` ; POST `/api/backups/:f/cloud` | sauvegardes en ligne : liste, rapatrier, supprimer ; envoyer une sauvegarde locale |
+| GET | `/api/power`, `/api/apps/:nom/history?range=24h\|7d\|30d` | batterie et apps en pause ; historique et disponibilité |
+| GET/PUT, PUT/DELETE | `/api/status-page`, `/api/status-page/tunnel` | page d'état `{enabled, port, title, apps, labels}` ; publication sur Internet |
+| GET/PUT, PUT/DELETE | `/api/proxy`, `/api/proxy/tunnel` | proxy `{enabled, port, lanOnly, password, routes: [{match: path\|host, value, app, port, strip}]}` |
+| GET, GET/POST/PATCH/DELETE, POST | `/api/apps/:nom/sqlite?file=`, `…/sqlite/rows`, `…/sqlite/query` | bases SQLite (mêmes réponses que `/db`) |
+| GET/PUT ; GET, POST | `/api/ai` ; `/api/apps/:nom/ai/context`, `…/ai/diagnose`, `…/ai/apply` | clé API ; contexte envoyé, diagnostic, appliquer `{file, search, replace, restart}` |
+| GET/POST, PATCH/DELETE | `/api/devices`, `/api/devices/:id` | autres appareils `{link, name}` |
+| POST, GET | `/api/devices/:id/apps/:app/start\|stop\|restart\|update`, `/api/devices/:id/apps/:app/logs`, `/api/devices/:id/open` | actions à distance, logs, lien d'ouverture |
+| POST | `/api/deploy?name=&start=&script=&port=` | corps : archive .tar.gz ; crée l'app ou la met à jour (`stackdroid deploy`) |
 
-`PATCH /api/apps/:nom` accepte aussi `secrets` (`{CLE: valeur}`, `null` pour supprimer ; les valeurs ne
+`PATCH /api/apps/:nom` accepte aussi `power` (`{minBattery, chargingOnly}`), `inspect` (`{port}` ou `false`), `secrets` (`{CLE: valeur}`, `null` pour supprimer ; les valeurs ne
 sont jamais renvoyées), `healthPath` et `healthInterval`. `POST /api/apps` accepte `template`.
 Conteneur : `POST /api/apps` avec `{name, image, port, env, cmd, entrypoint, user, volumes, start, autostart}` ;
 `PATCH /api/apps/:nom` avec `{container: {ref, mainPort, cmd, entrypoint, user, volumes}}` ; `POST …/update`

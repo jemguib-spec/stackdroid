@@ -3,6 +3,22 @@
 Les nouveautés de chaque version de StackDroid. L'app les affiche une fois après une mise à jour
 (menu **Système → Quoi de neuf**).
 
+## 1.8.0 — 2026-11-02
+
+- **Catalogue d’apps en un geste** : Uptime Kuma, n8n, Vaultwarden, Gitea, Home Assistant, File Browser, Adminer, Redis, MariaDB, Mosquitto, Nginx et WordPress, déjà réglés pour le téléphone (image arm64, port autorisé, données gardées, mots de passe générés).
+- **Stacks (docker-compose)** : collez ou chargez un fichier docker-compose.yml, tous les services sont créés et démarrés dans l’ordre de leurs dépendances. Chacun joint les autres par son nom (db, redis…), comme avec Docker. Variables ${VAR} demandées, mots de passe générés, avertissements clairs pour ce qui ne s’applique pas au téléphone.
+- **Sauvegardes en ligne** : chaque sauvegarde part aussi vers Nextcloud/WebDAV ou un stockage S3 (Amazon, Cloudflare R2, Backblaze B2, MinIO…), chiffrée avec votre phrase secrète. Restauration depuis la liste en ligne, ménage automatique.
+- **Batterie** : par app, pause sous un seuil de batterie ou quand le téléphone est débranché, reprise toute seule ensuite.
+- **Historique sur 30 jours** : disponibilité (24 h, 7 j, 30 j), processeur et mémoire de chaque app dans l’onglet Activité.
+- **Page d’état publique** : une page simple qui montre si vos services sont en ligne, avec 30 jours de disponibilité, à partager en Wi-Fi ou sur Internet.
+- **Explorateur SQLite** : l’onglet Base ouvre aussi les bases SQLite de l’app (et des volumes des conteneurs) : tables, lignes, modification, console SQL.
+- **Proxy inverse** : un seul port pour toutes les apps (/blog, /api ou nom d’hôte), WebSocket compris, mot de passe, et un seul tunnel Internet pour tout publier.
+- **Déploiement depuis l’ordinateur** : `stackdroid deploy` envoie un dossier au téléphone, qui crée l’app ou la met à jour (retour automatique à la version d’avant si elle ne démarre plus).
+- **Diagnostic par IA** : dans les logs, « Diagnostiquer » explique pourquoi l’app plante et propose des corrections à appliquer d’un geste (Claude, avec votre clé API Anthropic ; secrets masqués).
+- **Débogage Node.js** : inspecteur ouvert dans le processus de l’app, pour Chrome DevTools ou VS Code depuis l’ordinateur.
+- **Plusieurs téléphones** : voyez les autres appareils StackDroid et démarrez ou arrêtez leurs apps d’ici.
+- **Guide de démarrage** au premier lancement ; menu enrichi (Catalogue, Stacks, Proxy, Page d’état, Autres appareils, Batterie, Assistant IA).
+
 ## 1.7.0 — 2026-11-02
 
 - **Un seul « Nouvelle app » pour tous les langages** : Node.js, Python, Rust, Go, PHP, Ruby et Java passent par le même formulaire (＋ → App). Le langage est reconnu dans le code, les modèles de tous les langages sont proposés ensemble avec leur étiquette.

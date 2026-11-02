@@ -31,7 +31,7 @@ const MAX_LOG = 5 * 1024 * 1024; // rotation à 5 Mo
 // bases embarquées : un seul processus peut les ouvrir à la fois
 const EMBEDDED_DB = ['@electric-sql/pglite', 'better-sqlite3', 'sqlite3', 'sql.js', 'lowdb', 'nedb', '@seald-io/nedb', 'level', 'classic-level'];
 const MAX_JOB_OUT = 1024 * 1024; // sortie gardée par commande du terminal
-const EDITABLE = ['container', 'script', 'build', 'port', 'env', 'secrets', 'autostart', 'autorestart', 'autoUpdate', 'branch', 'database', 'healthPath', 'healthInterval', 'autoSync'];
+const EDITABLE = ['container', 'script', 'build', 'port', 'env', 'secrets', 'autostart', 'autorestart', 'autoUpdate', 'branch', 'database', 'healthPath', 'healthInterval', 'autoSync', 'power', 'inspect'];
 const UPLOADS_DIR = path.join(HOME, 'uploads');
 const UPLOAD_RE = /^[a-f0-9]{16}\.(zip|tgz|tar\.gz|tar)$/;
 const SOURCE_TYPES = ['archive', 'url', 'npm', 'local'];
@@ -99,9 +99,21 @@ class Manager {
       autoSync: app.autoSync || 0,
       tasks: (app.tasks || []).length,
       uptime: rt.startedAt && rt.status === 'running' ? Date.now() - rt.startedAt : 0,
+      inspector: app.inspect ? this.inspectorInfo(name) : null,
+      sqlite: this.sqliteFiles(app),
     };
   }
   list() { return Object.keys(this.apps).sort().map((n) => this.view(n)); }
+  /** Bases SQLite de l'app (et des volumes d'un conteneur), relues au plus toutes les 30 s. */
+  sqliteFiles(app) {
+    this.sqliteCache = this.sqliteCache || {};
+    const c = this.sqliteCache[app.name];
+    if (c && Date.now() - c.at < 30000) return c.files;
+    let list = [];
+    try { if (app.dir && fs.existsSync(app.dir)) list = require('./sqlite').files(app.dir, { max: 10 }); } catch (_) { /* illisible */ }
+    this.sqliteCache[app.name] = { at: Date.now(), files: list };
+    return list;
+  }
 
   // ---------- logs ----------
   logFile(name) { return path.join(LOGS_DIR, `${name}.log`); }
@@ -406,6 +418,15 @@ class Manager {
       if (k === 'healthInterval') v = Math.max(5, Number(v) || 30);
       if (k === 'autoSync') v = Number(v) > 0 ? Math.max(2, Number(v)) : 0;
       if (k === 'container') { if (app.container) this.patchContainer(app, v); continue; }
+      // batterie : pause sous un seuil / hors chargeur (power.js)
+      if (k === 'power') { const p = require('./power').normalize(v); if (p) app.power = p; else delete app.power; continue; }
+      // débogage Node.js : inspecteur ouvert au prochain démarrage (preload.js)
+      if (k === 'inspect') {
+        const port = v === true ? 9229 : Number(v && typeof v === 'object' ? v.port : v) || 0;
+        if (port && !(port >= 1024 && port < 65536)) throw Object.assign(new Error('Port de l’inspecteur invalide (1024–65535)'), { status: 400 });
+        if (port) app.inspect = { port }; else delete app.inspect;
+        continue;
+      }
       if (k === 'database') { app.database = { ...(app.database || {}), enabled: !!(v && (v === true || v.enabled)) }; continue; }
       app[k] = v;
     }
@@ -555,11 +576,20 @@ class Manager {
     const pre = `--require ${JSON.stringify(PRELOAD)}`;
     env.NODE_OPTIONS = env.NODE_OPTIONS ? `${pre} ${env.NODE_OPTIONS}` : pre;
     env.DROIDNODE_PORTS_FILE = this.portsFile(app.name);
+    if (app.inspect && app.inspect.port) env.DROIDNODE_INSPECT = String(app.inspect.port); else delete env.DROIDNODE_INSPECT;
     env.DROIDNODE_APP_DIR = app.dir;
     if (COMPAT) env.DROIDNODE_COMPAT = '1';
     return env;
   }
   portsFile(name) { return path.join(RUN_DIR, `${name}.ports.json`); }
+  /** Débogage : port de l'inspecteur et adresse ws:// si le processus de l'app l'a ouvert (preload.js). */
+  inspectorInfo(name) {
+    const app = this.apps[name]; const rt = this.rt[name] || {};
+    let open = null;
+    try { open = JSON.parse(fs.readFileSync(path.join(RUN_DIR, `${name}.inspect.json`), 'utf8')); } catch (_) { /* pas encore ouvert */ }
+    const live = !!(open && rt.child && open.at && Date.parse(open.at) >= (rt.startedAt || 0) - 1000);
+    return { port: app.inspect.port, open: live, url: live ? open.url : null, pid: live ? open.pid : null };
+  }
   /** Ports réellement ouverts par l'app (relevés par preload.js), du plus petit au plus grand. */
   ports(name) {
     const app = this.apps[name]; const rt = this.rt[name] || {};
@@ -1289,7 +1319,13 @@ class Manager {
       container: {
         ref: ref.name, image: null, cmd: opts.cmd ? String(opts.cmd) : null, entrypoint: opts.entrypoint ? String(opts.entrypoint) : null,
         user: opts.user ? String(opts.user) : null, volumes: lines(opts.volumes), mainPort: Number(opts.port) || null,
+        ...(opts.workdir ? { workdir: String(opts.workdir) } : {}),
+        // stack : noms des autres services (→ 127.0.0.1 dans /etc/hosts) et hôtes ajoutés (extra_hosts)
+        ...(Array.isArray(opts.aliases) && opts.aliases.length ? { aliases: opts.aliases.map(String).filter((x) => /^[\w.-]+$/.test(x)) } : {}),
+        ...(Array.isArray(opts.hosts) && opts.hosts.length ? { hosts: opts.hosts.map(String).filter((x) => /^[\w.:-]+ [\w.-]+$/.test(x)) } : {}),
       },
+      ...(opts.stack ? { stack: String(opts.stack), service: String(opts.service || name) } : {}),
+      ...(opts.catalog ? { catalog: String(opts.catalog) } : {}),
       ...(opts.healthPath ? { healthPath: String(opts.healthPath) } : {}),
       ...(opts.secrets && typeof opts.secrets === 'object' ? { secrets: opts.secrets } : {}),
     };
@@ -1452,7 +1488,8 @@ class Manager {
     for (const name of Object.keys(this.apps)) {
       this.scheduleAutoUpdate(name);
       this.scheduleSync(name);
-      if (this.apps[name].autostart) await this.start(name).catch((e) => this.sys(name, `Autostart échoué : ${e.message}`));
+      // les services d'une stack démarrent dans l'ordre de leurs dépendances (stacks.js)
+      if (this.apps[name].autostart && !this.apps[name].stack) await this.start(name).catch((e) => this.sys(name, `Autostart échoué : ${e.message}`));
     }
   }
   async shutdown() {

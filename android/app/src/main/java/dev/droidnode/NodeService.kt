@@ -5,13 +5,16 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.net.wifi.WifiManager
+import android.os.BatteryManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -50,6 +53,7 @@ class NodeService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
     private var netCallback: ConnectivityManager.NetworkCallback? = null
+    private var batteryReceiver: BroadcastReceiver? = null
     private var watcher: Watcher? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -72,6 +76,7 @@ class NodeService : Service() {
         wifiLock = (applicationContext.getSystemService(WIFI_SERVICE) as WifiManager)
             .createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "droidnode:wifi").apply { setReferenceCounted(false); acquire() }
         watchNetwork()
+        watchBattery()
         thread(name = "droidnode-supervisor", isDaemon = true) { supervise() }
         // notifications d'alerte, texte de la notification permanente, widget et tuile
         watcher = Watcher(this) { text ->
@@ -169,8 +174,59 @@ class NodeService : Service() {
             wakeLock?.let { if (it.isHeld) it.release() }
             wifiLock?.let { if (it.isHeld) it.release() }
             netCallback?.let { runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) } }
+            batteryReceiver?.let { runCatching { unregisterReceiver(it) } }
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
+        }
+    }
+
+    /**
+     * Niveau de batterie et branchement, écrits pour le démon (battery.json) : il met en pause les apps
+     * réglées « seulement sur secteur » ou « sous X % » (src/power.js), puis les relance.
+     */
+    private fun watchBattery() {
+        val r = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context, intent: Intent) {
+                if (intent.action == Intent.ACTION_BATTERY_CHANGED) writeBattery(intent)
+                else registerBatterySticky()?.let { writeBattery(it) }
+            }
+        }
+        val f = IntentFilter().apply {
+            addAction(Intent.ACTION_BATTERY_CHANGED)
+            addAction(Intent.ACTION_POWER_CONNECTED)
+            addAction(Intent.ACTION_POWER_DISCONNECTED)
+            addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+        }
+        runCatching {
+            val sticky = if (Build.VERSION.SDK_INT >= 33) registerReceiver(r, f, Context.RECEIVER_NOT_EXPORTED) else registerReceiver(r, f)
+            batteryReceiver = r
+            sticky?.let { writeBattery(it) }
+        }
+    }
+
+    private fun registerBatterySticky(): Intent? =
+        runCatching { registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) }.getOrNull()
+
+    private fun writeBattery(i: Intent) {
+        val level = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+        val scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100).takeIf { it > 0 } ?: 100
+        if (level < 0) return
+        val status = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+        val plugged = i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
+        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+        val saver = runCatching { getSystemService(PowerManager::class.java).isPowerSaveMode }.getOrDefault(false)
+        val json = JSONObject()
+            .put("level", level * 100 / scale)
+            .put("charging", charging)
+            .put("plugged", plugged)
+            .put("saver", saver)
+            .put("at", java.time.Instant.now().toString())
+        runCatching {
+            val f = File(NodeRuntime.homeDir(this), "battery.json")
+            f.parentFile?.mkdirs()
+            val tmp = File(f.parentFile, "battery.json.tmp")
+            tmp.writeText(json.toString())
+            tmp.renameTo(f)
         }
     }
 

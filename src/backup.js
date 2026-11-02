@@ -89,10 +89,19 @@ class Backup {
     const data = await this.build({ secrets, databases });
     const stamp = data.createdAt.replace(/[:]/g, '-').replace(/\..+$/, '');
     const file = `${auto ? 'auto' : 'stackdroid'}-${stamp}.dnbackup`;
-    fs.writeFileSync(path.join(DIR, file), zlib.gzipSync(JSON.stringify(data)), { mode: 0o600 });
+    const buf = zlib.gzipSync(JSON.stringify(data));
+    fs.writeFileSync(path.join(DIR, file), buf, { mode: 0o600 });
     log.info('sauvegarde', `${file} : ${Object.keys(data.apps).length} app(s), ${Object.keys(data.databases).length} base(s)${data.warnings.length ? ` — ${data.warnings.join(' ; ')}` : ''}`);
     if (auto) this.prune();
-    return { ...this.describe(file), warnings: data.warnings };
+    // stockage en ligne (cloud.js) : envoi en arrière-plan, l'échec est noté sans bloquer la sauvegarde
+    let cloud = null;
+    if (this.onCreate) {
+      const p = this.onCreate(file, buf, { auto });
+      if (p && p.then) cloud = p.then((r) => (r ? { sent: true, encrypted: r.encrypted } : null), (e) => ({ sent: false, error: e.message }));
+    }
+    const out = { ...this.describe(file), warnings: data.warnings };
+    if (cloud && !auto) out.cloud = await cloud;
+    return out;
   }
 
   prune() {

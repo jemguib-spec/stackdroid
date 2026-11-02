@@ -70,6 +70,18 @@ ${C.B}Internet${C.x} (tunnel Cloudflare, adresse https publique, sans compte)
   stackdroid tunnel <nom> off                    Le fermer
   stackdroid tunnels                             Lister les tunnels
 
+${C.B}Déployer depuis l'ordinateur${C.x}
+  stackdroid deploy [dossier] --to <lien> --name <app> [--script "<cmd>"] [--port n] [--no-start]
+      <lien> : « Piloter StackDroid depuis un autre appareil » (http://ip:port/#token=…), ou
+      STACKDROID_URL et STACKDROID_TOKEN. Crée l'app ou la met à jour (fichiers ignorés :
+      node_modules, .git… et .stackdroidignore). Sans --to : le démon de cet appareil.
+
+${C.B}Catalogue et stacks${C.x}
+  stackdroid catalog                             Apps prêtes à installer (Uptime Kuma, n8n, Gitea…)
+  stackdroid install <id> [--name nom]           Installer une app du catalogue
+  stackdroid stack up <nom> [--file docker-compose.yml] [--var K=V]  Créer, lancer
+  stackdroid stack ls | start|stop|restart|update|rm <nom> [--files]
+
 ${C.B}Sauvegarde${C.x}
   stackdroid backup [--no-secrets]               Sauvegarder apps, fichiers, bases, partages
   stackdroid backups                             Lister les sauvegardes (auto chaque jour)
@@ -181,6 +193,11 @@ function parseArgs(argv) {
       case 'host': opt.host = next(); break;
       case 'level': opt.level = next(); break;
       case 'to': opt.to = next(); break;
+      case 'name': opt.name = next(); break;
+      case 'token': opt.token = next(); break;
+      case 'file': opt.file = next(); break;
+      case 'var': { const [k, ...v] = next().split('='); (opt.vars = opt.vars || {})[k] = v.join('='); break; }
+      case 'no-start': opt.noStart = true; break;
       case 'ui': opt.ui = true; break;
       case 'public': opt.public = true; break;
       case 'password': opt.password = next(); break;
@@ -498,6 +515,64 @@ async function main() {
       for (const e of r.errors) console.log(`  ${C.y}${e}${C.x}`);
       if (r.apps.length) console.log(`${C.d}  suivre : stackdroid ls${C.x}`);
       return;
+    }
+    case 'deploy': {
+      const dep = require('./deploy');
+      const dir = path.resolve(a1 || '.');
+      if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) throw new Error(`Dossier introuvable : ${dir}`);
+      let name = opt.name;
+      if (!name) { try { name = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).name; } catch (_) { /* pas de package.json */ } }
+      name = String(name || path.basename(dir)).replace(/^@[^/]+\//, '').replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^[^a-zA-Z0-9]+/, '').slice(0, 64);
+      const to = opt.to || process.env.STACKDROID_URL;
+      const t = to ? dep.target(to, opt.token || process.env.STACKDROID_TOKEN) : { base: `http://${cfg.host === '0.0.0.0' ? '127.0.0.1' : cfg.host}:${cfg.port}`, token: cfg.token };
+      if (!to) await daemonStart(true);
+      if (!t.token) throw new Error('Token manquant : --to "http://ip:port/#token=…" (lien « Piloter StackDroid depuis un autre appareil ») ou STACKDROID_TOKEN');
+      const list = dep.list(dir);
+      const buf = dep.pack(dir, list);
+      console.log(`${C.d}${list.length} fichier(s), ${Math.round(buf.length / 1024)} Ko → ${t.base} (${name})${C.x}`);
+      const q = { name, file: 'deploy.tar.gz' };
+      if (opt.noStart) q.start = '0';
+      if (opt.script) q.script = opt.script; if (opt.port) q.port = String(opt.port); if (opt.build) q.build = opt.build;
+      const r = await dep.upload(t, q, buf);
+      const a = r.app || {};
+      if (r.created) console.log(`${C.g}✔${C.x} « ${name} » créée${a.status === 'running' ? ' et démarrée' : ''}`);
+      else console.log(`${C.g}✔${C.x} « ${name} » ${r.updated === false ? 'déjà à jour' : 'mise à jour'}${r.rolledBack ? ` ${C.r}(annulée : ${r.error || 'l’app ne démarrait plus'})${C.x}` : ''}`);
+      if (a.ports && a.ports.length) console.log(`  ports : ${a.ports.map((p) => p.port).join(', ')}`);
+      return;
+    }
+    case 'catalog': {
+      for (const c of await api('GET', '/api/catalog')) console.log(`  ${C.B}${c.id.padEnd(16)}${C.x} ${c.title} ${C.d}— ${c.description}${c.kind === 'stack' ? ` (${c.services} services)` : ''}${C.x}`);
+      console.log(`${C.d}  installer : stackdroid install <id>${C.x}`);
+      return;
+    }
+    case 'install': {
+      const r = await api('POST', `/api/catalog/${enc(need(a1, 'id du catalogue'))}/install`, opt.name ? { name: opt.name } : {});
+      console.log(`${C.g}✔${C.x} ${r.kind === 'stack' ? `Stack « ${r.stack.name} »` : `« ${r.app.name} »`} en cours d'installation ${C.d}(stackdroid ${r.kind === 'stack' ? 'stack ls' : 'ls'})${C.x}`);
+      return;
+    }
+    case 'stack': case 'stacks': {
+      const sub = cmd === 'stacks' ? 'ls' : (a1 || 'ls');
+      if (sub === 'ls') {
+        const list = await api('GET', '/api/stacks');
+        if (!list.length) console.log(`Aucune stack ${C.d}— stackdroid stack up <nom> --file docker-compose.yml${C.x}`);
+        for (const st of list) {
+          console.log(`${C.B}${st.name}${C.x} ${st.running}/${st.total} en ligne ${C.d}${st.state !== 'ready' ? st.state : ''}${st.error ? ` ${st.error}` : ''}${C.x}`);
+          for (const x of st.services) console.log(`  ${badge(x.status || 'stopped')} ${x.service} ${C.d}${x.image || ''} ${(x.ports || []).map((p) => ':' + p.port).join(' ')}${C.x}`);
+        }
+        return;
+      }
+      const name = need(a2, 'nom de la stack');
+      if (sub === 'up') {
+        const file = opt.file || 'docker-compose.yml';
+        if (!fs.existsSync(file)) throw new Error(`Fichier introuvable : ${file} (--file fichier)`);
+        const st = await api('POST', '/api/stacks', { name, compose: fs.readFileSync(file, 'utf8'), variables: opt.vars || {} });
+        console.log(`${C.g}✔${C.x} Stack « ${st.name} » : ${st.total} service(s), images en cours de téléchargement ${C.d}(stackdroid stack ls)${C.x}`);
+        for (const w of st.warnings) console.log(`  ${C.y}${w}${C.x}`);
+        return;
+      }
+      if (sub === 'rm') { await api('DELETE', `/api/stacks/${enc(name)}${opt.files ? '?files=1' : ''}`); console.log('✔ Stack supprimée'); return; }
+      if (['start', 'stop', 'restart', 'update'].includes(sub)) { await api('POST', `/api/stacks/${enc(name)}/${sub}`); console.log(`✔ ${sub} : ${name}`); return; }
+      throw new Error(`Sous-commande inconnue : stack ${sub}`);
     }
     default: throw new Error(`Commande inconnue : ${cmd}\n(stackdroid help)`);
   }

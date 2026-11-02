@@ -25,20 +25,38 @@ const settings = require('./settings');
 const containers = require('./containers');
 const { Terminals } = require('./terminals');
 const pyrt = require('./python');
+const catalog = require('./catalog');
+const { Stacks, parse: parseCompose } = require('./stacks');
+const cloud = require('./cloud');
+const { Power } = require('./power');
+const { History } = require('./history');
+const { StatusPage } = require('./statuspage');
+const sqlite = require('./sqlite');
+const { Proxy } = require('./proxy');
+const ai = require('./ai');
+const devices = require('./devices');
 
 const cfg = loadConfig();
 const manager = new Manager();
 const appTarget = (name) => (manager.apps[name] ? { ...manager.apps[name], ports: manager.ports(name) } : null);
 const network = new Network(appTarget);
-const tunnels = new Tunnels((key, conf) => {
-  if (conf.kind === 'hooks') return { host: '127.0.0.1', port: webhooks.port };
-  const a = appTarget(conf.app || key);
-  if (!a) throw new Error(`App inconnue : ${conf.app || key}`);
-  // cloudflared parle http à l'app : une interface web en http d'abord (pas le port https d'EJBCA)
+/** Port http d'une app pour un relais (tunnel, proxy) : une interface web en http d'abord (pas le port https d'EJBCA). */
+function httpTarget(name, port) {
+  const a = appTarget(name);
+  if (!a) throw new Error(`App inconnue : ${name}`);
+  if (port) return { host: '127.0.0.1', port: Number(port) };
   const pick = a.ports.find((x) => x.web && !x.https) || a.ports.find((x) => !x.https) || a.ports[0];
   const p = a.port || (pick && pick.port);
-  if (!p) throw new Error(`« ${conf.app || key} » n'a pas de port ouvert (démarrez-la)`);
+  if (!p) throw new Error(`« ${name} » n'a pas de port ouvert (démarrez-la)`);
   return { host: '127.0.0.1', port: p };
+}
+const STATUS_KEY = '_status';
+const PROXY_KEY = '_proxy';
+const tunnels = new Tunnels((key, conf) => {
+  if (conf.kind === 'hooks') return { host: '127.0.0.1', port: webhooks.port };
+  if (conf.kind === 'status') return { host: '127.0.0.1', port: statusPage.port() };
+  if (conf.kind === 'proxy') return { host: '127.0.0.1', port: proxy.port() };
+  return httpTarget(conf.app || key);
 });
 const webhooks = new Webhooks(manager, tunnels);
 // auto-test (CI sur émulateur Android uniquement)
@@ -48,6 +66,31 @@ const backup = new Backup({ manager, network, tunnels, version: pkg.version });
 const scheduler = new Scheduler(manager);
 const terminals = new Terminals(manager);
 const dbx = new DbExplorer({ url: (app) => postgres.url(app), ensure: (app) => manager.prepareDatabase(app) });
+const stacks = new Stacks(manager);
+const power = new Power(manager);
+const history = new History(manager);
+const statusPage = new StatusPage(manager, history);
+const proxy = new Proxy(httpTarget);
+backup.onCreate = (file, buf, opts) => cloud.afterBackup(file, buf, opts);
+
+/** Supprime une app et tout ce qui la vise (partages, tunnel, terminaux, webhook, règles du proxy). */
+async function removeApp(name, withFiles) {
+  manager.get(name);
+  await network.forgetApp(name);
+  await tunnels.forgetApp(name);
+  terminals.closeApp(name);
+  if (manager.apps[name].webhook) await webhooks.disable(name).catch(() => {});
+  const pc = settings.get('proxy', null);
+  if (pc && (pc.routes || []).some((r) => r.app === name)) await proxy.update({ routes: pc.routes.filter((r) => r.app !== name) }).catch(() => {});
+  await manager.remove(name, withFiles);
+}
+/** Lance une longue opération (téléchargement d'image…) et répond dès qu'elle a démarré (ou échoué tout de suite). */
+async function background(p, quick) {
+  p.catch(() => {});
+  const early = await Promise.race([p.then(() => 'done', (e) => { throw e; }), new Promise((r) => setTimeout(() => r('later'), 400))]);
+  return quick(early);
+}
+const safeName = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^[^a-z0-9]+/, '').slice(0, 40);
 const UI = path.join(ROOT, 'public', 'index.html');
 const NM = path.join(ROOT, 'node_modules');
 const VENDOR = {
@@ -120,7 +163,65 @@ const routes = [
     name: 'droidnode', version: pkg.version, port, android: !!process.env.DROIDNODE_ANDROID, node: process.version, pid: process.pid,
     uptime: Math.round(process.uptime()), platform: process.platform, apps: Object.keys(manager.apps).length,
     hooksPort: webhooks.port, cloudflared: tunnels.available(), postgres: postgres.available(), containers: containers.available(), terminal: terminals.available(), python: pyrt.python() ? pyrt.python().version : null, system: manager.stats.system(),
+    battery: require('./power').battery(), ai: ai.view().configured, cloud: cloud.view().configured, stacks: Object.keys(stacks.stacks).length, devices: (settings.get('devices', []) || []).length,
   })],
+  // --- catalogue d'apps en un geste ---
+  ['GET', /^\/api\/catalog$/, async () => catalog.list()],
+  ['POST', /^\/api\/catalog\/([\w-]+)\/install$/, async (m, b) => {
+    const plan = catalog.plan(m[1], { name: b.name ? String(b.name).trim() : catalog.get(m[1]).id });
+    if (plan.kind === 'stack') return { kind: 'stack', stack: await stacks.create({ name: plan.name, compose: plan.compose, variables: plan.variables, start: true, catalog: m[1] }) };
+    return background(manager.add(plan), () => ({ kind: 'container', app: manager.view(plan.name) }));
+  }],
+  // --- stacks (docker-compose) ---
+  ['GET', /^\/api\/stacks$/, async () => stacks.list()],
+  ['POST', /^\/api\/stacks\/parse$/, async (m, b) => {
+    const r = parseCompose(b.compose, { vars: b.variables || {}, name: safeName(b.name) || 'stack' });
+    return { order: r.order, warnings: r.warnings, missing: r.missing, services: r.order.map((n) => ({ service: n, image: r.services[n].image, port: r.services[n].port, dependsOn: r.services[n].dependsOn, volumes: r.services[n].volumes.length, env: Object.keys(r.services[n].env).length })) };
+  }],
+  ['POST', /^\/api\/stacks$/, async (m, b) => {
+    let compose = b.compose;
+    if (!compose && b.url) {
+      const r = await fetch(String(b.url).replace(/^https:\/\/github\.com\/([^/]+)\/([^/]+)\/blob\//, 'https://raw.githubusercontent.com/$1/$2/'), { signal: AbortSignal.timeout(20000) });
+      if (!r.ok) throw Object.assign(new Error(`Fichier inaccessible (HTTP ${r.status})`), { status: 400 });
+      compose = await r.text();
+    }
+    return stacks.create({ name: b.name, compose, variables: b.variables || {}, start: b.start !== false });
+  }],
+  ['GET', /^\/api\/stacks\/([^/]+)$/, async (m) => stacks.view(m[1])],
+  ['POST', /^\/api\/stacks\/([^/]+)\/(start|stop|restart|update)$/, async (m) => stacks[m[2]](m[1])],
+  ['DELETE', /^\/api\/stacks\/([^/]+)$/, async (m, b, url) => stacks.remove(m[1], { files: url.searchParams.get('files') === '1', removeApp })],
+  // --- sauvegardes en ligne (WebDAV, S3) ---
+  ['GET', /^\/api\/cloud$/, async () => ({ ...cloud.view(), last: cloud.last() })],
+  ['PUT', /^\/api\/cloud$/, async (m, b) => cloud.update(b)],
+  ['DELETE', /^\/api\/cloud$/, async () => cloud.update(null)],
+  ['POST', /^\/api\/cloud\/test$/, async () => cloud.test()],
+  ['GET', /^\/api\/cloud\/files$/, async () => ({ files: await cloud.list() })],
+  ['POST', /^\/api\/cloud\/files\/([^/]+)\/import$/, async (m) => backup.importBuffer(await cloud.get(m[1]))],
+  ['DELETE', /^\/api\/cloud\/files\/([^/]+)$/, async (m) => cloud.remove(m[1])],
+  ['POST', /^\/api\/backups\/([^/]+)\/cloud$/, async (m) => cloud.put(m[1], fs.readFileSync(backup.file(m[1])))],
+  // --- batterie ---
+  ['GET', /^\/api\/power$/, async () => power.view()],
+  // --- page d'état publique ---
+  ['GET', /^\/api\/status-page$/, async () => ({ ...statusPage.view(), tunnel: tunnels.view(STATUS_KEY), preview: statusPage.data() })],
+  ['PUT', /^\/api\/status-page$/, async (m, b) => statusPage.update(b)],
+  ['PUT', /^\/api\/status-page\/tunnel$/, async (m, b) => tunnels.set(STATUS_KEY, { kind: 'status', password: b.password, enabled: true })],
+  ['DELETE', /^\/api\/status-page\/tunnel$/, async () => { await tunnels.remove(STATUS_KEY); return { ok: true }; }],
+  // --- proxy inverse ---
+  ['GET', /^\/api\/proxy$/, async () => ({ ...proxy.view(), tunnel: tunnels.view(PROXY_KEY), addresses: require('./network').addresses() })],
+  ['PUT', /^\/api\/proxy$/, async (m, b) => proxy.update(b)],
+  ['PUT', /^\/api\/proxy\/tunnel$/, async (m, b) => tunnels.set(PROXY_KEY, { kind: 'proxy', password: b.password, enabled: true })],
+  ['DELETE', /^\/api\/proxy\/tunnel$/, async () => { await tunnels.remove(PROXY_KEY); return { ok: true }; }],
+  // --- assistant IA (diagnostic des plantages) ---
+  ['GET', /^\/api\/ai$/, async () => ai.view()],
+  ['PUT', /^\/api\/ai$/, async (m, b) => ai.update(b)],
+  // --- autres téléphones ---
+  ['GET', /^\/api\/devices$/, async () => ({ devices: await devices.list() })],
+  ['POST', /^\/api\/devices$/, async (m, b) => devices.add(b)],
+  ['PATCH', /^\/api\/devices\/([a-f0-9]+)$/, async (m, b) => devices.rename(m[1], b.name)],
+  ['DELETE', /^\/api\/devices\/([a-f0-9]+)$/, async (m) => devices.remove(m[1])],
+  ['GET', /^\/api\/devices\/([a-f0-9]+)\/open$/, async (m) => devices.openLink(m[1])],
+  ['POST', /^\/api\/devices\/([a-f0-9]+)\/apps\/([^/]+)\/(start|stop|restart|update)$/, async (m) => devices.action(m[1], decodeURIComponent(m[2]), m[3])],
+  ['GET', /^\/api\/devices\/([a-f0-9]+)\/apps\/([^/]+)\/logs$/, async (m, b, url) => devices.logs(m[1], decodeURIComponent(m[2]), url.searchParams.get('lines'))],
   ['GET', /^\/api\/changelog$/, async () => changelog()],
   ['GET', /^\/api\/summary$/, async () => summary()],
   ['GET', /^\/api\/events$/, async (m, b, url) => bus.since(url.searchParams.get('after'), Number(url.searchParams.get('limit')) || 100)],
@@ -187,14 +288,34 @@ const routes = [
   ['DELETE', /^\/api\/network\/shares\/([^/]+)$/, async (m) => { await network.remove(m[1]); return { ok: true }; }],
   ['GET', /^\/api\/apps\/([^/]+)$/, async (m) => manager.view(m[1])],
   ['PATCH', /^\/api\/apps\/([^/]+)$/, async (m, b) => manager.update_config(m[1], b)],
-  ['DELETE', /^\/api\/apps\/([^/]+)$/, async (m, b, url) => {
-    manager.get(m[1]);
-    await network.forgetApp(m[1]);
-    await tunnels.forgetApp(m[1]);
-    terminals.closeApp(m[1]);
-    if (manager.apps[m[1]].webhook) await webhooks.disable(m[1]).catch(() => {});
-    await manager.remove(m[1], url.searchParams.get('files') === '1');
-    return { ok: true };
+  ['DELETE', /^\/api\/apps\/([^/]+)$/, async (m, b, url) => { await removeApp(m[1], url.searchParams.get('files') === '1'); return { ok: true }; }],
+  ['GET', /^\/api\/apps\/([^/]+)\/history$/, async (m, b, url) => { manager.get(m[1]); return history.series(m[1], url.searchParams.get('range') || '24h'); }],
+  // --- bases SQLite de l'app (mêmes réponses que l'explorateur PostgreSQL) ---
+  ['GET', /^\/api\/apps\/([^/]+)\/sqlite$/, async (m, b, url) => {
+    const dir = manager.get(m[1]).dir;
+    const list = sqlite.files(dir);
+    if (!list.length) return { files: [], tables: [] };
+    return sqlite.tables(dir, url.searchParams.get('file') || list[0].path);
+  }],
+  ['GET', /^\/api\/apps\/([^/]+)\/sqlite\/rows$/, async (m, b, url) => {
+    const s = url.searchParams;
+    return sqlite.rows(manager.get(m[1]).dir, s.get('file'), s.get('table'), { offset: s.get('offset'), limit: s.get('limit'), sort: s.get('sort'), desc: s.get('desc') === '1', q: s.get('q') });
+  }],
+  ['POST', /^\/api\/apps\/([^/]+)\/sqlite\/rows$/, async (m, b, url) => sqlite.insert(manager.get(m[1]).dir, url.searchParams.get('file') || b.file, b.table, b.values)],
+  ['PATCH', /^\/api\/apps\/([^/]+)\/sqlite\/rows$/, async (m, b, url) => sqlite.update(manager.get(m[1]).dir, url.searchParams.get('file') || b.file, b.table, b.key, b.values)],
+  ['DELETE', /^\/api\/apps\/([^/]+)\/sqlite\/rows$/, async (m, b, url) => sqlite.remove(manager.get(m[1]).dir, url.searchParams.get('file') || b.file, b.table, b.key)],
+  ['POST', /^\/api\/apps\/([^/]+)\/sqlite\/query$/, async (m, b, url) => {
+    const r = sqlite.query(manager.get(m[1]).dir, url.searchParams.get('file') || b.file, b.sql, { readOnly: !!b.readOnly });
+    if (!b.readOnly && r.results.some((x) => !['SELECT', 'PRAGMA', 'EXPLAIN', 'WITH'].includes(x.command))) manager.sys(m[1], `SQL (SQLite) exécuté depuis la console : ${String(b.sql).replace(/\s+/g, ' ').slice(0, 200)}`);
+    return r;
+  }],
+  // --- assistant IA ---
+  ['GET', /^\/api\/apps\/([^/]+)\/ai\/context$/, async (m) => { const c = ai.context(manager, m[1]); return { info: c.info, files: c.files.map((f) => f.file), logChars: c.logs.length }; }],
+  ['POST', /^\/api\/apps\/([^/]+)\/ai\/diagnose$/, async (m) => ai.diagnose(manager, m[1])],
+  ['POST', /^\/api\/apps\/([^/]+)\/ai\/apply$/, async (m, b) => {
+    const r = ai.apply(manager, m[1], b);
+    if (b.restart && manager.runtime(m[1]).status === 'running') await manager.restart(m[1]);
+    return r;
   }],
   ['POST', /^\/api\/apps\/([^/]+)\/rollback$/, async (m) => manager.rollback(m[1])],
   ['POST', /^\/api\/apps\/([^/]+)\/health$/, async (m) => { manager.get(m[1]); return manager.probeHealth(m[1]); }],
@@ -215,7 +336,7 @@ const routes = [
   ['GET', /^\/api\/backups\/([^/]+)$/, async (m) => backup.preview(m[1])],
   ['DELETE', /^\/api\/backups\/([^/]+)$/, async (m) => { backup.remove(m[1]); return { ok: true }; }],
   ['POST', /^\/api\/backups\/([^/]+)\/restore$/, async (m, b) => backup.restore(m[1], { overwriteDatabases: !!b.overwriteDatabases })],
-  ['POST', /^\/api\/apps\/([^/]+)\/start$/, async (m) => manager.start(m[1])],
+  ['POST', /^\/api\/apps\/([^/]+)\/start$/, async (m) => { power.manualStart(m[1]); return manager.start(m[1]); }],
   ['POST', /^\/api\/apps\/([^/]+)\/stop$/, async (m) => manager.stop(m[1])],
   ['POST', /^\/api\/apps\/([^/]+)\/restart$/, async (m) => manager.restart(m[1])],
   ['POST', /^\/api\/apps\/([^/]+)\/install$/, async (m) => { await manager.installDeps(m[1]); return { ok: true }; }],
@@ -331,6 +452,24 @@ const server = http.createServer(async (req, res) => {
       const buf = await readRaw(req, 300 * 1024 * 1024);
       return send(res, 200, manager.saveUpload(buf, url.searchParams.get('name') || ''));
     }
+    // déploiement depuis l'ordinateur (stackdroid deploy) : archive du dossier → nouvelle app ou mise à jour
+    if (req.method === 'POST' && url.pathname === '/api/deploy') {
+      const buf = await readRaw(req, 300 * 1024 * 1024);
+      const name = String(url.searchParams.get('name') || '');
+      const up = manager.saveUpload(buf, url.searchParams.get('file') || 'deploy.tar.gz');
+      const existing = manager.apps[name];
+      if (existing) {
+        if (!existing.source || existing.source.type !== 'archive') return send(res, 409, { error: `« ${name} » existe déjà et ne vient pas d'un déploiement (archive) : choisissez un autre nom` });
+        const r = await manager.update(name, { upload: up.id });
+        log.info('déploiement', `${name} mise à jour depuis ${(req.socket.remoteAddress || '').replace(/^::ffff:/, '')} (${Math.round(buf.length / 1024)} Ko)`);
+        return send(res, 200, { created: false, ...r, app: manager.view(name) });
+      }
+      const opts = { name, archive: up.id, archiveName: 'stackdroid deploy', start: url.searchParams.get('start') !== '0', autostart: true };
+      for (const k of ['script', 'build', 'port']) if (url.searchParams.get(k)) opts[k] = url.searchParams.get(k);
+      const app = await manager.add(opts);
+      log.info('déploiement', `${name} créée depuis ${(req.socket.remoteAddress || '').replace(/^::ffff:/, '')} (${Math.round(buf.length / 1024)} Ko)`);
+      return send(res, 200, { created: true, app });
+    }
     if (req.method === 'POST' && url.pathname === '/api/backups/upload') {
       const buf = await readRaw(req, 300 * 1024 * 1024);
       return send(res, 200, backup.importBuffer(buf));
@@ -398,6 +537,10 @@ async function shutdown(reason) {
   server.close();
   backup.stop();
   scheduler.stop();
+  power.stop();
+  history.stop();
+  await statusPage.close().catch(() => {});
+  await proxy.close().catch(() => {});
   await tunnels.shutdown().catch(() => {});
   await webhooks.close().catch(() => {});
   await network.shutdown();
@@ -433,6 +576,15 @@ server.once('listening', async () => {
   log.info('démon', `v${pkg.version} démarré (pid ${process.pid}, node ${process.version}) sur http://${cfg.host}:${port}`);
   await webhooks.listen();
   await manager.boot();
+  await stacks.boot();
+  // services des stacks : démarrés dans l'ordre de leurs dépendances (en arrière-plan)
+  for (const s of Object.values(stacks.stacks)) {
+    if (s.state === 'ready' && s.order.some((svc) => { const a = manager.apps[`${s.name}-${svc}`.slice(0, 64)]; return a && a.autostart; })) stacks.start(s.name).catch((e) => log.warn('stacks', e.message));
+  }
+  history.start();
+  power.start();
+  await statusPage.apply();
+  await proxy.apply();
   scheduler.boot();
   alerts.start();
   await network.boot();

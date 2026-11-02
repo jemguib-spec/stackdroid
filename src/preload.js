@@ -91,3 +91,20 @@ if (COMPAT && APP_DIR) {
 
 // les modules ESM (import { mkdirSync } from 'node:fs') voient aussi ces versions
 try { require('module').syncBuiltinESMExports(); } catch (_) { /* ignore */ }
+
+// ---------- débogage (DROIDNODE_INSPECT=port) ----------
+// Inspecteur Node.js (Chrome DevTools, VS Code) ouvert dans le processus de l'app, pas dans npm ni dans
+// les outils qui lancent l'app (nodemon, yarn…) : le premier processus « app » prend le port.
+const INSPECT = Number(process.env.DROIDNODE_INSPECT) || 0;
+const LAUNCHER = /(^|[/\\])(npm-cli|npx-cli|npm|npx|yarn|yarn\.js|pnpm|pnpm\.cjs|corepack|nodemon|concurrently)(\.c?js)?$/;
+if (INSPECT && !LAUNCHER.test(process.argv[1] || '')) {
+  try {
+    const inspector = require('inspector');
+    if (!inspector.url()) {
+      inspector.open(INSPECT, process.env.DROIDNODE_INSPECT_HOST || '127.0.0.1', false);
+      if (PORTS_FILE) {
+        try { fs.writeFileSync(PORTS_FILE.replace(/\.ports\.json$/, '.inspect.json'), JSON.stringify({ port: INSPECT, pid: process.pid, url: inspector.url(), at: new Date().toISOString() })); } catch (_) { /* ignore */ }
+      }
+    }
+  } catch (_) { /* port déjà pris par un autre processus de l'app */ }
+}
