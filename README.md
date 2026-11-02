@@ -30,7 +30,8 @@ vos serveurs Node.js — directement sur le téléphone, **sans Termux ni rien d
   lancée sur le téléphone **sans root ni machine virtuelle**, supervisée comme une app
 - **Modèles** prêts à l'emploi : serveur Node.js, API Express, site statique, API + PostgreSQL, bots Telegram et Discord
 - **Explorateur de base de données** (tables, modification des lignes, console SQL)
-- **Éditeur de fichiers** intégré (recherche dans le code, « Enregistrer et redémarrer »)
+- **Éditeur de code** intégré : coloration syntaxique (Python, JS/TS, JSON, HTML/CSS, SQL, Rust, Go, PHP, Java,
+  C/C++, Ruby, YAML, Markdown…), erreurs soulignées pendant la frappe, traces d'erreur des logs cliquables
 - Logs en direct, terminal par app, journal du démon, interface claire/sombre
 
 <p align="center">
@@ -61,14 +62,17 @@ par-dessus (vos apps et réglages sont conservés si la clé de signature est co
 
 ## Ajouter un serveur
 
-Touchez **＋** :
+Touchez **＋ → App** : un seul formulaire pour tous les langages. Le langage est reconnu dans le code
+récupéré (Node.js, Python, Rust, Go, PHP, Ruby, Java : voir plus bas) et les bonnes commandes sont choisies
+toutes seules. Sources possibles :
 
 - **Mes dépôts** — après avoir connecté GitHub (bouton **Connecter Git** en haut), choisissez
   un dépôt dans la liste, privés compris ;
 - **URL Git** — collez `moi/projet`, `github.com/moi/projet` ou une adresse `https://…`.
   StackDroid vérifie l'accès et propose les branches avant de cloner ;
 - **Modèle** — une app prête à modifier, sans dépôt : serveur Node.js, API Express, site statique,
-  API + PostgreSQL, bot Telegram (sans dépendance), bot Discord. Un bot demande son token dans
+  API + PostgreSQL, bot Telegram (sans dépendance), bot Discord, serveur Python, API Flask (chaque modèle
+  indique son langage). Un bot demande son token dans
   **Réglages → Secrets** avant de démarrer ;
 - **Archive** — un fichier `.zip`, `.tar.gz` ou `.tgz` choisi sur le téléphone (Téléchargements, Drive…), ou
   l'adresse d'une archive en ligne (lien « Download ZIP » de GitHub/GitLab, archive d'une release ;
@@ -95,7 +99,7 @@ neuf, `data/` n'étant pas dans Git) est créé avec lui. Le champ **Port** rest
 
 ## Python (sans conteneur)
 
-Touchez **＋ → App Python** : dépôt Git, archive, dossier du téléphone ou modèle (**Serveur Python**, sans
+Touchez **＋ → App**, comme pour Node.js : dépôt Git, archive, dossier du téléphone ou modèle (**Serveur Python**, sans
 rien à installer ; **API Flask**). Un projet Python est reconnu tout seul (`requirements.txt`,
 `pyproject.toml`, fichiers `.py`, sans `package.json`). StackDroid crée un environnement virtuel (`.venv`) et
 lance `pip install`, puis la bonne commande :
@@ -248,8 +252,35 @@ d'environnement, ils ne sont plus jamais réaffichés (l'API ne renvoie que leur
 
 ## Fichiers : modifier une app sur le téléphone
 
-Onglet **Fichiers** d'une app : parcourez son dossier, ouvrez un fichier, modifiez-le (numéros de ligne,
-indentation conservée, **Ctrl+S**), puis **Enregistrer et redémarrer** pour voir le résultat aussitôt.
+Onglet **Fichiers** d'une app : parcourez son dossier, ouvrez un fichier, modifiez-le, puis **Enregistrer et
+redémarrer** pour voir le résultat aussitôt.
+
+L'éditeur (CodeMirror 6, livré dans l'APK : il marche sans Internet) offre la **coloration syntaxique** selon
+l'extension (Python, JavaScript/TypeScript/JSX, JSON, HTML, CSS, SQL, Rust, Go, PHP, Java/Kotlin, C/C++, Ruby,
+YAML, Markdown, TOML, Shell, Dockerfile, `.env`), les numéros de ligne, le repli des blocs, les parenthèses
+associées et refermées toutes seules, l'autocomplétion, l'indentation (4 espaces en Python), la
+**recherche / remplacement** (loupe ou Ctrl+F, regex possible), l'annulation (Ctrl+Z) et **Ctrl+S**. Il suit le
+thème clair ou sombre.
+
+**Erreurs pendant la frappe** : le code (même pas encore enregistré) est vérifié par l'outil du langage, celui
+qui l'exécutera. Les erreurs sont soulignées en rouge, les avertissements en orange, avec un repère dans la
+marge ; touchez-les pour le message. La barre sous l'éditeur résume (« ✕ 1 erreur — ligne 5 : nom non défini :
+valeur ») et va au problème suivant à chaque toucher.
+
+| Fichier | Vérifié par | Ce qui est trouvé |
+|---|---|---|
+| `.py` | Python + pyflakes (inclus) | syntaxe, noms non définis, imports et variables inutilisés, f-strings vides… (messages en français) |
+| `.js` `.mjs` `.cjs` | `node --check` | erreurs de syntaxe (ESM ou CommonJS selon `package.json`) |
+| `.json` | StackDroid | virgule en trop, guillemets simples, accolade non refermée… à la bonne position |
+| `.php` / `.rb` / `.go` | `php -l` / `ruby -wc` / `gofmt -e` | syntaxe (si le langage est installé) |
+| `.sh` | `bash -n` / `sh -n` | syntaxe |
+
+**Depuis les logs** : quand une app plante, les lignes d'erreur sont en rouge et chaque `fichier:ligne` d'une
+trace (Python `File "app.py", line 12`, Node.js `server.js:40:5`, Go, Rust, PHP…) est un lien qui ouvre
+l'éditeur sur la ligne en cause. Les fichiers hors de l'app (bibliothèque Python, modules internes de Node)
+ne sont pas liés.
+
+Le reste de l'onglet :
 **Nouveau fichier** crée aussi les dossiers du chemin (`routes/api.js`) ; le bouton **⋯** d'un élément le
 renomme, le déplace ou le supprime. Le champ de recherche trouve un texte dans tous les fichiers
 (`node_modules` exclu) et ouvre la bonne ligne. Si le fichier a changé ailleurs pendant que vous l'éditiez
