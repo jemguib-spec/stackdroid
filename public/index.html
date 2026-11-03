@@ -477,6 +477,7 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
   <button class="ni" data-go="proxy"><svg><use href="#i-globe"/></svg>Proxy (un port pour tout)</button>
   <button class="ni" data-go="status"><svg><use href="#i-activity"/></svg>Page d’état publique</button>
   <button class="ni" data-go="devices"><svg><use href="#i-wifi"/></svg>Autres appareils</button>
+  <button class="ni" data-go="timedns"><svg><use href="#i-clock"/></svg>DNS et heure (NTP)</button>
   <button class="ni" data-go="git"><svg><use href="#i-key"/></svg>Comptes Git</button>
   <div class="nh">Entretien</div>
   <button class="ni" data-go="updateAll"><svg><use href="#i-pull"/></svg>Tout mettre à jour</button>
@@ -3063,6 +3064,43 @@ async function openPower() {
   b.querySelector('.list').onclick = (e) => { const it = e.target.closest('[data-n]'); if (it) openApp(it.dataset.n, 'settings'); };
 }
 
+// ---------- DNS et heure (NTP) ----------
+async function openTimeDns() {
+  const b = sheet('DNS et heure', '<p class="hint">…</p>', { icon: `<span class="av node">${ic('clock')}</span>` });
+  let c; try { c = await api('GET', '/api/timedns'); } catch (e) { b.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return; }
+  const opts = (list, cur) => list.map((p) => `<option value="${esc(p.id)}" ${p.id === cur ? 'selected' : ''}>${esc(p.label)} — ${esc(p.servers.join(', '))}</option>`).join('')
+    + `<option value="custom" ${cur === 'custom' ? 'selected' : ''}>Les miens (maison ou entreprise)</option>`;
+  const clock = (l) => !l ? 'Pas encore vérifiée.' : l.ok == null ? `<span style="color:var(--err)">${esc(l.error)}</span>`
+    : `${l.ok ? '✔ À l’heure' : '⚠ Décalée'} : ${l.offset > 0 ? 'retard' : 'avance'} de ${(Math.abs(l.offset) / 1000).toFixed(2)} s selon ${esc(l.server)} (aller-retour ${l.delay} ms)`;
+  b.innerHTML = `<div class="card"><h3>${ic('globe')}DNS</h3>
+      <p>Serveurs qui traduisent les noms (github.com…) pour les conteneurs. Prenez ceux de votre box ou de votre entreprise pour joindre vos noms internes (nas.maison, intranet.entreprise.fr).</p>
+      ${c.dns.forced ? '<p class="hint">Imposé par la variable DROIDNODE_DNS : réglage ci-dessous ignoré.</p>' : ''}
+      <select id="tdDp">${opts(c.presets.dns, c.dns.preset)}</select>
+      <div id="tdDc" ${c.dns.preset === 'custom' ? '' : 'hidden'}><input id="tdDs" style="margin-top:8px" placeholder="192.168.1.1, 10.0.0.53" value="${esc((c.dns.servers || []).join(', '))}" inputmode="decimal" autocapitalize="off" spellcheck="false">
+        <input id="tdDd" style="margin-top:8px" placeholder="domaine de recherche (facultatif) : entreprise.local" value="${esc(c.dns.search || '')}" autocapitalize="off" spellcheck="false"></div>
+      <div class="row" style="margin-top:8px;gap:8px"><input id="tdDh" class="grow" placeholder="nom à tester : example.com" autocapitalize="off" spellcheck="false"><button class="btn sm" id="tdDt">Tester</button></div>
+      <div id="tdDr" class="hint"></div>
+      <p class="hint">S’applique au prochain démarrage de chaque conteneur.</p></div>
+    <div class="card"><h3>${ic('clock')}Heure (NTP)</h3>
+      <p>Android ne laisse pas une app régler l’horloge. StackDroid la compare au serveur choisi et vous prévient si elle dérive : certificats (EJBCA…), codes 2FA et jetons en dépendent.</p>
+      <select id="tdNp">${opts(c.presets.ntp, c.ntp.preset)}</select>
+      <div id="tdNc" ${c.ntp.preset === 'custom' ? '' : 'hidden'}><input id="tdNs" style="margin-top:8px" placeholder="ntp.entreprise.fr, 192.168.1.1" value="${esc((c.ntp.servers || []).join(', '))}" autocapitalize="off" spellcheck="false"></div>
+      <label class="f">Prévenir au-delà de (secondes)</label><input id="tdNm" type="number" min="0.5" max="3600" step="0.5" value="${esc(c.ntp.maxDrift)}" inputmode="decimal">
+      <div class="row" style="margin-top:8px;align-items:center;gap:8px"><div class="grow hint" id="tdNr" style="margin:0">${clock(c.ntp.last)}</div><button class="btn sm" id="tdNt">Vérifier</button></div></div>
+    <button class="btn primary block" id="tdSave">Enregistrer</button>`;
+  $('#tdDp', b).onchange = (e) => { $('#tdDc', b).hidden = e.target.value !== 'custom'; };
+  $('#tdNp', b).onchange = (e) => { $('#tdNc', b).hidden = e.target.value !== 'custom'; };
+  const body = () => ({ dns: { preset: $('#tdDp', b).value, servers: $('#tdDs', b).value, search: $('#tdDd', b).value },
+    ntp: { preset: $('#tdNp', b).value, servers: $('#tdNs', b).value, maxDrift: Number($('#tdNm', b).value) } });
+  const save = () => api('PUT', '/api/timedns', body());
+  $('#tdSave', b).onclick = (e) => act(e.currentTarget, save, 'DNS et heure enregistrés');
+  $('#tdDt', b).onclick = (e) => act(e.currentTarget, async () => { await save(); return api('POST', '/api/timedns/dns-test', { host: $('#tdDh', b).value.trim() || undefined }); }, (r) => {
+    $('#tdDr', b).innerHTML = r.results.map((x) => `${esc(x.server)} : ${x.ok ? `✔ ${x.ms} ms → ${esc(x.answer)}` : `<span style="color:var(--err)">✖ ${esc(x.error)}</span>`}`).join('<br>');
+    return r.results.some((x) => x.ok) ? 'DNS joignable' : 'Aucun DNS ne répond';
+  });
+  $('#tdNt', b).onclick = (e) => act(e.currentTarget, async () => { await save(); return api('POST', '/api/timedns/ntp-check'); }, (l) => { $('#tdNr', b).innerHTML = clock(l); return l.ok ? 'Horloge à l’heure' : l.ok === false ? 'Horloge décalée' : 'Serveur de temps injoignable'; });
+}
+
 // ---------- sauvegardes en ligne (WebDAV, S3) ----------
 async function cloudCard(box) {
   let c; try { c = await api('GET', '/api/cloud'); } catch (e) { box.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return; }
@@ -3391,7 +3429,7 @@ $('#btnNav').onclick = () => navOpen(true);
 shade.onclick = () => navOpen(false);
 nav.querySelectorAll('.ni,.nh').forEach((x, i) => x.style.setProperty('--i', i));
 const NAV = { langs: openLanguages, addApp: () => openAddNode(), addOther: () => openAddNode(), apps: () => {}, terminal: () => xOpen(null), addNode: () => openAddNode(), addPy: () => openAddNode(), addCt: () => openAddContainer(), containers: openContainers, alerts: openAlerts, db: openDatabases, net: openNetwork, internet: openInternet, git: openGitSettings, backups: openBackups, journal: openJournal, system: openSystem, add: openAdd,
-  catalog: openCatalog, addStack: () => openAddStack(), stacks: openStacks, proxy: openProxy, status: openStatusPage, devices: openDevices, power: openPower, ai: openAiSettings,
+  catalog: openCatalog, addStack: () => openAddStack(), stacks: openStacks, proxy: openProxy, status: openStatusPage, devices: openDevices, power: openPower, ai: openAiSettings, timedns: openTimeDns,
   updateAll: () => act(null, () => api('POST', '/api/update-all'), (r) => Object.entries(r).map(([k, v]) => `${k} : ${v.error ? 'erreur' : v.updated ? 'mise à jour' : 'à jour'}`).join(' · ') || 'Aucune app Git') };
 nav.addEventListener('click', (e) => {
   const b = e.target.closest('[data-go]'); if (!b) return;

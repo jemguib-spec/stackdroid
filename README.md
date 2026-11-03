@@ -381,6 +381,17 @@ Les apps et les conteneurs partagent les ports du téléphone. Au démarrage, St
   même sur un port interne au conteneur comme le 8090 d'EJBCA, est expliquée de la même façon, avec
   une notification. L'assistant IA reçoit aussi cette information.
 
+## DNS et heure (NTP)
+
+Menu **DNS et heure** :
+
+- **DNS** des conteneurs : Cloudflare (par défaut), Google, Quad9, AdGuard, FDN, ou les vôtres (box,
+  serveur de l'entreprise, avec domaine de recherche) pour joindre vos noms internes. Bouton **Tester**
+  (temps de réponse de chaque serveur). La variable `DROIDNODE_DNS` garde la priorité.
+- **Heure** : pool.ntp.org, fr.pool.ntp.org, Cloudflare, Google, Apple, ou vos serveurs NTP. Android ne
+  laisse pas une app régler l'horloge : StackDroid la compare au serveur (SNTP, toutes les 6 h et sur
+  demande) et notifie si elle dérive au-delà du seuil choisi (2 s par défaut).
+
 ## Débogage Node.js
 
 Réglages de l'app → **Débogage** : l'inspecteur Node.js s'ouvre dans le processus de l'app (pas dans

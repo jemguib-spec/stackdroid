@@ -22,6 +22,7 @@ const { DbExplorer } = require('./dbexplorer');
 const { Scheduler } = require('./scheduler');
 const alerts = require('./alerts');
 const settings = require('./settings');
+const timedns = require('./timedns');
 const containers = require('./containers');
 const { Terminals } = require('./terminals');
 const pyrt = require('./python');
@@ -201,6 +202,10 @@ const routes = [
   ['POST', /^\/api\/backups\/([^/]+)\/cloud$/, async (m) => cloud.put(m[1], fs.readFileSync(backup.file(m[1])))],
   // --- batterie ---
   ['GET', /^\/api\/power$/, async () => power.view()],
+  ['GET', /^\/api\/timedns$/, async () => timedns.view()],
+  ['PUT', /^\/api\/timedns$/, async (m, body) => timedns.update(body)],
+  ['POST', /^\/api\/timedns\/dns-test$/, async (m, body) => ({ results: await timedns.testDns(body.host || undefined) })],
+  ['POST', /^\/api\/timedns\/ntp-check$/, async () => timedns.checkClock()],
   // --- page d'état publique ---
   ['GET', /^\/api\/status-page$/, async () => ({ ...statusPage.view(), tunnel: tunnels.view(STATUS_KEY), preview: statusPage.data() })],
   ['PUT', /^\/api\/status-page$/, async (m, b) => statusPage.update(b)],
@@ -538,6 +543,7 @@ async function shutdown(reason) {
   backup.stop();
   scheduler.stop();
   power.stop();
+  timedns.stop();
   history.stop();
   await statusPage.close().catch(() => {});
   await proxy.close().catch(() => {});
@@ -582,6 +588,7 @@ server.once('listening', async () => {
   }
   history.start();
   power.start();
+  timedns.start();
   await statusPage.apply();
   await proxy.apply();
   scheduler.boot();
