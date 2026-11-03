@@ -324,8 +324,21 @@ const routes = [
     if (b.restart && manager.runtime(m[1]).status === 'running') await manager.restart(m[1]);
     return r;
   }],
+  ['POST', /^\/api\/needs\/preview$/, async (m, b) => {
+    const repo = git.normalizeUrl(String(b.repo || ''));
+    const r = needs.rawUrl(repo, 'x');
+    const acc = r && require('./credentials').getAccount(r.host);
+    const out = await needs.preview(repo, { token: acc ? acc.token : null, tmpRoot: HOME });
+    return { ...out, postgres: postgres.available(), services: needs.SERVICES };
+  }],
   ['GET', /^\/api\/apps\/([^/]+)\/needs$/, async (m) => { const a = manager.get(m[1]); return { needs: a.needs || null, database: !!(a.database && a.database.enabled), services: needs.SERVICES }; }],
   ['POST', /^\/api\/apps\/([^/]+)\/needs$/, async (m, b) => manager.answerNeeds(m[1], { values: b.values, start: !!b.start })],
+  ['POST', /^\/api\/apps\/([^/]+)\/needs\/scan$/, async (m) => { manager.prepareNeeds(manager.get(m[1])); return manager.view(m[1]); }],
+  ['POST', /^\/api\/apps\/([^/]+)\/needs\/ai$/, async (m) => {
+    const app = manager.get(m[1]);
+    const known = [...Object.keys(manager.userEnv(app)), ...((app.needs && app.needs.ask) || []).map((v) => v.key)];
+    return manager.mergeAiNeeds(m[1], await ai.suggestEnv(app.dir, { known }));
+  }],
   ['POST', /^\/api\/apps\/([^/]+)\/needs\/service$/, async (m, b) => manager.addNeededService(m[1], String(b.id || ''))],
   ['POST', /^\/api\/apps\/([^/]+)\/rollback$/, async (m) => manager.rollback(m[1])],
   ['POST', /^\/api\/apps\/([^/]+)\/health$/, async (m) => { manager.get(m[1]); return manager.probeHealth(m[1]); }],

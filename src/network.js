@@ -148,7 +148,8 @@ class Network {
       // un port précis de l'app (ex. 8443 d'EJBCA), sinon son port principal
       if (s.appPort) return { host: '127.0.0.1', port: s.appPort };
       // port réglé, sinon le premier port ouvert par l'app (détecté automatiquement)
-      const port = app.port || (app.ports && app.ports[0] && app.ports[0].port);
+      const list = app.ports || []; const hit = app.port && list.find((p) => p.requested === app.port || p.port === app.port);
+      const port = hit ? hit.port : (list[0] && list[0].port) || app.port;
       if (!port) throw new Error(`L'app « ${s.app} » n'a pas encore ouvert de port (démarrez-la)`);
       return { host: '127.0.0.1', port };
     }

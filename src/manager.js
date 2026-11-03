@@ -18,6 +18,7 @@ const pyrt = require('./python');
 const tc = require('./toolchains');
 const listening = require('./listening');
 const needs = require('./needs');
+const freePorts = require('./ports');
 const { APPS_DIR, LOGS_DIR, DB_FILE, HOME, ROOT, ensureDirs, isAndroid, uiPort } = require('./paths');
 
 const PRELOAD = path.join(__dirname, 'preload.js');
@@ -257,6 +258,12 @@ class Manager {
       if (!fs.existsSync(target)) throw Object.assign(new Error(`Dossier introuvable : ${target}`), { status: 400 });
     }
 
+    // pas de port indiqué : un port libre et peu utilisé (20000–29999), donné à l'app par PORT, plutôt
+    // que son 3000 / 8080 par défaut qui entre en conflit avec d'autres apps
+    if (!opts.port && opts.autoPort !== false) {
+      const taken = Object.values(this.apps).flatMap((a) => [a.port, a.container && a.container.mainPort]).filter(Boolean);
+      try { opts.port = freePorts.pick({ taken, name }); opts.portAuto = true; } catch (_) { /* aucun : l'app choisit */ }
+    }
     // enregistrement immédiat pour que l'UI voie l'opération en cours
     this.apps[name] = {
       name, dir: target, repo: repo || null, branch: branch || null,
@@ -269,6 +276,8 @@ class Manager {
       ...(source && source.type === 'local' && opts.autoSync ? { autoSync: Math.max(2, Number(opts.autoSync) || 0) } : {}),
       ...(opts.healthPath ? { healthPath: String(opts.healthPath) } : {}),
       ...(opts.requiredSecrets ? { requiredSecrets: opts.requiredSecrets } : {}),
+      ...(opts.portAuto ? { portAuto: true } : {}),
+      ...(opts.secrets && typeof opts.secrets === 'object' ? { secrets: Object.fromEntries(Object.entries(opts.secrets).filter(([k, v]) => ENV_KEY.test(k) && v != null && v !== '').map(([k, v]) => [k, String(v)])) } : {}),
     };
     this.save();
     bus.changed(name);
@@ -278,7 +287,15 @@ class Manager {
     await this.withBusy(name, 'installation', () => this.setup(name, opts.install !== false));
     this.scheduleAutoUpdate(name);
     this.scheduleSync(name);
-    const review = this.prepareNeeds(this.apps[name]);
+    let review = this.prepareNeeds(this.apps[name]);
+    // services choisis dans le formulaire (Redis, MariaDB…) : ajoutés et branchés avant le démarrage
+    for (const id of Array.isArray(opts.services) ? opts.services : []) {
+      await this.addNeededService(name, String(id)).catch((e) => this.sys(name, `${id} non ajouté : ${e.message}`));
+    }
+    // réglages déjà vus dans le formulaire (aperçu du dépôt) : on ne redemande que l'obligatoire
+    const nd = this.apps[name].needs;
+    if (opts.reviewed && nd) { nd.ask = nd.ask.filter((v) => v.required); nd.services = []; if (!nd.ask.length) delete this.apps[name].needs; this.save(); }
+    if ((opts.services && opts.services.length) || opts.reviewed) review = !!this.apps[name].needs;
     // réglages à vérifier (clés à fournir, service à ajouter) : proposés dans l'interface avant le démarrage
     if (opts.start && opts.review && review) this.sys(name, 'Réglages proposés : vérifiez-les puis démarrez (fenêtre « Avant de démarrer »)');
     else if (opts.start && !this.missingSecrets(this.apps[name]).length) await this.start(name);
@@ -675,11 +692,36 @@ class Manager {
     const services = n.services.filter((s) => needs.SERVICES[s] && !Object.keys(have).some((k) => covered[s] && covered[s].test(k) && have[k]));
     const required = ask.filter((v) => v.required).map((v) => v.key);
     if (required.length) app.requiredSecrets = [...new Set([...(app.requiredSecrets || []), ...required])];
-    if (ask.length || services.length) app.needs = { ask: ask.map(({ key, value, help, required: r, secret, service, generatable }) => ({ key, value: value || '', help: help || '', required: !!r, secret: !!secret, service: service || null, ...(generatable ? { generatable: true } : {}) })), services };
+    // aucun fichier d'exemple ni variable dans le code, mais le README parle de réglages : l'assistant IA
+    // peut les lire (bouton dans « Avant de démarrer »)
+    const readmeHint = !n.vars.length && !n.services.length && !n.database.suggest && /\.env\b|environment variables?|variables? d.environnement|API[_ ]?KEY|^\s*export [A-Z_]{3,}=/im.test(['README.md', 'README', 'readme.md'].map((f) => { try { return fs.readFileSync(path.join(app.dir, f), 'utf8').slice(0, 60000); } catch (_) { return ''; } }).join('\n'));
+    if (ask.length || services.length || readmeHint) app.needs = { ask: ask.map(({ key, value, help, required: r, secret, service, generatable }) => ({ key, value: value || '', help: help || '', required: !!r, secret: !!secret, service: service || null, ...(generatable ? { generatable: true } : {}) })), services, ...(readmeHint ? { readme: true } : {}) };
     else delete app.needs;
     if (done.length) this.sys(app.name, `Réglages préparés : ${done.join(' ; ')}`);
     this.save();
     return !!app.needs;
+  }
+
+  /** Propositions de l'assistant IA (ai.suggestEnv) ajoutées aux réglages à vérifier. */
+  mergeAiNeeds(name, r) {
+    const app = this.get(name); const have = this.userEnv(app);
+    const nd = app.needs || { ask: [], services: [] };
+    const known = new Set(nd.ask.map((v) => v.key));
+    for (const v of r.vars) {
+      if (known.has(v.key) || have[v.key] || /^(PORT|HOST|NODE_ENV)$/.test(v.key)) continue;
+      const secret = v.kind === 'generate' || /SECRET|PASSWORD|TOKEN|KEY/.test(v.key);
+      nd.ask.push({ key: v.key, value: v.kind === 'generate' ? needs.generate(v.key) : v.kind === 'default' ? v.default : '', help: v.description, required: !!v.required, secret, service: null, ai: true, ...(v.kind === 'generate' ? { generatable: true } : {}) });
+    }
+    for (const sv of r.services) {
+      if (sv === 'postgres') {
+        if (!(app.database && app.database.enabled) && postgres.available() && !have.DATABASE_URL) { app.database = { enabled: true }; this.sys(name, 'Base PostgreSQL activée (conseillée par l’assistant IA) : DATABASE_URL fournie automatiquement'); }
+      } else if (needs.SERVICES[sv] && !nd.services.includes(sv)) nd.services.push(sv);
+    }
+    nd.ai = { notes: r.notes, provider: r.providerLabel, model: r.model, read: r.read };
+    delete nd.readme;
+    app.needs = nd;
+    this.save(); bus.changed(name);
+    return this.view(name);
   }
 
   /** Réponses de l'utilisateur aux réglages proposés (variables, clés) ; démarre l'app si demandé. */
@@ -1066,7 +1108,9 @@ class Manager {
   probeHealth(name) {
     const app = this.get(name);
     const ports = this.ports(name);
-    const port = app.port || (ports[0] && ports[0].port);
+    // port réglé (ou celui où il a été déplacé), sinon le premier ouvert : l'app peut ignorer PORT
+    const hit = app.port && ports.find((p) => p.requested === app.port || p.port === app.port);
+    const port = hit ? hit.port : (ports[0] && ports[0].port) || app.port;
     if (!port) return Promise.resolve({ ok: false, error: 'aucun port ouvert' });
     const t = Date.now();
     return new Promise((resolve) => {

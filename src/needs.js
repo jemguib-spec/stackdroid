@@ -107,6 +107,69 @@ function depServices(dir) {
   return found;
 }
 
+const COMPOSE_FILES = ['docker-compose.yml', 'docker-compose.yaml', 'compose.yml', 'compose.yaml'];
+const IMAGE_SERVICE = [[/(^|\/)(postgres|postgis|timescaledb|pgvector)/, 'postgres'], [/(^|\/)(redis|valkey|keydb|dragonfly)/, 'redis'], [/(^|\/)(mysql|mariadb|percona)/, 'mysql'], [/(^|\/)mongo/, 'mongo']];
+
+/**
+ * docker-compose.yml du dépôt : services d'appui (postgres, redis…) et variables du service de l'app
+ * (celui qui a « build: »). Les noms d'hôte des services (db, redis) n'ont pas d'importance : on rebranche.
+ */
+function fromCompose(dir) {
+  const out = { services: new Set(), entries: [] };
+  let YAML; try { YAML = require('yaml'); } catch (_) { return out; }
+  for (const f of COMPOSE_FILES) {
+    const t = readText(path.join(dir, f)); if (!t) continue;
+    let doc; try { doc = YAML.parse(t); } catch (_) { continue; }
+    for (const [, svc] of Object.entries((doc && doc.services) || {})) {
+      if (!svc || typeof svc !== 'object') continue;
+      const img = String(svc.image || '').toLowerCase();
+      const kind = (IMAGE_SERVICE.find(([re]) => re.test(img)) || [])[1];
+      if (kind) { out.services.add(kind); continue; }
+      if (!svc.build) continue;
+      const env = Array.isArray(svc.environment) ? Object.fromEntries(svc.environment.map((x) => { const i = String(x).indexOf('='); return i > 0 ? [x.slice(0, i), x.slice(i + 1)] : [x, '']; })) : (svc.environment || {});
+      for (const [k, v] of Object.entries(env)) {
+        // ${VAR:-défaut} → défaut ; ${VAR} seul → à demander
+        let val = v == null ? '' : String(v);
+        const m = val.match(/^\$\{(\w+)(?::?-([^}]*))?\}$/); if (m) val = m[2] || '';
+        out.entries.push({ key: k, example: val, help: '', source: f });
+      }
+    }
+    break;
+  }
+  return out;
+}
+
+// variables lues dans le code (quand le projet ne fournit aucun fichier d'exemple)
+const CODE_EXT = /\.(m?[jt]sx?|cjs|py|rb|go|rs|php|java|kt|ex|exs|cs)$/;
+const CODE_SKIP_DIRS = new Set(['node_modules', '.git', 'vendor', 'dist', 'build', 'out', '.next', '.nuxt', 'coverage', 'target', '.venv', 'venv', '__pycache__', 'test', 'tests', '__tests__', 'spec', 'examples', 'docs']);
+const CODE_ENV_RE = [
+  /process\.env\.([A-Z][A-Z0-9_]{2,})/g, /process\.env\[['"]([A-Z][A-Z0-9_]{2,})['"]\]/g, /import\.meta\.env\.([A-Z][A-Z0-9_]{2,})/g,
+  /os\.environ\[['"]([A-Z][A-Z0-9_]{2,})['"]\]/g, /os\.(?:environ\.get|getenv)\(\s*['"]([A-Z][A-Z0-9_]{2,})['"]/g,
+  /\bgetenv\(\s*['"]([A-Z][A-Z0-9_]{2,})['"]/g, /\benv\(\s*['"]([A-Z][A-Z0-9_]{2,})['"]/g, /ENV(?:\.fetch\(|\[)\s*['"]([A-Z][A-Z0-9_]{2,})['"]/g,
+  /os\.Getenv\(\s*"([A-Z][A-Z0-9_]{2,})"/g, /env::var\(\s*"([A-Z][A-Z0-9_]{2,})"/g, /System\.getenv\(\s*"([A-Z][A-Z0-9_]{2,})"/g,
+];
+// variables d'hébergeurs ou d'outils, jamais à demander
+const PLATFORM = /^(VERCEL|NETLIFY|HEROKU|RENDER|RAILWAY|FLY|AWS_LAMBDA|LAMBDA|K_SERVICE|GAE|FUNCTION|NEXT_|NUXT_|VITE_DEV|npm_|NPM_|YARN|PNPM|INIT_CWD|TERM|SHELL|USER|LOGNAME|TMPDIR|TEMP|TMP|DROIDNODE|STACKDROID|FORCE_COLOR|NO_COLOR|JEST|VITEST|MOCHA|GITHUB_ACTIONS|CI_|BUILD_|SOURCE_VERSION|COMMIT|GIT_|HOSTNAME|KUBERNETES|DOCKER|WEB_CONCURRENCY|UV_THREADPOOL|PYTHON|VIRTUAL_ENV|DJANGO_SETTINGS_MODULE|FLASK_APP|RAILS_ENV|RACK_ENV|APP_ENV|ENV$|ENVIRONMENT$|MODE$|VERBOSE|SILENT|PWD|BASE_PATH|PUBLIC_URL|ASSET_PREFIX)/;
+
+function fromCode(dir, { maxFiles = 600, maxBytes = 300000 } = {}) {
+  const found = new Map(); let n = 0;
+  const walk = (d, depth) => {
+    if (depth > 6 || n >= maxFiles) return;
+    let list = []; try { list = fs.readdirSync(d, { withFileTypes: true }); } catch (_) { return; }
+    for (const e of list) {
+      if (n >= maxFiles) return;
+      if (e.isDirectory()) { if (!CODE_SKIP_DIRS.has(e.name) && !e.name.startsWith('.')) walk(path.join(d, e.name), depth + 1); continue; }
+      if (!e.isFile() || !CODE_EXT.test(e.name) || /\.(test|spec|d)\.[jt]sx?$/.test(e.name)) continue;
+      const f = path.join(d, e.name); let t;
+      try { if (fs.statSync(f).size > maxBytes) continue; t = fs.readFileSync(f, 'utf8'); } catch (_) { continue; }
+      n++;
+      for (const re of CODE_ENV_RE) for (const m of t.matchAll(re)) if (!found.has(m[1])) found.set(m[1], path.relative(dir, f));
+    }
+  };
+  walk(dir, 0);
+  return [...found].filter(([k]) => !PLATFORM.test(k)).map(([key, file]) => ({ key, example: '', help: `Utilisée dans ${file}`, source: 'code' }));
+}
+
 const dbKindOf = (v) => (/^postgres(ql)?:/i.test(v) ? 'postgres' : /^(mysql|mariadb)/i.test(v) ? 'mysql' : /^mongodb/i.test(v) ? 'mongo' : /^(file:|sqlite)/i.test(v) ? 'sqlite' : null);
 
 /**
@@ -120,6 +183,9 @@ function forProject(dir, { wantsPostgres = false } = {}) {
   let dbHint = wantsPostgres;
   const entries = [];
   for (const f of ENV_FILES) { const t = readText(path.join(dir, f)); if (t) entries.push(...parseEnvFile(t).map((e) => ({ ...e, source: f }))); }
+  const compose = fromCompose(dir);
+  for (const sv of compose.services) if (sv === 'postgres') dbHint = true; else services.add(sv);
+  entries.push(...compose.entries);
   // app.json (Heroku, Render…) : required, generator: "secret", addons
   const appJson = readJson(path.join(dir, 'app.json'));
   if (appJson && appJson.env && typeof appJson.env === 'object') {
@@ -133,6 +199,9 @@ function forProject(dir, { wantsPostgres = false } = {}) {
       if (/redis/.test(plan)) services.add('redis');
     }
   }
+  // rien de déclaré : variables lues dans le code (process.env.X, os.getenv…), au plus 25
+  let scanned = false;
+  if (!entries.length) { const c = fromCode(dir); scanned = c.length > 0; entries.push(...c.slice(0, 25)); }
   // type de base indiqué ailleurs (DB_CONNECTION=mysql, DB_DIALECT…)
   const dialect = (entries.find((e) => /^(DB_CONNECTION|DB_DIALECT|DB_TYPE|DB_CLIENT|DATABASE_TYPE|DB_ENGINE)$/.test(e.key)) || {}).example || '';
   const sqlish = /postgres|pgsql|^pg$/i.test(dialect) ? 'postgres' : /mysql|maria/i.test(dialect) ? 'mysql' : /sqlite/i.test(dialect) ? 'sqlite' : null;
@@ -163,7 +232,7 @@ function forProject(dir, { wantsPostgres = false } = {}) {
     }
     add(key, { kind: 'default', value: example, help: e.help });
   }
-  return { vars: [...vars.values()], database: { suggest: !!dbHint, map }, services: [...services].filter((s) => s !== 'postgres') };
+  return { vars: [...vars.values()], database: { suggest: !!dbHint, map }, services: [...services].filter((s) => s !== 'postgres'), sources: [...new Set(entries.map((e) => e.source))], scanned };
 }
 
 /** Besoins d'une image Docker : règles connues + variables vides de type mot de passe déclarées par l'image. */
@@ -201,4 +270,43 @@ const SERVICES = {
   mongo: { title: 'MongoDB', catalog: null },
 };
 
-module.exports = { forProject, forImage, databaseEnv, generate, parseEnvFile, SERVICES, ENV_FILES };
+// ---------- aperçu d'un dépôt avant de le télécharger ----------
+const PREVIEW_FILES = [...ENV_FILES, ...COMPOSE_FILES, 'app.json', 'package.json', 'requirements.txt', 'pyproject.toml'];
+const PG_HINT = /"(pg|postgres|pg-promise|@prisma\/client|slonik|@vercel\/postgres|@neondatabase\/serverless)"\s*:|psycopg|asyncpg|sqlalchemy\[postgres/i;
+
+/** Adresse brute d'un fichier du dépôt (GitHub, GitLab), sinon null. */
+function rawUrl(repo, file) {
+  let u; try { u = new URL(String(repo).replace(/^git@([^:]+):/, 'https://$1/')); } catch (_) { return null; }
+  const parts = u.pathname.replace(/\.git$/, '').replace(/\/$/, '').split('/').filter(Boolean);
+  if (parts.length < 2) return null;
+  const host = u.host.toLowerCase();
+  if (host === 'github.com') return { url: `https://raw.githubusercontent.com/${parts[0]}/${parts[1]}/HEAD/${file}`, host };
+  if (host === 'gitlab.com' || /gitlab/.test(host)) return { url: `https://${host}/${parts.join('/')}/-/raw/HEAD/${file}`, host };
+  return null;
+}
+
+/** Lit les fichiers d'exemple d'un dépôt distant (sans le cloner) et en déduit les réglages. */
+async function preview(repo, { token = null, tmpRoot, fetchImpl = fetch } = {}) {
+  if (!rawUrl(repo, 'x')) return { supported: false, files: [], needs: null };
+  const os = require('os');
+  const dir = fs.mkdtempSync(path.join(tmpRoot || os.tmpdir(), 'needs-'));
+  try {
+    const got = await Promise.all(PREVIEW_FILES.map(async (f) => {
+      const r = rawUrl(repo, f);
+      const headers = { 'User-Agent': 'StackDroid' };
+      if (token) Object.assign(headers, r.host === 'github.com' ? { Authorization: `token ${token}` } : { 'PRIVATE-TOKEN': token });
+      try {
+        const res = await fetchImpl(r.url, { headers, signal: AbortSignal.timeout(10000) });
+        if (!res.ok) return null;
+        const t = await res.text(); if (t.length > 500000) return null;
+        fs.writeFileSync(path.join(dir, f), t); return f;
+      } catch (_) { return null; }
+    }));
+    const files = got.filter(Boolean);
+    const pkg = readText(path.join(dir, 'package.json')) + readText(path.join(dir, 'requirements.txt')) + readText(path.join(dir, 'pyproject.toml'));
+    const n = files.length ? forProject(dir, { wantsPostgres: PG_HINT.test(pkg) }) : null;
+    return { supported: true, files, needs: n && (n.vars.length || n.database.suggest || n.services.length) ? n : null };
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+module.exports = { preview, rawUrl,  forProject, forImage, databaseEnv, generate, parseEnvFile, fromCompose, fromCode, SERVICES, ENV_FILES, COMPOSE_FILES };

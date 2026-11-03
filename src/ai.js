@@ -210,7 +210,7 @@ function client(apiKey) {
 /** Erreur d'un fournisseur ; next : un autre fournisseur peut tenter sa chance. */
 const fail = (m, status, next = true) => Object.assign(bad(m, status), { next });
 
-async function callAnthropic(apiKey, model, user) {
+async function callAnthropic(apiKey, model, user, o = {}) {
   const api = client(apiKey);
   let res;
   try {
@@ -220,8 +220,8 @@ async function callAnthropic(apiKey, model, user) {
       max_tokens: 16000,
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
-      system: SYSTEM,
-      output_config: { effort: 'medium', format: { type: 'json_schema', schema: SCHEMA } },
+      system: o.system || SYSTEM,
+      output_config: { effort: 'medium', format: { type: 'json_schema', schema: o.schema || SCHEMA } },
       messages: [{ role: 'user', content: user }],
     });
   } catch (e) {
@@ -262,14 +262,14 @@ async function post(label, url, headers, body) {
   throw fail(`Demande refusée par l’API ${label} : ${m}`, 400);
 }
 
-async function callMistral(apiKey, model, user) {
+async function callMistral(apiKey, model, user, o = {}) {
   const base = (process.env.MISTRAL_BASE_URL || 'https://api.mistral.ai').replace(/\/$/, '');
   const j = await post('Mistral', `${base}/v1/chat/completions`, { Authorization: `Bearer ${apiKey}` }, {
     model,
     max_tokens: 16000,
     temperature: 0.2,
-    response_format: { type: 'json_schema', json_schema: { name: 'diagnostic', schema: SCHEMA, strict: true } },
-    messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: user }],
+    response_format: { type: 'json_schema', json_schema: { name: o.name || 'diagnostic', schema: o.schema || SCHEMA, strict: true } },
+    messages: [{ role: 'system', content: o.system || SYSTEM }, { role: 'user', content: user }],
   });
   const ch = (j.choices || [])[0];
   if (!ch) throw fail('Réponse vide de Mistral', 502);
@@ -279,12 +279,12 @@ async function callMistral(apiKey, model, user) {
   return { text, model: j.model || model, tokens: j.usage ? (j.usage.prompt_tokens || 0) + (j.usage.completion_tokens || 0) : null };
 }
 
-async function callGemini(apiKey, model, user) {
+async function callGemini(apiKey, model, user, o = {}) {
   const base = (process.env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com').replace(/\/$/, '');
   const j = await post('Gemini', `${base}/v1beta/models/${encodeURIComponent(model)}:generateContent`, { 'x-goog-api-key': apiKey }, {
-    systemInstruction: { parts: [{ text: SYSTEM }] },
+    systemInstruction: { parts: [{ text: o.system || SYSTEM }] },
     contents: [{ role: 'user', parts: [{ text: user }] }],
-    generationConfig: { responseMimeType: 'application/json', responseJsonSchema: SCHEMA, maxOutputTokens: 32768, temperature: 0.2 },
+    generationConfig: { responseMimeType: 'application/json', responseJsonSchema: o.schema || SCHEMA, maxOutputTokens: 32768, temperature: 0.2 },
   });
   if (j.promptFeedback && j.promptFeedback.blockReason) throw fail(`Gemini a refusé d’analyser ces logs (${j.promptFeedback.blockReason})`, 422);
   const cand = (j.candidates || [])[0];
@@ -375,4 +375,79 @@ function apply(manager, name, f) {
   return w;
 }
 
-module.exports = { view, update, diagnose, apply, context, citedFiles, check, detect, parse, SCHEMA, MODEL, PROVIDERS };
+
+// ---------- réglages d'une app devinés à partir de son README ----------
+const ENV_SCHEMA = {
+  type: 'object', additionalProperties: false, required: ['vars', 'services', 'notes'],
+  properties: {
+    vars: {
+      type: 'array',
+      items: {
+        type: 'object', additionalProperties: false, required: ['key', 'description', 'kind', 'required', 'default'],
+        properties: {
+          key: { type: 'string', description: 'Nom exact de la variable d’environnement, en MAJUSCULES.' },
+          description: { type: 'string', description: 'À quoi elle sert, en français, une phrase.' },
+          kind: { type: 'string', enum: ['generate', 'ask', 'default'], description: 'generate : secret propre à l’app (clé de session, JWT, chiffrement) à tirer au hasard ; ask : valeur que seul l’utilisateur connaît (clé d’un service extérieur, adresse, identifiant) ; default : valeur par défaut raisonnable.' },
+          required: { type: 'boolean', description: 'L’app ne démarre pas sans elle.' },
+          default: { type: 'string', description: 'Valeur par défaut pour kind=default, sinon vide.' },
+        },
+      },
+    },
+    services: { type: 'array', items: { type: 'string', enum: ['postgres', 'redis', 'mysql', 'mongo'] }, description: 'Services dont l’app a besoin.' },
+    notes: { type: 'string', description: 'Ce qu’il faut savoir d’autre pour la lancer, en français, 1 à 3 phrases (vide si rien).' },
+  },
+};
+const ENV_SYSTEM = `Tu aides StackDroid à préparer une app avant son premier démarrage. À partir du README et des fichiers fournis, liste les variables d'environnement qu'elle lit, avec leur nature. N'invente pas de variable absente des documents. Ignore PORT, HOST, NODE_ENV et les variables d'hébergeurs (Vercel, Heroku…). Pour une base PostgreSQL, indique « postgres » dans services plutôt que ses variables : StackDroid la fournit (DATABASE_URL et PG*). Réponds en français.`;
+
+/** Fichiers lus pour deviner les réglages : README, fichiers d'exemple, dépendances, docker-compose. */
+function envContext(dir) {
+  const pick = ['README.md', 'README', 'readme.md', 'README.rst', 'README.txt', 'docs/configuration.md', 'docs/config.md', 'CONFIGURATION.md',
+    '.env.example', '.env.sample', 'app.json', 'docker-compose.yml', 'compose.yaml', 'package.json', 'requirements.txt', 'pyproject.toml'];
+  const out = []; let total = 0;
+  for (const f of pick) {
+    let t; try { t = fs.readFileSync(path.join(dir, f), 'utf8'); } catch (_) { continue; }
+    t = t.slice(0, f.toLowerCase().startsWith('readme') ? 40000 : 8000);
+    if (total + t.length > 70000) break;
+    total += t.length; out.push({ file: f, text: t });
+  }
+  return out;
+}
+
+/** Fournisseurs à essayer, dans l'ordre (choisi d'abord, relais ensuite). */
+function chain() {
+  const c = conf(); const keys = configured(c);
+  if (!keys.length) throw bad('Ajoutez d’abord une clé API : Claude, Mistral ou Gemini (Système → Assistant IA)');
+  const order = [c.provider, ...keys.filter((id) => id !== c.provider)].filter((id) => c.providers[id].apiKey);
+  return { c, ids: c.fallback ? order : order.slice(0, 1) };
+}
+
+/** Réglages proposés par l'IA : { vars, services, notes, provider, model }. */
+async function suggestEnv(dir, { known = [] } = {}) {
+  const docs = envContext(dir);
+  if (!docs.length) throw bad('Aucun README ni fichier de configuration à lire dans ce projet', 404);
+  const user = [...docs.map((d) => `Fichier ${d.file} :\n\`\`\`\n${d.text}\n\`\`\``),
+    known.length ? `Déjà repérées par StackDroid (inutile de les répéter) : ${known.join(', ')}` : '',
+    'Quelles variables d’environnement et quels services faut-il pour lancer cette app ?'].filter(Boolean).join('\n\n');
+  const { c, ids } = chain(); let first = null; const tried = [];
+  for (const id of ids) {
+    try {
+      const r = await CALLS[id](c.providers[id].apiKey, modelOf(c, id), user, { system: ENV_SYSTEM, schema: ENV_SCHEMA, name: 'reglages' });
+      let t = String(r.text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, ''); let j;
+      try { j = JSON.parse(t); } catch (_) { const a = t.indexOf('{'); const b = t.lastIndexOf('}'); try { j = JSON.parse(t.slice(a, b + 1)); } catch (__) { j = null; } }
+      if (!j || !Array.isArray(j.vars)) throw fail('Réponse illisible de l’assistant : réessayez', 502);
+      const vars = j.vars.filter((v) => v && /^[A-Za-z_][A-Za-z0-9_]{1,80}$/.test(v.key) && !known.includes(v.key)).slice(0, 40).map((v) => ({
+        key: v.key, description: String(v.description || '').slice(0, 300), kind: ['generate', 'ask', 'default'].includes(v.kind) ? v.kind : 'ask',
+        required: !!v.required, default: String(v.default || '').slice(0, 500) }));
+      const services = (Array.isArray(j.services) ? j.services : []).filter((x) => ['postgres', 'redis', 'mysql', 'mongo'].includes(x));
+      log.info('ia', `Réglages devinés (${PROVIDERS[id].label}, ${r.model}) : ${vars.length} variable(s)`);
+      return { vars, services, notes: String(j.notes || '').slice(0, 600), provider: id, providerLabel: PROVIDERS[id].label, model: r.model, read: docs.map((d) => d.file) };
+    } catch (e) {
+      if (!e.status) throw e;
+      first = first || e; tried.push(id);
+      if (e.next === false) break;
+    }
+  }
+  throw first;
+}
+
+module.exports = { suggestEnv, envContext, ENV_SCHEMA, view, update, diagnose, apply, context, citedFiles, check, detect, parse, SCHEMA, MODEL, PROVIDERS };

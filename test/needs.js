@@ -63,6 +63,46 @@ function unit() {
   assert.ok(needs.forImage('postgres:16').vars.some((v) => v.key === 'POSTGRES_PASSWORD'));
   assert.deepStrictEqual(needs.forImage('nginx:alpine').vars, []);
   ok('images connues : mots de passe générés, base PostgreSQL proposée (Keycloak, EJBCA…)');
+
+  // docker-compose du dépôt : services d'appui et variables du service construit
+  const d3 = path.join(tmp, 'p3'); fs.mkdirSync(d3);
+  fs.writeFileSync(path.join(d3, 'compose.yaml'), 'services:\n  web:\n    build: .\n    environment:\n      - DATABASE_URL=postgres://u:p@db/app\n      - SECRET_KEY=${SECRET_KEY}\n      - SITE_NAME=${SITE_NAME:-Mon site}\n  db:\n    image: postgres:16\n  cache:\n    image: valkey/valkey:8\n');
+  const n3 = needs.forProject(d3); const b3 = Object.fromEntries(n3.vars.map((v) => [v.key, v]));
+  assert.ok(n3.database.suggest); assert.deepStrictEqual(n3.services, ['redis']);
+  assert.strictEqual(b3.SECRET_KEY.kind, 'generate'); assert.strictEqual(b3.SITE_NAME.value, 'Mon site');
+  // sans fichier d'exemple : variables lues dans le code (hors node_modules, tests, variables d'hébergeurs)
+  const d4 = path.join(tmp, 'p4'); fs.mkdirSync(path.join(d4, 'src'), { recursive: true }); fs.mkdirSync(path.join(d4, 'node_modules', 'x'), { recursive: true });
+  fs.writeFileSync(path.join(d4, 'src', 'a.js'), "const s = process.env.JWT_SECRET; const k = process.env['OPENAI_API_KEY']; if (process.env.VERCEL) {} process.env.NODE_ENV;");
+  fs.writeFileSync(path.join(d4, 'src', 'b.py'), "import os\nurl = os.getenv('WEBHOOK_URL')\n");
+  fs.writeFileSync(path.join(d4, 'node_modules', 'x', 'i.js'), 'process.env.NOT_ME');
+  const n4 = needs.forProject(d4);
+  assert.deepStrictEqual(n4.vars.map((v) => v.key).sort(), ['JWT_SECRET', 'OPENAI_API_KEY', 'WEBHOOK_URL']);
+  assert.ok(n4.scanned); assert.match(n4.vars.find((v) => v.key === 'WEBHOOK_URL').help, /src\/b\.py/);
+  ok('docker-compose du dépôt et variables lues dans le code (process.env, os.getenv…)');
+}
+
+async function remote() {
+  assert.deepStrictEqual(needs.rawUrl('https://github.com/moi/app.git', 'app.json'), { url: 'https://raw.githubusercontent.com/moi/app/HEAD/app.json', host: 'github.com' });
+  assert.strictEqual(needs.rawUrl('git@gitlab.com:g/sous/app.git', '.env.example').url, 'https://gitlab.com/g/sous/app/-/raw/HEAD/.env.example');
+  assert.strictEqual(needs.rawUrl('https://exemple.fr/app.git', 'x'), null);
+  const seen = [];
+  const fake = async (url, o) => {
+    seen.push([url, o.headers.Authorization]);
+    if (url.endsWith('/.env.example')) return { ok: true, text: async () => 'SESSION_SECRET=\nSTRIPE_SECRET_KEY=\n' };
+    if (url.endsWith('/package.json')) return { ok: true, text: async () => '{"dependencies":{"pg":"8","ioredis":"5"}}' };
+    return { ok: false, text: async () => '' };
+  };
+  const r = await needs.preview('https://github.com/moi/app', { token: 'ghp_x', tmpRoot: tmp, fetchImpl: fake });
+  assert.deepStrictEqual(r.files.sort(), ['.env.example', 'package.json']);
+  assert.ok(r.needs.database.suggest); assert.deepStrictEqual(r.needs.services, ['redis']);
+  assert.ok(seen.every(([, a]) => a === 'token ghp_x'));
+  assert.deepStrictEqual((await needs.preview('https://exemple.fr/x.git')).supported, false);
+  ok('aperçu d’un dépôt GitHub/GitLab avant téléchargement (privé : jeton du compte Git)');
+}
+
+async function waitPorts(name, cond = (l) => l.length > 0) {
+  for (let i = 0; i < 80; i++) { const v = await api('GET', `/api/apps/${name}`); if (v.status === 'running' && v.ports && cond(v.ports)) return v.ports; await sleep(200); }
+  throw new Error(`ports de ${name} jamais vus`);
 }
 
 async function daemon() {
@@ -70,7 +110,17 @@ async function daemon() {
   fs.writeFileSync(path.join(dir, 'server.js'), "require('http').createServer((q,r)=>r.end([process.env.SESSION_SECRET?'s':'-',process.env.API_TOKEN||'-',process.env.APP_NAME].join('|'))).listen(process.env.PORT);\n");
   fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'web', scripts: { start: 'node server.js' } }));
   fs.writeFileSync(path.join(dir, '.env.example'), 'SESSION_SECRET=\nAPI_TOKEN=\nAPP_NAME=demo\n');
-  const d = spawn(process.execPath, [path.join(SRC, 'server.js')], { env: { ...process.env, DROIDNODE_HOME: HOME, NO_COLOR: '1' }, stdio: 'ignore' });
+  // fausse API Mistral : réglages lus dans le README
+  const mistral = http.createServer((q, r) => { let x = ''; q.on('data', (c) => { x += c; }); q.on('end', () => {
+    mistral.last = JSON.parse(x);
+    r.writeHead(200, { 'Content-Type': 'application/json' });
+    r.end(JSON.stringify({ model: 'mistral-test', choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({ vars: [
+      { key: 'MAPBOX_TOKEN', description: 'Cartes', kind: 'ask', required: true, default: '' },
+      { key: 'COOKIE_KEY', description: 'Cookies signés', kind: 'generate', required: false, default: '' },
+      { key: 'PORT', description: 'port', kind: 'default', required: false, default: '3000' }], services: ['redis'], notes: 'Lancez une fois les migrations.' }) } }] }));
+  }); });
+  await new Promise((res) => mistral.listen(0, '127.0.0.1', res));
+  const d = spawn(process.execPath, [path.join(SRC, 'server.js')], { env: { ...process.env, DROIDNODE_HOME: HOME, NO_COLOR: '1', MISTRAL_BASE_URL: `http://127.0.0.1:${mistral.address().port}` }, stdio: 'ignore' });
   try {
     for (let i = 0; i < 50; i++) { try { await api('GET', '/api/info'); break; } catch (_) { await sleep(150); } }
     const a = await api('POST', '/api/apps', { name: 'web', local: dir, port: 18641, start: true, review: true });
@@ -85,7 +135,41 @@ async function daemon() {
     const v = await api('GET', '/api/apps/web');
     assert.ok(v.secrets.API_TOKEN && !v.env.API_TOKEN, 'clé rangée dans les secrets');
     ok('création : secret généré, valeur d’exemple reprise, clé demandée avant le démarrage puis app lancée');
-  } finally { d.kill('SIGTERM'); await sleep(300); }
+
+    // port non indiqué : port libre peu utilisé, donné par PORT
+    const dir2 = path.join(tmp, 'auto'); fs.mkdirSync(dir2);
+    fs.writeFileSync(path.join(dir2, 'server.js'), "require('http').createServer((q,r)=>r.end('ok')).listen(process.env.PORT || 3000);\n");
+    fs.writeFileSync(path.join(dir2, 'package.json'), JSON.stringify({ name: 'auto', scripts: { start: 'node server.js' } }));
+    const a2 = await api('POST', '/api/apps', { name: 'auto', local: dir2, start: true, review: true });
+    assert.ok(a2.port >= 20000 && a2.port <= 29999, `port ${a2.port}`); assert.ok(a2.portAuto);
+    const p2 = await waitPorts('auto'); assert.strictEqual(p2[0].port, a2.port);
+
+    // port déjà pris par un autre programme : l'app Node est déplacée sans planter
+    const blocker = http.createServer(() => {}); await new Promise((res) => blocker.listen(0, '127.0.0.1', res));
+    const bp = blocker.address().port;
+    await api('PATCH', '/api/apps/auto', { port: bp }); await api('POST', '/api/apps/auto/restart');
+    const p3 = await waitPorts('auto', (l) => l.some((x) => x.requested === bp));
+    const moved = p3.find((x) => x.requested === bp);
+    assert.notStrictEqual(moved.port, bp); assert.ok(moved.port >= 20000 && moved.port <= 29999);
+    assert.strictEqual((await api('POST', '/api/apps/auto/health')).ok !== undefined, true);
+    blocker.close();
+    ok('ports : port libre peu utilisé à la création ; port déjà pris → app déplacée sans planter');
+
+    // aucun fichier d'exemple, mais le README en parle : l'assistant IA propose les réglages
+    const dir3 = path.join(tmp, 'ia'); fs.mkdirSync(dir3);
+    fs.writeFileSync(path.join(dir3, 'server.js'), "require('http').createServer((q,r)=>r.end('ia')).listen(process.env.PORT);\n");
+    fs.writeFileSync(path.join(dir3, 'package.json'), JSON.stringify({ name: 'ia', scripts: { start: 'node server.js' } }));
+    fs.writeFileSync(path.join(dir3, 'README.md'), '# Carte\n\nExportez `MAPBOX_TOKEN` (environment variables) avant de lancer.\n');
+    const a3 = await api('POST', '/api/apps', { name: 'ia', local: dir3, start: true, review: true });
+    assert.ok(a3.needs && a3.needs.readme); assert.notStrictEqual(a3.status, 'running');
+    await api('PUT', '/api/ai', { provider: 'mistral', apiKey: 'abcdefghijABCDEFGHIJ0123456789ab' });
+    const a4 = await api('POST', '/api/apps/ia/needs/ai');
+    assert.deepStrictEqual(a4.needs.ask.map((v) => v.key), ['MAPBOX_TOKEN', 'COOKIE_KEY']);
+    assert.ok(a4.needs.ask[0].required && a4.needs.ask[1].value.length >= 32);
+    assert.deepStrictEqual(a4.needs.services, ['redis']); assert.match(a4.needs.ai.notes, /migrations/);
+    assert.match(JSON.stringify(mistral.last.messages), /MAPBOX_TOKEN/);
+    ok('README sans fichier d’exemple : réglages proposés par l’assistant IA');
+  } finally { d.kill('SIGTERM'); mistral.close(); await sleep(300); }
 }
 
-(async () => { unit(); await daemon(); console.log('needs OK'); })().catch((e) => { console.error('✖', e); process.exit(1); });
+(async () => { unit(); await remote(); await daemon(); console.log('needs OK'); })().catch((e) => { console.error('✖', e); process.exit(1); });

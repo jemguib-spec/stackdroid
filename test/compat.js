@@ -36,7 +36,8 @@ const wait = async (fn, ms = 10000) => { const t = Date.now(); for (;;) { try { 
 (async () => {
   const m = new Manager();
   try {
-    await m.add({ name: 'fv', dir, install: false, start: true }); // aucun port, aucun build indiqués
+    // aucun port, aucun build indiqués ; autoPort: false : l'app garde son 80 par défaut (décalé en 8080)
+    await m.add({ name: 'fv', dir, install: false, start: true, autoPort: false });
     assert.strictEqual(m.view('fv').build, 'npm run build');
     const ports = await wait(() => { const p = m.view('fv').ports; if (p.length < 2) throw new Error('ports : ' + JSON.stringify(p)); return p; });
     assert.deepStrictEqual(ports.map((p) => [p.requested, p.port]), [[80, 8080], [18788, 18788]]);

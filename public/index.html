@@ -1644,7 +1644,9 @@ function paneSettings(n, el) {
       ${keys.map((k) => `<div class="secret"><span class="grow">${esc(k)}</span><span style="color:var(--faint)">••••••</span><button class="btn sm ghost" data-del="${esc(k)}" aria-label="Supprimer">${ic('trash')}</button></div>`).join('')}
       <form id="secF" class="row" style="margin-top:10px;flex-wrap:wrap"><input id="secK" style="flex:1 1 120px;font-family:var(--mono)" placeholder="NOM" value="${esc(need[0] || '')}" autocapitalize="characters" autocomplete="off" spellcheck="false">
         <input id="secV" style="flex:2 1 160px" type="password" placeholder="valeur" autocomplete="new-password"><button class="btn sm">Ajouter</button></form>
-      <p class="hint">Redémarrez l’app pour appliquer.</p>`;
+      <p class="hint">Redémarrez l’app pour appliquer.</p>
+      ${!ct ? `<button class="btn sm" id="secNeeds" style="margin-top:6px">${ic('zap')}${a.needs ? 'Réglages proposés' : 'Réglages manquants ? Analyser le projet'}</button>` : ''}`;
+    $('#secNeeds', box) && ($('#secNeeds', box).onclick = (e) => act(e.currentTarget, () => api('POST', `${u}/needs/scan`), (r) => { openNeeds(n, r); return r.needs ? 'Réglages proposés' : 'Rien de plus à régler'; }));
     box.querySelectorAll('[data-del]').forEach((x) => { x.onclick = (e) => { if (confirm(`Supprimer le secret ${x.dataset.del} ?`)) act(e.currentTarget, () => api('PATCH', u, { secrets: { [x.dataset.del]: null } }), 'Secret supprimé').then(() => reload()); }; });
     $('#secF', box).onsubmit = (e) => {
       e.preventDefault(); const k = $('#secK', box).value.trim(); const v = $('#secV', box).value;
@@ -1981,6 +1983,24 @@ async function openAddContainer(preset) {
 }
 
 // ---------- réglages proposés à la création (needs.js) ----------
+const randHex = () => { const r = new Uint8Array(32); crypto.getRandomValues(r); return [...r].map((c) => c.toString(16).padStart(2, '0')).join(''); };
+/** Aperçu des réglages d'un dépôt (avant téléchargement) : affiché dans le formulaire d'ajout. */
+function previewHtml(r) {
+  const n = r.needs; const gen = n.vars.filter((v) => v.kind === 'generate'); const ask = n.vars.filter((v) => v.kind === 'ask');
+  const db = n.vars.filter((v) => v.kind === 'database').map((v) => v.key);
+  const field = (v) => `<label class="f">${esc(v.key)}${v.kind === 'generate' ? ' <span class="badge">généré</span>' : v.required ? ' <span class="badge">obligatoire</span>' : ''}</label>
+    ${v.help ? `<p class="hint" style="margin:0 0 4px">${esc(v.help)}</p>` : ''}
+    <div class="row" style="gap:8px"><input class="grow" data-nv="${esc(v.key)}" data-secret="${v.secret ? 1 : ''}" value="${esc(v.value || '')}" ${v.secret && v.kind !== 'generate' ? 'type="password" autocomplete="new-password"' : ''} autocapitalize="off" spellcheck="false">${v.generatable ? '<button type="button" class="btn sm" data-gen>Générer</button>' : ''}</div>`;
+  return `<div class="card" data-prev style="margin:10px 0 0"><h3>${ic('zap')}Réglages trouvés dans le dépôt</h3>
+    <p class="hint" style="margin:0 0 6px">Lu dans ${r.files.map((x) => `<code>${esc(x)}</code>`).join(', ')}, sans rien télécharger d’autre.</p>
+    ${n.database.suggest ? `<p>${ic('db')} ${r.postgres ? `Base PostgreSQL de StackDroid créée et branchée${db.length ? ` (${db.map(esc).join(', ')})` : ''}.` : 'L’app veut PostgreSQL, indisponible ici : indiquez l’adresse d’une base dans les réglages.'}</p>` : ''}
+    ${n.services.filter((id) => r.services[id]).map((id) => r.services[id].catalog
+      ? `<label class="check"><input type="checkbox" data-svc="${esc(id)}" checked>Ajouter ${esc(r.services[id].title)} (l’app l’utilise)</label>`
+      : `<p class="hint">L’app utilise ${esc(r.services[id].title)} : indiquez son adresse ci-dessous.</p>`).join('')}
+    ${gen.map(field).join('')}${ask.length ? `<p class="hint" style="margin:10px 0 0">À indiquer (laissez vide ce qui ne sert pas) :</p>${ask.map(field).join('')}` : ''}</div>`;
+}
+
+
 /** « Avant de démarrer » : ce qui a été fait tout seul, ce qui reste à indiquer, services à ajouter. */
 async function openNeeds(name, view) {
   let a = view || apps.find((x) => x.name === name); let services = {};
@@ -1994,13 +2014,17 @@ async function openNeeds(name, view) {
     <div id="ndSvc">${n.services.map((id) => { const s = services[id] || { title: id }; return `<div class="card" data-svc="${esc(id)}"><h3>${ic('layers')}L’app utilise ${esc(s.title)}</h3>
       ${s.catalog ? `<p>StackDroid peut l’ajouter (conteneur) et renseigner son adresse.</p><button class="btn sm primary" data-add="${esc(id)}">Ajouter ${esc(s.title)}</button>`
         : '<p>Pas disponible ici : indiquez l’adresse d’un serveur à vous (ou d’un service en ligne) ci-dessous.</p>'}</div>`; }).join('')}</div>
+    ${n.ai ? `<div class="card"><h3>${ic('zap')}Lu par l’assistant (${esc(n.ai.provider)})</h3><p>${esc(n.ai.notes || 'Variables ajoutées ci-dessous, marquées « IA ».')}</p><p class="hint" style="margin:0">Lu : ${n.ai.read.map(esc).join(', ')}. Vérifiez : l’IA peut se tromper.</p></div>`
+      : info.ai ? `<div class="card"><h3>${ic('zap')}${n.readme ? 'Le README parle de réglages' : 'Il manque quelque chose ?'}</h3><p>L’assistant IA peut lire le README du projet et proposer les variables à régler.</p><button class="btn sm" id="ndAi">${ic('zap')}Compléter avec l’IA</button></div>`
+      : n.readme ? `<div class="card"><h3>${ic('file')}Le README parle de réglages</h3><p>Lisez-le (onglet Fichiers) ; avec une clé d’assistant IA (Système → Assistant IA), StackDroid peut le lire pour vous.</p></div>` : ''}
     ${n.ask.length ? `<div class="card"><h3>${ic('key')}À indiquer</h3><p>Lues dans les fichiers d’exemple du projet. Laissez vide ce dont vous n’avez pas besoin.</p>
-      <form id="ndF">${n.ask.map((v) => `<div data-k="${esc(v.key)}"><label class="f">${esc(v.key)}${v.required ? ' <span class="badge">obligatoire</span>' : ''}</label>
+      <form id="ndF">${n.ask.map((v) => `<div data-k="${esc(v.key)}"><label class="f">${esc(v.key)}${v.required ? ' <span class="badge">obligatoire</span>' : ''}${v.ai ? ' <span class="badge">IA</span>' : ''}</label>
         ${v.help ? `<p class="hint" style="margin:0 0 4px">${esc(v.help)}</p>` : ''}
         <div class="row" style="gap:8px"><input class="grow" name="${esc(v.key)}" value="${esc(v.value)}" ${v.secret ? 'type="password" autocomplete="new-password"' : ''} autocapitalize="off" spellcheck="false" ${v.required ? 'required' : ''}>${v.generatable ? '<button type="button" class="btn sm" data-gen>Générer</button>' : ''}</div></div>`).join('')}</form>
       ${n.ask.some((v) => v.generatable) ? '<p class="hint">« Générer » : seulement si ce jeton est le vôtre (protège l’app), pas celui d’un service extérieur.</p>' : ''}</div>` : ''}
     <div class="actions"><button class="btn primary" id="ndGo">${ic('play')}Démarrer</button><button class="btn" id="ndLater">Plus tard</button></div>`, { sub: name });
   b.querySelectorAll('[data-gen]').forEach((x) => x.onclick = () => { const i = x.previousElementSibling; const r = new Uint8Array(32); crypto.getRandomValues(r); i.value = [...r].map((c) => c.toString(16).padStart(2, '0')).join(''); i.type = 'text'; });
+  $('#ndAi', b) && ($('#ndAi', b).onclick = (e) => act(e.currentTarget, () => api('POST', `/api/apps/${enc(name)}/needs/ai`), (r) => { openNeeds(name, r); return 'Réglages proposés par l’assistant'; }));
   const values = () => { const f = $('#ndF', b); return f ? Object.fromEntries([...new FormData(f)].filter(([, v]) => String(v).trim())) : {}; };
   b.querySelectorAll('[data-add]').forEach((x) => x.onclick = (e) => act(e.currentTarget, () => api('POST', `/api/apps/${enc(name)}/needs/service`, { id: x.dataset.add }), (r) => {
     b.querySelector(`[data-svc="${x.dataset.add}"]`).innerHTML = `<h3>${ic('check')}${esc((services[x.dataset.add] || {}).title || x.dataset.add)} ajouté</h3><p>« ${esc(r.service)} » · ${r.env.map((k) => `<code>${esc(k)}</code>`).join(', ')} renseigné(s)</p>`;
@@ -2209,6 +2233,7 @@ async function openAddNode() {
       <div id="srcTpl" hidden><div class="tpls" id="tplList"><p class="hint">Chargement…</p></div>
         <p class="hint">Une app prête à modifier, sans dépôt Git. Ses fichiers sont inclus dans les sauvegardes.</p></div>
       <div id="branchRow" hidden><label class="f">Branche</label><select name="branch"></select></div>
+      <div id="ndPrev"></div>
       <div class="row"><div class="grow"><label class="f">Nom</label><input name="name" required pattern="[a-zA-Z0-9][a-zA-Z0-9._\\-]*" placeholder="mon-api"></div>
         <div style="width:110px"><label class="f">Port</label><input name="port" type="number" inputmode="numeric" placeholder="auto"></div></div>
       <details><summary>Options avancées</summary>
@@ -2252,8 +2277,17 @@ async function openAddNode() {
     $('#branchRow', b).hidden = !list.length;
   };
 
+  // réglages du dépôt lus avant de le télécharger (.env.example, app.json, docker-compose…)
+  let prevId = 0;
+  const loadPreview = async (url) => {
+    const box = $('#ndPrev', b); const id = ++prevId; box.innerHTML = '';
+    let r; try { r = await api('POST', '/api/needs/preview', { repo: url }); } catch (_) { return; }
+    if (id !== prevId || !r.needs) return;
+    box.innerHTML = previewHtml(r);
+    box.querySelectorAll('[data-gen]').forEach((x) => x.onclick = () => { x.previousElementSibling.value = randHex(); x.previousElementSibling.type = 'text'; });
+  };
   // détection des branches + test d'accès pendant la saisie
-  f.url.oninput = () => {
+  f.url.oninput = () => { $('#ndPrev', b).innerHTML = ''; ++prevId;
     clearTimeout(probeT); const v = f.url.value.trim(); const p = $('#probe', b);
     setBranches([]); if (!v) return;
     autoName(v);
@@ -2264,6 +2298,7 @@ async function openAddNode() {
         const r = await api('POST', '/api/git/probe', { url: v }); if (id !== probeId) return;
         setBranches(r.branches, r.defaultBranch);
         p.className = 'hint ok'; p.textContent = r.empty ? 'Accessible · dépôt vide' : `Accessible · ${r.branches.length} branche${r.branches.length > 1 ? 's' : ''}`;
+        if (!r.empty) loadPreview(v);
       } catch (e) { if (id === probeId) { p.className = 'hint err'; p.textContent = e.message; } }
     }, 600);
   };
@@ -2285,6 +2320,7 @@ async function openAddNode() {
         f.url.value = sel.cloneUrl; delete f.name.dataset.auto; f.name.value = ''; autoName(sel.name);
         setBranches([sel.defaultBranch], sel.defaultBranch);
         api('POST', '/api/git/probe', { url: sel.cloneUrl }).then((r) => setBranches(r.branches, r.defaultBranch)).catch(() => {});
+        loadPreview(sel.cloneUrl);
       };
       $('#q', b).oninput = draw; draw();
     }).catch((e) => { $('#repoList', b).innerHTML = `<p class="hint err" style="padding:10px">${esc(e.message)}</p>`; });
@@ -2318,6 +2354,13 @@ async function openAddNode() {
       else return toast('Choisissez un fichier ou collez une adresse', true);
     } else if (src === 'npm') { body.npm = d.get('npmpkg').trim(); if (!body.npm) return toast('Indiquez un paquet npm', true); }
     else { body.repo = f.url.value.trim(); body.branch = d.get('branch') || undefined; if (!body.repo) return toast(src === 'repos' ? 'Choisissez un dépôt' : 'Indiquez une URL', true); }
+    // réglages proposés par l'aperçu du dépôt : valeurs saisies, services cochés
+    const prev = (src === 'repos' || src === 'url') && $('#ndPrev', b).querySelector('[data-prev]');
+    if (prev) {
+      body.reviewed = true; body.env = {}; body.secrets = {};
+      prev.querySelectorAll('[data-nv]').forEach((x) => { const v = x.value.trim(); if (v) (x.dataset.secret ? body.secrets : body.env)[x.dataset.nv] = v; });
+      body.services = [...prev.querySelectorAll('[data-svc]:checked')].map((x) => x.dataset.svc);
+    }
     runInstall(body, 'app', $('#addBtn', b));
   };
 }

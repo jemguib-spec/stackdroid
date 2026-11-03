@@ -396,9 +396,25 @@ démarrage :
   « Générer »), Redis ou MariaDB (ajoutés d'un geste depuis le catalogue). La fenêtre **Avant de
   démarrer** les propose ; une variable `required` d'`app.json` bloque le démarrage tant qu'elle manque.
 
+Sources lues, dans l'ordre : fichiers d'exemple, `app.json`, **`docker-compose.yml` du dépôt** (services
+postgres/redis/mysql/mongo et variables du service construit), et à défaut **le code lui-même**
+(`process.env.X`, `os.getenv('X')`, `env('X')`, `os.Getenv`, `System.getenv`…). Pour un dépôt GitHub ou
+GitLab, ces fichiers sont lus **avant le téléchargement** : les réglages s'affichent dans le formulaire
+d'ajout (dépôts privés : jeton du compte Git). Si seul le README en parle, **« Compléter avec l'IA »**
+lui demande la liste (Claude, Mistral ou Gemini, avec votre clé). Réglages → Secrets → « Analyser le
+projet » relance l'analyse.
+
 Pour un conteneur, les images connues (postgres, mariadb, mongo, keycloak, n8n, gitea, EJBCA, grafana,
 minio…) reçoivent leurs mots de passe générés et peuvent utiliser la base PostgreSQL de StackDroid
 (JDBC compris) : case cochée dans le formulaire.
+
+## Ports
+
+- Une app ajoutée **sans port** reçoit un port libre et peu utilisé (**20000–29999**, stable pour son
+  nom), donné par la variable `PORT`, plutôt que son 3000 / 8080 habituel : deux apps ne se gênent plus.
+- **App Node.js dont le port est déjà pris** par un autre programme : elle est déplacée sans bruit sur un
+  port libre de cette plage (au lieu de planter) ; l'interface, les partages et le contrôle de santé
+  suivent le vrai port. `DROIDNODE_PORT_MOVE=0` désactive ce déplacement.
 
 ## DNS et heure (NTP)
 
