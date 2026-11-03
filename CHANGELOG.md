@@ -3,6 +3,11 @@
 Les nouveautés de chaque version de StackDroid. L'app les affiche une fois après une mise à jour
 (menu **Système → Quoi de neuf**).
 
+## 1.8.3 — 2026-11-03
+
+- **Fini le conflit sur le port 8090** : l’interface de StackDroid utilise maintenant le port 18090 (déplacée toute seule), ce qui libère le 8090 pour les serveurs qui en ont besoin, comme EJBCA. Les liens « Piloter depuis un autre appareil » changent de port : recopiez-les.
+- **Le bon coupable quand un port est pris** : si c’est StackDroid lui-même (interface, proxy, page d’état…) ou une autre instance de StackDroid, c’est dit clairement, et plus jamais de `kill` proposé qui arrêterait StackDroid. La notification nomme aussi le coupable.
+
 ## 1.8.2 — 2026-11-03
 
 - **Assistant IA : clés Mistral et Gemini acceptées**. La longueur exacte de la clé n’est plus imposée (les formats changent) : choisissez le fournisseur, collez la clé, c’est enregistré. Guillemets, « Bearer », espaces et retours à la ligne du copier-coller sont retirés tout seuls.
