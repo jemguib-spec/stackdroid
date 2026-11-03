@@ -13,7 +13,8 @@ import java.util.zip.ZipInputStream
  *  - fournit les variables d'environnement du démon.
  */
 object NodeRuntime {
-    const val PORT = 8090
+    /** Port par défaut de l'interface (le démon l'écrit dans ui.json ; 8090 jusqu'à la 1.8.2). */
+    const val PORT = 18090
 
     fun projectDir(ctx: Context) = File(ctx.filesDir, "nodejs-project")
     fun homeDir(ctx: Context) = File(ctx.filesDir, "droidnode")
@@ -166,7 +167,7 @@ object NodeRuntime {
         )
     }
 
-    /** Port réellement utilisé par le démon (il en prend un autre si 8090 est occupé par un autre programme). */
+    /** Port réellement utilisé par le démon (il en prend un autre si le sien est occupé par un autre programme). */
     fun uiPort(ctx: Context): Int = try {
         JSONObject(File(homeDir(ctx), "ui.json").readText()).optInt("port", PORT)
     } catch (_: Exception) { PORT }

@@ -7,9 +7,9 @@ mkdir -p out
 adb install -r -g "$APK" || exit 1
 adb shell am start -W -n dev.droidnode/.MainActivity --ez selftest true
 for i in $(seq 1 500); do  # jusqu'à ~25 min (1re extraction, npm install, Rust téléchargé et compilé, clone)
-  adb forward tcp:8090 tcp:8090 >/dev/null 2>&1
+  adb forward tcp:18090 tcp:18090 >/dev/null 2>&1
   # écrit tel quel (echo de dash interpréterait les \n du JSON)
-  curl -s -m 15 -o out/selftest.json http://127.0.0.1:8090/selftest || true
+  curl -s -m 15 -o out/selftest.json http://127.0.0.1:18090/selftest || true
   grep -q '"done":true' out/selftest.json 2>/dev/null && break
   sleep 3
 done

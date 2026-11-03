@@ -17,7 +17,7 @@ const containers = require('./containers');
 const pyrt = require('./python');
 const tc = require('./toolchains');
 const listening = require('./listening');
-const { APPS_DIR, LOGS_DIR, DB_FILE, HOME, ROOT, ensureDirs, isAndroid } = require('./paths');
+const { APPS_DIR, LOGS_DIR, DB_FILE, HOME, ROOT, ensureDirs, isAndroid, uiPort } = require('./paths');
 
 const PRELOAD = path.join(__dirname, 'preload.js');
 const RUN_DIR = path.join(HOME, 'run');
@@ -740,13 +740,20 @@ class Manager {
   describePortOwner(name, port) {
     const o = listening.portOwner(port);
     if (!o || !o.inUse) return null;
+    // StackDroid lui-même (ce démon) : surtout pas de « kill », ce serait arrêter StackDroid.
+    if (o.owners.some((x) => x.pid === process.pid)) {
+      if (port === uiPort()) return { stackdroid: true, short: 'l\'interface de StackDroid', text: `l'interface de StackDroid elle-même (ne la tuez pas) : changez « port » dans config.json de StackDroid puis relancez-le, ou changez le port de l'app` };
+      return { stackdroid: true, short: 'un service de StackDroid', text: 'un service de StackDroid lui-même (proxy, page d\'état, partage réseau, tunnel ou webhooks) : changez son port dans ses réglages, ou celui de l\'app' };
+    }
+    const daemon = o.owners.find((x) => !x.app && /(^|[\/\s])src\/server\.js\b/.test(x.cmd));
+    if (daemon) return { pid: daemon.pid, short: 'une autre instance de StackDroid', text: `une autre instance de StackDroid (processus ${daemon.pid} : ancienne version, Termux…) : arrêtez-la (Terminal : kill ${daemon.pid}) ou changez de port` };
     const other = o.owners.find((x) => x.app && x.app !== name);
-    if (other) return { app: other.app, text: `l'app « ${other.app} » de StackDroid : arrêtez-la ou changez son port` };
+    if (other) return { app: other.app, short: `« ${other.app} »`, text: `l'app « ${other.app} » de StackDroid : arrêtez-la ou changez son port` };
     const self = o.owners.find((x) => x.app === name);
-    if (self) return { self: true, text: `une autre copie de cette app (processus ${self.pid})` };
+    if (self) return { self: true, short: 'une autre copie de cette app', text: `une autre copie de cette app (processus ${self.pid})` };
     const p = o.owners[0];
-    if (p) return { pid: p.pid, text: `le processus ${p.pid} (${p.cmd.split(' ')[0].split('/').pop() || '?'}), lancé hors de StackDroid : arrêtez-le (Terminal : kill ${p.pid}) ou changez de port` };
-    return { text: 'un autre programme du téléphone (une autre app Android, ou Termux) : fermez-le ou changez de port' };
+    if (p) return { pid: p.pid, short: `le processus ${p.pid}`, text: `le processus ${p.pid} (${p.cmd.split(' ')[0].split('/').pop() || '?'}), lancé hors de StackDroid : arrêtez-le (Terminal : kill ${p.pid}) ou changez de port` };
+    return { short: 'un autre programme', text: 'un autre programme du téléphone (une autre app Android, ou Termux) : fermez-le ou changez de port' };
   }
 
   /** Avant le démarrage : ports voulus déjà occupés ? Prévenir avec le coupable plutôt qu'un plantage obscur. */
@@ -757,7 +764,7 @@ class Manager {
       if (!who) continue;
       rt.portHints.add(port); rt.portConflicts.push({ port, owner: who.text });
       this.sys(name, `Attention : le port ${port} est déjà pris par ${who.text}`);
-      this.event(name, 'port', `« ${name} » : port ${port} déjà pris par ${who.app ? `« ${who.app} »` : 'un autre programme'}`, { level: 'warn' });
+      this.event(name, 'port', `« ${name} » : port ${port} déjà pris par ${who.short}`, { level: 'warn' });
     }
   }
 
@@ -775,7 +782,7 @@ class Manager {
       const owner = who ? who.text : 'un programme qui vient de s\'arrêter, ou d\'un autre utilisateur';
       (rt.portConflicts = rt.portConflicts || []).push({ port, owner });
       this.sys(name, `Diagnostic : le port ${port} est déjà pris par ${owner}. Le service qui l'utilise dans l'app ne démarrera pas tant qu'il n'est pas libre.`);
-      this.event(name, 'port', `« ${name} » : port ${port} déjà utilisé`, { level: 'warn', notify: true });
+      this.event(name, 'port', `« ${name} » : port ${port} déjà ${who ? `pris par ${who.short}` : 'utilisé'}`, { level: 'warn', notify: true });
     }
   }
 

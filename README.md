@@ -375,7 +375,8 @@ Les apps et les conteneurs partagent les ports du téléphone. Au démarrage, St
 - **arrête une ancienne instance de l'app restée en vie** (StackDroid fermé brutalement, Java resté en
   arrière-plan…), qui garderait ses ports ;
 - **prévient si un port voulu est déjà pris**, en nommant le coupable : une autre app StackDroid, un
-  processus (avec son numéro, pour `kill`), ou une autre app Android ;
+  processus (avec son numéro, pour `kill`), une autre app Android, ou StackDroid lui-même (son interface,
+  son proxy… : jamais de `kill` proposé dans ce cas) ;
 - **lit les logs** : une erreur « Address already in use » / `EADDRINUSE` (Java, Node, Python, nginx, Go…),
   même sur un port interne au conteneur comme le 8090 d'EJBCA, est expliquée de la même façon, avec
   une notification. L'assistant IA reçoit aussi cette information.
@@ -570,7 +571,7 @@ installés par npm dans `node_modules` (esbuild, rolldown…). L'app crée des l
 `node`, `npm`, `npx` et `dnsh` vers `libnodebin.so`, qui choisit son rôle selon le nom utilisé.
 `dnsh` (`src/android/sh.js`) permet d'utiliser les commandes de `node_modules/.bin` en les faisant
 lancer par node. Un service au premier plan (notification) lance `node src/server.js` et le relance
-s'il s'arrête ; l'interface est une WebView sur `http://127.0.0.1:8090`. Si ce port est déjà pris
+s'il s'arrête ; l'interface est une WebView sur `http://127.0.0.1:18090` (8090 jusqu'à la 1.8.2 : déplacé tout seul, car des serveurs comme EJBCA l'utilisent). Si ce port est déjà pris
 par un autre programme (ancienne version Termux de StackDroid, autre build…), le démon prend le suivant
 et l'écrit dans `ui.json` ; l'app vérifie que c'est bien son démon (il doit accepter son token) avant
 d'afficher l'interface, et lui transmet le token directement : aucun token n'est jamais demandé.

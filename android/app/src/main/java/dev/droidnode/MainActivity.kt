@@ -30,7 +30,7 @@ import kotlin.concurrent.thread
 class MainActivity : Activity() {
     private lateinit var web: WebView
     @Volatile private var waiting = false
-    /** Port de l'interface trouvé au démarrage (8090, ou un suivant si 8090 était occupé). */
+    /** Port de l'interface trouvé au démarrage (18090, ou un suivant s'il était occupé). */
     @Volatile private var uiPort = NodeRuntime.PORT
     /** Sauvegarde à enregistrer après le choix de l'emplacement (sélecteur de fichiers d'Android). */
     private var pendingExport: File? = null

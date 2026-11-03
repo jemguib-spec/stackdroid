@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { Manager } = require('./manager');
-const { loadConfig, PID_FILE, ROOT, HOME, isAndroid } = require('./paths');
+const { loadConfig, PID_FILE, ROOT, HOME, UI_FILE, isAndroid } = require('./paths');
 const git = require('./git');
 const credentials = require('./credentials');
 const log = require('./logger');
@@ -557,7 +557,6 @@ process.on('unhandledRejection', (e) => log.error('démon', `Promesse rejetée :
 
 // Dans l'app Android, un autre programme (ancienne version Termux, autre build de StackDroid…) peut
 // déjà occuper le port : on prend le suivant libre et on l'écrit dans ui.json pour que l'app le trouve.
-const UI_FILE = path.join(HOME, 'ui.json');
 let port = cfg.port;
 const maxPort = isAndroid ? cfg.port + 20 : cfg.port;
 server.on('error', (err) => {

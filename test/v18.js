@@ -276,8 +276,19 @@ volumes: { uploads: {}, dbdata: {} }
   assert.strictEqual(lst.addrInUse('Listening on 0.0.0.0:8080'), null);
   const busy = net.createServer(); const bp = await listen(busy);
   const own = lst.portOwner(bp);
-  if (own) { assert.ok(own.inUse); assert.ok(own.owners.some((x) => x.pid === process.pid)); }
+  if (own) {
+    assert.ok(own.inUse); assert.ok(own.owners.some((x) => x.pid === process.pid));
+    // port tenu par le démon lui-même : StackDroid nommé, jamais de « kill » proposé
+    const { Manager } = require(path.join(SRC, 'manager'));
+    const who = Manager.prototype.describePortOwner.call({}, 'x', bp);
+    assert.ok(who.stackdroid, JSON.stringify(who)); assert.ok(!/kill/.test(who.text), who.text);
+    fs.writeFileSync(path.join(HOME, 'ui.json'), JSON.stringify({ port: bp }));
+    assert.match(Manager.prototype.describePortOwner.call({}, 'x', bp).text, /interface de StackDroid/);
+    fs.unlinkSync(path.join(HOME, 'ui.json'));
+  }
   busy.close();
+  const paths = require(path.join(SRC, 'paths'));
+  assert.strictEqual(paths.DEFAULT_PORT, 18090);
   ok('ports : erreurs « déjà utilisé » reconnues (Java, Node, nginx, Python), propriétaire d’un port trouvé');
 }
 
