@@ -258,6 +258,12 @@ volumes: { uploads: {}, dbdata: {} }
   assert.strictEqual(ai.detect('abcdefghijABCDEFGHIJ0123456789ab'), 'mistral');
   assert.strictEqual(ai.detect('sk-ant-api03-test-0123456789abcdefghij'), 'anthropic');
   assert.throws(() => ai.update({ provider: 'anthropic', apiKey: 'AIzaSyA0123456789abcdefghijklmnopqrstuv' }), /ressemble à une clé Gemini/);
+  // fournisseur choisi : la longueur exacte n'est plus imposée (formats qui évoluent), collage nettoyé
+  assert.strictEqual(ai.update({ provider: 'mistral', apiKey: '  "Bearer ABCdef0123456789xyzABCdef0123456789"\n' }).provider, 'mistral');
+  assert.strictEqual(ai.update({ provider: 'gemini', apiKey: 'GEMINI_API_KEY=AIzaSyShortButReal_key-0123' }).provider, 'gemini');
+  assert.throws(() => ai.update({ provider: 'mistral', apiKey: 'abc' }), /trop courte/);
+  assert.throws(() => ai.update({ provider: 'mistral', apiKey: 'sk-ant-api03-abcdefghijklmnopqrstuvwxyz' }), /ressemble à une clé Claude/);
+  ai.update({ provider: 'mistral', apiKey: '' }); ai.update({ provider: 'gemini', apiKey: '' });
   assert.deepStrictEqual(ai.parse('```json\n{"summary":"s","cause":"c","fixes":[{"file":"a.js"}]}\n```').fixes, [{ file: 'a.js', description: '', search: '', replace: '' }]);
   ok('assistant IA : fichiers cités (hors bibliothèques), vérification des corrections, clés Claude / Mistral / Gemini reconnues');
 

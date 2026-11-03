@@ -1736,8 +1736,8 @@ function paneSettings(n, el) {
 // ---------- assistant IA : diagnostic des plantages ----------
 const AI_PROVIDERS = {
   anthropic: { label: 'Claude (Anthropic)', hint: 'sk-ant-…', url: 'https://console.anthropic.com/settings/keys', site: 'console.anthropic.com' },
-  mistral: { label: 'Mistral AI', hint: 'clé Mistral (32 caractères)', url: 'https://console.mistral.ai/api-keys', site: 'console.mistral.ai' },
-  gemini: { label: 'Gemini (Google)', hint: 'AIza…', url: 'https://aistudio.google.com/apikey', site: 'aistudio.google.com' },
+  mistral: { label: 'Mistral AI', hint: 'collez votre clé Mistral', url: 'https://console.mistral.ai/api-keys', site: 'console.mistral.ai' },
+  gemini: { label: 'Gemini (Google)', hint: 'AIza… (collez la clé entière)', url: 'https://aistudio.google.com/apikey', site: 'aistudio.google.com' },
 };
 function aiKeyForm(provider = 'anthropic') {
   const p = AI_PROVIDERS[provider] || AI_PROVIDERS.anthropic;

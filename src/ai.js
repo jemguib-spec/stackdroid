@@ -18,13 +18,27 @@ const MASK = '••••••';
 const MODEL = 'claude-opus-5-5';
 const TIMEOUT_MS = 5 * 60 * 1000;
 
-// Fournisseurs : modèle par défaut (modifiable), forme de la clé, page où la créer
+// Fournisseurs : modèle par défaut (modifiable), forme typique de la clé (sert seulement à deviner le
+// fournisseur quand il n'est pas choisi), page où la créer. Les formats évoluent (longueur, préfixe) :
+// une clé saisie pour un fournisseur choisi est acceptée dès qu'elle est plausible (KEY_OK), et c'est
+// le premier diagnostic qui dit si elle fonctionne vraiment (erreur 401 traduite sinon).
 const PROVIDERS = {
   anthropic: { label: 'Claude (Anthropic)', model: MODEL, key: /^sk-ant-[\w-]{20,}$/, modelRe: /^claude-[\w.-]+$/, keyHint: 'sk-ant-…', console: 'https://console.anthropic.com/settings/keys' },
-  mistral: { label: 'Mistral AI', model: 'mistral-large-latest', key: /^[A-Za-z0-9]{32}$/, modelRe: /^[\w.:-]{2,80}$/, keyHint: '32 lettres et chiffres', console: 'https://console.mistral.ai/api-keys' },
-  gemini: { label: 'Gemini (Google)', model: 'gemini-2.5-pro', key: /^AIza[\w-]{30,}$/, modelRe: /^[\w.-]{2,80}$/, keyHint: 'AIza…', console: 'https://aistudio.google.com/apikey' },
+  mistral: { label: 'Mistral AI', model: 'mistral-large-latest', key: /^[A-Za-z0-9]{32}$/, modelRe: /^[\w.:-]{2,80}$/, keyHint: 'clé Mistral', console: 'https://console.mistral.ai/api-keys' },
+  gemini: { label: 'Gemini (Google)', model: 'gemini-2.5-pro', key: /^AIza[\w-]{20,}$/, modelRe: /^[\w.-]{2,80}$/, keyHint: 'AIza…', console: 'https://aistudio.google.com/apikey' },
 };
 const IDS = Object.keys(PROVIDERS);
+// Clé plausible : caractères visibles, sans espace, longueur raisonnable
+const KEY_OK = /^[\x21-\x7e]{16,512}$/;
+// Préfixes sans ambiguïté : une clé sk-ant-… ou AIza… collée sous le mauvais fournisseur est signalée
+const STRONG = { anthropic: /^sk-ant-/, gemini: /^AIza/ };
+/** Nettoie une clé collée depuis le téléphone : guillemets, « Bearer », « NOM_CLE= », espaces et retours à la ligne. */
+function cleanKey(v) {
+  let k = String(v || '').trim();
+  k = k.replace(/^(?:export\s+)?[A-Z][A-Z0-9_]*\s*[=:]\s*/, '').replace(/^Bearer\s+/i, '');
+  k = k.replace(/^["'`]+|["'`]+$/g, '');
+  return k.replace(/\s+/g, '');
+}
 const MAX_LOG_CHARS = 40000;
 const MAX_FILES = 6;
 const CONTEXT_LINES = 60;
@@ -58,7 +72,7 @@ function view() {
   };
 }
 
-/** Fournisseur reconnu à la forme de la clé (sk-ant-…, AIza…, 32 caractères pour Mistral). */
+/** Fournisseur deviné à la forme de la clé (sk-ant-…, AIza…, 32 caractères pour Mistral) ; sinon null. */
 function detect(key) { return IDS.find((id) => PROVIDERS[id].key.test(key)) || null; }
 
 function update(body = {}) {
@@ -66,12 +80,14 @@ function update(body = {}) {
   let id = body.provider != null && body.provider !== '' ? String(body.provider) : null;
   if (id && !IDS.includes(id)) throw bad('Fournisseur inconnu (anthropic, mistral ou gemini)');
   if ('apiKey' in body && body.apiKey !== MASK) {
-    const k = String(body.apiKey || '').trim();
+    const k = cleanKey(body.apiKey);
     if (k) {
       const found = detect(k);
       if (!id) id = found;
-      if (!id) throw bad('Clé non reconnue : Anthropic (sk-ant-…), Mistral (32 lettres et chiffres) ou Gemini (AIza…)');
-      if (!PROVIDERS[id].key.test(k)) throw bad(`Clé API ${PROVIDERS[id].label} attendue (${PROVIDERS[id].keyHint})${found ? ` — celle-ci ressemble à une clé ${PROVIDERS[found].label}` : ''}`);
+      if (!id) throw bad('Clé non reconnue : choisissez le fournisseur (Claude sk-ant-…, Mistral ou Gemini AIza…) avant de l’enregistrer');
+      const other = IDS.find((x) => x !== id && STRONG[x] && STRONG[x].test(k));
+      if (other && !PROVIDERS[id].key.test(k)) throw bad(`Clé API ${PROVIDERS[id].label} attendue — celle-ci ressemble à une clé ${PROVIDERS[other].label}`);
+      if (!KEY_OK.test(k)) throw bad(`Clé API ${PROVIDERS[id].label} invalide : ${k.length < 16 ? 'trop courte, copiez-la en entier' : 'caractères inattendus'}`);
       c.providers[id].apiKey = k;
       c.provider = id; // nouvelle clé : on s'en sert
     } else {
