@@ -3,6 +3,10 @@
 Les nouveautés de chaque version de StackDroid. L'app les affiche une fois après une mise à jour
 (menu **Système → Quoi de neuf**).
 
+## 1.8.2 — 2026-11-03
+
+- **Assistant IA : clés Mistral et Gemini acceptées**. La longueur exacte de la clé n’est plus imposée (les formats changent) : choisissez le fournisseur, collez la clé, c’est enregistré. Guillemets, « Bearer », espaces et retours à la ligne du copier-coller sont retirés tout seuls.
+
 ## 1.8.1 — 2026-11-02
 
 - **Assistant IA : Claude, Mistral ou Gemini**. Choisissez votre fournisseur (clé reconnue toute seule), changez de modèle, et avec plusieurs clés le relais automatique passe au suivant si l’un est en panne, à court de quota ou refuse.
