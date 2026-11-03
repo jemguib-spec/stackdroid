@@ -7,6 +7,7 @@ Les nouveautés de chaque version de StackDroid. L'app les affiche une fois apr�
 
 - **Fini le conflit sur le port 8090** : l’interface de StackDroid utilise maintenant le port 18090 (déplacée toute seule), ce qui libère le 8090 pour les serveurs qui en ont besoin, comme EJBCA. Les liens « Piloter depuis un autre appareil » changent de port : recopiez-les.
 - **Le bon coupable quand un port est pris** : si c’est StackDroid lui-même (interface, proxy, page d’état…) ou une autre instance de StackDroid, c’est dit clairement, et plus jamais de `kill` proposé qui arrêterait StackDroid. La notification nomme aussi le coupable.
+- **Réglages devinés à la création** : StackDroid lit le `.env.example` (ou `app.json`) du projet. Secrets de l’app générés, base PostgreSQL branchée sous les bons noms, valeurs d’exemple reprises ; clés de services extérieurs, Redis ou MariaDB proposés dans « Avant de démarrer », avant le premier lancement. Pour les conteneurs connus (PostgreSQL, MariaDB, Keycloak, n8n, Gitea, EJBCA…), mots de passe générés et base PostgreSQL de StackDroid en une case.
 - **DNS et heure (NTP)** : nouveau menu pour choisir le DNS des conteneurs (Cloudflare, Google, Quad9, AdGuard, FDN, ou ceux de votre box / entreprise avec domaine de recherche, bouton Tester) et le serveur de temps (pool.ntp.org, Cloudflare, Google, Apple, ou le vôtre). L’horloge du téléphone est vérifiée et vous êtes prévenu si elle dérive (certificats, codes 2FA).
 
 ## 1.8.2 — 2026-11-03

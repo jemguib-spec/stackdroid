@@ -23,6 +23,7 @@ const { Scheduler } = require('./scheduler');
 const alerts = require('./alerts');
 const settings = require('./settings');
 const timedns = require('./timedns');
+const needs = require('./needs');
 const containers = require('./containers');
 const { Terminals } = require('./terminals');
 const pyrt = require('./python');
@@ -236,7 +237,8 @@ const routes = [
   ['GET', /^\/api\/containers\/inspect$/, async (m, b, url) => {
     const i = await containers.inspect(url.searchParams.get('image') || '');
     return { name: i.name, digest: i.digest, platform: i.platform, platforms: i.platforms, size: i.size, layers: i.layers.length, created: i.created, config: i.config,
-      ports: containers.ports({ container: { image: { exposed: i.config.exposed } } }) };
+      ports: containers.ports({ container: { image: { exposed: i.config.exposed } } }),
+      needs: { ...needs.forImage(i.name, i.config.env), postgres: postgres.available() } };
   }],
   ['POST', /^\/api\/containers\/prune$/, async () => containers.prune(manager.apps)],
   // terminal interactif (vrai pseudo-terminal) : téléphone, app ou conteneur
@@ -322,6 +324,9 @@ const routes = [
     if (b.restart && manager.runtime(m[1]).status === 'running') await manager.restart(m[1]);
     return r;
   }],
+  ['GET', /^\/api\/apps\/([^/]+)\/needs$/, async (m) => { const a = manager.get(m[1]); return { needs: a.needs || null, database: !!(a.database && a.database.enabled), services: needs.SERVICES }; }],
+  ['POST', /^\/api\/apps\/([^/]+)\/needs$/, async (m, b) => manager.answerNeeds(m[1], { values: b.values, start: !!b.start })],
+  ['POST', /^\/api\/apps\/([^/]+)\/needs\/service$/, async (m, b) => manager.addNeededService(m[1], String(b.id || ''))],
   ['POST', /^\/api\/apps\/([^/]+)\/rollback$/, async (m) => manager.rollback(m[1])],
   ['POST', /^\/api\/apps\/([^/]+)\/health$/, async (m) => { manager.get(m[1]); return manager.probeHealth(m[1]); }],
   ['GET', /^\/api\/apps\/([^/]+)\/webhook$/, async (m) => webhooks.info(m[1])],

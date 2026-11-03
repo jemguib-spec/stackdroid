@@ -17,6 +17,7 @@ const containers = require('./containers');
 const pyrt = require('./python');
 const tc = require('./toolchains');
 const listening = require('./listening');
+const needs = require('./needs');
 const { APPS_DIR, LOGS_DIR, DB_FILE, HOME, ROOT, ensureDirs, isAndroid, uiPort } = require('./paths');
 
 const PRELOAD = path.join(__dirname, 'preload.js');
@@ -277,7 +278,10 @@ class Manager {
     await this.withBusy(name, 'installation', () => this.setup(name, opts.install !== false));
     this.scheduleAutoUpdate(name);
     this.scheduleSync(name);
-    if (opts.start && !this.missingSecrets(this.apps[name]).length) await this.start(name);
+    const review = this.prepareNeeds(this.apps[name]);
+    // réglages à vérifier (clés à fournir, service à ajouter) : proposés dans l'interface avant le démarrage
+    if (opts.start && opts.review && review) this.sys(name, 'Réglages proposés : vérifiez-les puis démarrez (fenêtre « Avant de démarrer »)');
+    else if (opts.start && !this.missingSecrets(this.apps[name]).length) await this.start(name);
     else if (opts.start) this.sys(name, `Pas démarrée : secret(s) à fournir (${this.missingSecrets(this.apps[name]).join(', ')}) dans Réglages → Secrets`);
     return this.view(name);
   }
@@ -644,6 +648,80 @@ class Manager {
         bus.changed(name);
       });
     }
+  }
+
+  /**
+   * Besoins de l'app devinés à la création (needs.js) : secrets propres à l'app générés, base PostgreSQL
+   * branchée sous les noms attendus, valeurs d'exemple reprises. Ce qui reste à décider (clés de services
+   * tiers, Redis/MySQL…) est gardé dans app.needs pour l'interface. Renvoie vrai s'il reste à décider.
+   */
+  prepareNeeds(app) {
+    if (!app || app.container || !app.dir || !fs.existsSync(app.dir)) return false;
+    let n; try { n = needs.forProject(app.dir, { wantsPostgres: this.wantsPostgres(app) }); } catch (e) { logger.warn(app.name, `Analyse des réglages : ${e.message}`); return false; }
+    const have = this.userEnv(app); const done = [];
+    const gen = n.vars.filter((v) => v.kind === 'generate' && !have[v.key]);
+    if (gen.length) { app.secrets = { ...(app.secrets || {}), ...Object.fromEntries(gen.map((v) => [v.key, v.value])) }; done.push(`secret(s) générés : ${gen.map((v) => v.key).join(', ')}`); }
+    const defs = n.vars.filter((v) => v.kind === 'default' && !(v.key in have) && v.value !== '');
+    if (defs.length) { app.env = { ...(app.env || {}), ...Object.fromEntries(defs.map((v) => [v.key, v.value])) }; done.push(`valeurs d'exemple reprises : ${defs.map((v) => v.key).join(', ')}`); }
+    const dbVars = n.vars.filter((v) => v.kind === 'database' && !have[v.key]);
+    if (n.database.suggest && app.database === undefined && !have.DATABASE_URL) {
+      if (postgres.available()) {
+        app.database = { enabled: true, ...(Object.keys(n.database.map).length ? { map: n.database.map } : {}) };
+        done.push(`base PostgreSQL de StackDroid branchée${dbVars.length ? ` (${dbVars.map((v) => v.key).join(', ')})` : ''}`);
+      } else if (dbVars.length) n.vars.push(...dbVars.map((v) => ({ ...v, kind: 'ask', help: v.help || 'Adresse de votre base PostgreSQL' })));
+    }
+    const ask = n.vars.filter((v) => v.kind === 'ask' && !have[v.key]);
+    const covered = { redis: /^REDIS_|BROKER_URL$/, mysql: /^DATABASE_URL$|^(DB|MYSQL)_/, mongo: /^MONGO/ };
+    const services = n.services.filter((s) => needs.SERVICES[s] && !Object.keys(have).some((k) => covered[s] && covered[s].test(k) && have[k]));
+    const required = ask.filter((v) => v.required).map((v) => v.key);
+    if (required.length) app.requiredSecrets = [...new Set([...(app.requiredSecrets || []), ...required])];
+    if (ask.length || services.length) app.needs = { ask: ask.map(({ key, value, help, required: r, secret, service, generatable }) => ({ key, value: value || '', help: help || '', required: !!r, secret: !!secret, service: service || null, ...(generatable ? { generatable: true } : {}) })), services };
+    else delete app.needs;
+    if (done.length) this.sys(app.name, `Réglages préparés : ${done.join(' ; ')}`);
+    this.save();
+    return !!app.needs;
+  }
+
+  /** Réponses de l'utilisateur aux réglages proposés (variables, clés) ; démarre l'app si demandé. */
+  async answerNeeds(name, { values = {}, start = false } = {}) {
+    const app = this.get(name);
+    const asked = new Map(((app.needs && app.needs.ask) || []).map((v) => [v.key, v]));
+    const env = { ...(app.env || {}) }; const secrets = { ...(app.secrets || {}) };
+    for (const [k, raw] of Object.entries(values || {})) {
+      if (!ENV_KEY.test(k)) throw Object.assign(new Error(`Nom de variable invalide : ${k}`), { status: 400 });
+      const v = String(raw ?? '').trim(); if (!v) continue;
+      if ((asked.get(k) || {}).secret || /SECRET|PASSWORD|TOKEN|KEY/.test(k)) secrets[k] = v; else env[k] = v;
+    }
+    app.env = env; app.secrets = secrets;
+    delete app.needs;
+    this.save(); bus.changed(name);
+    if (start) return this.start(name);
+    return this.view(name);
+  }
+
+  /** Ajoute un service proposé (Redis, MariaDB…) depuis le catalogue et branche ses variables sur l'app. */
+  async addNeededService(name, id) {
+    const app = this.get(name); const svc = needs.SERVICES[id];
+    if (!svc || !svc.catalog) throw Object.assign(new Error('Service non proposé ici : installez-le vous-même puis indiquez son adresse'), { status: 400 });
+    const catalog = require('./catalog');
+    let host = Object.values(this.apps).find((a) => a.catalog === svc.catalog);
+    if (!host) {
+      const plan = catalog.plan(svc.catalog, { name: `${name}-${svc.catalog}`.slice(0, 64) });
+      await this.add({ ...plan, start: true });
+      host = this.apps[plan.name];
+    } else if (!(this.rt[host.name] && this.rt[host.name].child)) await this.start(host.name).catch(() => {});
+    const env = svc.env(host.secrets || {});
+    const secretKeys = Object.keys(env).filter((k) => /PASSWORD/.test(k) || /:\/\/[^/@]*:[^/@]+@/.test(env[k]));
+    app.env = { ...(app.env || {}), ...Object.fromEntries(Object.entries(env).filter(([k]) => !secretKeys.includes(k))) };
+    app.secrets = { ...(app.secrets || {}), ...Object.fromEntries(Object.entries(env).filter(([k]) => secretKeys.includes(k))) };
+    if (app.needs) {
+      app.needs.services = app.needs.services.filter((s) => s !== id);
+      app.needs.ask = app.needs.ask.filter((v) => !(v.key in env));
+      if (!app.needs.ask.length && !app.needs.services.length) delete app.needs;
+    }
+    this.sys(name, `${svc.title} ajouté (« ${host.name} ») : ${Object.keys(env).join(', ')} renseigné(s)`);
+    this.save(); bus.changed(name);
+    return { service: host.name, env: Object.keys(env), app: this.view(name) };
   }
 
   /** Secrets demandés par le modèle de l'app et pas encore fournis. */
@@ -1404,6 +1482,12 @@ class Manager {
       ...(opts.healthPath ? { healthPath: String(opts.healthPath) } : {}),
       ...(opts.secrets && typeof opts.secrets === 'object' ? { secrets: opts.secrets } : {}),
     };
+    // image connue (postgres, mariadb, keycloak…) : mots de passe générés s'ils manquent ; base PostgreSQL
+    // de StackDroid branchée si demandée (case cochée à la création)
+    const app = this.apps[name]; const n = needs.forImage(ref.name);
+    const gen = n.vars.filter((v) => v.kind === 'generate' && !this.userEnv(app)[v.key]);
+    if (gen.length && !opts.catalog) { app.secrets = { ...(app.secrets || {}), ...Object.fromEntries(gen.map((v) => [v.key, v.value])) }; this.sys(name, `Mot(s) de passe générés : ${gen.map((v) => v.key).join(', ')} (Réglages → Secrets)`); }
+    if (opts.database && postgres.available()) app.database = { enabled: true, ...(n.database.suggest ? { map: n.database.map } : {}) };
     this.save();
     bus.changed(name);
     await this.withBusy(name, 'téléchargement de l’image', () => this.containerSetup(name));

@@ -381,6 +381,25 @@ Les apps et les conteneurs partagent les ports du téléphone. Au démarrage, St
   même sur un port interne au conteneur comme le 8090 d'EJBCA, est expliquée de la même façon, avec
   une notification. L'assistant IA reçoit aussi cette information.
 
+## Réglages devinés à la création
+
+À l'ajout d'une app, StackDroid lit ses fichiers d'exemple (`.env.example`, `.env.sample`,
+`.env.template`…, `app.json`) et ses dépendances, puis prépare ce qu'il peut **avant** le premier
+démarrage :
+
+- **secrets propres à l'app** (`SESSION_SECRET`, `JWT_SECRET`, `APP_KEY` Laravel, clé de chiffrement…) :
+  générés et rangés dans les Secrets ;
+- **base PostgreSQL** : celle de StackDroid, branchée sous les noms que l'app attend (`DATABASE_URL`,
+  `POSTGRES_URL`, `DB_HOST`/`DB_PASSWORD`…) ;
+- **valeurs d'exemple** ordinaires (`APP_NAME=…`) : reprises, comme un `cp .env.example .env` ;
+- **à décider** : clés de services extérieurs (OpenAI, Stripe, SMTP…), jetons ambigus (bouton
+  « Générer »), Redis ou MariaDB (ajoutés d'un geste depuis le catalogue). La fenêtre **Avant de
+  démarrer** les propose ; une variable `required` d'`app.json` bloque le démarrage tant qu'elle manque.
+
+Pour un conteneur, les images connues (postgres, mariadb, mongo, keycloak, n8n, gitea, EJBCA, grafana,
+minio…) reçoivent leurs mots de passe générés et peuvent utiliser la base PostgreSQL de StackDroid
+(JDBC compris) : case cochée dans le formulaire.
+
 ## DNS et heure (NTP)
 
 Menu **DNS et heure** :

@@ -817,6 +817,9 @@ function openApp(n, tab = 'logs') {
     ${a.installError ? `<div class="card" style="margin:0 0 12px;border-color:var(--err)"><b>L’installation a échoué</b>
       <p class="hint" style="margin:6px 0 10px">${esc(a.installError)}<br>Détails dans les logs ci-dessous. Corrigez si besoin les Réglages, puis réessayez.</p>
       <button class="btn primary" id="aRetry">${ic('restart')}Réessayer ${a.container ? 'la création' : 'l’installation'}</button>${a.container ? '' : '<div id="aNative"></div>'}</div>` : ''}
+    ${a.needs ? `<div class="card warnbox" style="margin:0 0 12px"><b>Réglages proposés</b>
+      <p class="hint" style="margin:6px 0 10px">${a.needs.ask.length ? `${a.needs.ask.length} valeur(s) à indiquer` : ''}${a.needs.ask.length && a.needs.services.length ? ' · ' : ''}${a.needs.services.length ? `service(s) à ajouter : ${a.needs.services.map(esc).join(', ')}` : ''}</p>
+      <button class="btn primary sm" id="aNeeds">Vérifier</button></div>` : ''}
     ${(a.requiredSecrets || []).filter((k) => !(a.secrets || {})[k]).length ? `<div class="card warnbox" style="margin:0 0 12px"><b>À fournir pour démarrer</b>
       <p class="hint" style="margin:6px 0 0">Ajoutez ${(a.requiredSecrets || []).filter((k) => !(a.secrets || {})[k]).map((k) => `<code>${esc(k)}</code>`).join(', ')} dans <b>Réglages → Secrets</b>, puis redémarrez.</p></div>` : ''}
     ${a.lastUpdate && a.lastUpdate.rolledBack && a.lastUpdate.error ? `<div class="card errbox" style="margin:0 0 12px"><b>${ic('undo')} Mise à jour annulée automatiquement</b>
@@ -832,6 +835,7 @@ function openApp(n, tab = 'logs') {
     <div class="tabs"><button data-t="logs">Logs</button><button data-t="act">Activité</button>${a.container ? '<button data-t="ct">Conteneur</button>' : '<button data-t="git">Git</button>'}<button data-t="files">Fichiers</button>${(a.database && a.database.enabled) || (a.sqlite || []).length ? '<button data-t="db">Base</button>' : ''}<button data-t="term">Terminal</button><button data-t="tasks">Tâches${a.tasks ? ` <span class="badge">${a.tasks}</span>` : ''}</button><button data-t="settings">Réglages</button></div>
     <div id="pane"></div>`, { icon: avatar(a), sub: `${a.busy ? a.busy + '…' : STATUS[a.status] || a.status} · ${origin(a) || ''}` });
   $('#aRun', b).onclick = (e) => act(e.currentTarget, () => api('POST', `${u}/${on ? 'stop' : 'start'}`)).then(() => setTimeout(() => openApp(n, cur), 150));
+  $('#aNeeds', b) && ($('#aNeeds', b).onclick = () => openNeeds(n, a));
   $('#aRetry', b) && ($('#aRetry', b).onclick = (e) => act(e.currentTarget, () => api('POST', u + '/reinstall'), 'Installation réussie').then(async () => { apps = await api('GET', '/api/apps').catch(() => apps); openApp(n, 'logs'); }));
   $('#aDiag', b) && ($('#aDiag', b).onclick = () => openDiag(n));
   $('#aNet', b) && ($('#aNet', b).onclick = () => openApp(n, 'settings'));
@@ -1924,6 +1928,7 @@ async function openAddContainer(preset) {
       <label class="f" style="margin-top:0">Image Docker</label>
       <input name="image" placeholder="keyfactor/ejbca-ce, nginx:alpine, ghcr.io/…" autocapitalize="off" spellcheck="false" inputmode="url">
       <p class="hint" id="ctInfo">Docker Hub, ghcr.io, quay.io… La version pour ce téléphone${st.platform ? ` (${esc(st.platform)})` : ''} est choisie toute seule.</p>
+      <div id="ctNeeds"></div>
       <div class="tpls" id="ctSug">${st.suggestions.map((x) => `<button type="button" class="tpl" data-i="${esc(x.image)}"><b>${ic('layers')}${esc(x.title)}</b><span>${esc(x.description)}</span></button>`).join('')}</div>
       <div class="row"><div class="grow"><label class="f">Nom</label><input name="name" required pattern="[a-zA-Z0-9][a-zA-Z0-9._\\-]*" placeholder="mon-conteneur"></div>
         <div style="width:110px"><label class="f">Port</label><input name="port" type="number" inputmode="numeric" placeholder="auto" list="ctNewPorts"><datalist id="ctNewPorts"></datalist></div></div>
@@ -1949,6 +1954,7 @@ async function openAddContainer(preset) {
       $('#ctNewPorts', b).innerHTML = ports.map((p) => `<option value="${p}">`).join('');
       f.port.placeholder = ports[0] || 'aucun';
       infoEl.className = 'hint ok';
+      $('#ctNeeds', b).innerHTML = ctNeedsHtml(i.needs);
       infoEl.innerHTML = `${ic('check')} ${esc(i.name)} · ${esc(i.platform)} · ${fmtBytes(i.size)} à télécharger${ports.length ? ` · ports ${ports.join(', ')}` : ''}${i.config.volumes.length ? ` · données dans ${i.config.volumes.map(esc).join(', ')}` : ''}`;
     } catch (e) { if (id === seq) { infoEl.className = 'hint err'; infoEl.textContent = e.message; } }
   };
@@ -1968,8 +1974,52 @@ async function openAddContainer(preset) {
     const body = { name: d.get('name').trim(), image: d.get('image').trim(), port: d.get('port') || undefined, env, cmd: d.get('cmd').trim() || undefined,
       volumes: d.get('volumes'), start: !!d.get('start'), autostart: !!d.get('autostart') };
     if (!body.image) return toast('Indiquez une image', true);
+    b.querySelectorAll('#ctNeeds [data-nv]').forEach((x) => { const v = x.value.trim(); if (!v || x.dataset.nv in env) return; if (x.dataset.secret) (body.secrets = body.secrets || {})[x.dataset.nv] = v; else env[x.dataset.nv] = v; });
+    if ($('#ctDb', b) && $('#ctDb', b).checked) body.database = true;
     runInstall(body, 'ct', $('#ctBtn', b));
   };
+}
+
+// ---------- réglages proposés à la création (needs.js) ----------
+/** « Avant de démarrer » : ce qui a été fait tout seul, ce qui reste à indiquer, services à ajouter. */
+async function openNeeds(name, view) {
+  let a = view || apps.find((x) => x.name === name); let services = {};
+  try { const r = await api('GET', `/api/apps/${enc(name)}/needs`); services = r.services; a = { ...a, needs: r.needs, database: { ...(a.database || {}), enabled: r.database } }; } catch (_) {}
+  const n = a.needs || { ask: [], services: [] };
+  const secretKeys = Object.keys(a.secrets || {});
+  const b = sheet('Avant de démarrer', `
+    ${secretKeys.length || a.database.enabled ? `<div class="card"><h3>${ic('check')}Déjà prêt</h3><p>${[
+      a.database.enabled ? 'Base PostgreSQL de StackDroid créée et branchée' : '',
+      secretKeys.length ? `secrets générés : ${secretKeys.map((k) => `<code>${esc(k)}</code>`).join(', ')}` : ''].filter(Boolean).join(' · ')}</p></div>` : ''}
+    <div id="ndSvc">${n.services.map((id) => { const s = services[id] || { title: id }; return `<div class="card" data-svc="${esc(id)}"><h3>${ic('layers')}L’app utilise ${esc(s.title)}</h3>
+      ${s.catalog ? `<p>StackDroid peut l’ajouter (conteneur) et renseigner son adresse.</p><button class="btn sm primary" data-add="${esc(id)}">Ajouter ${esc(s.title)}</button>`
+        : '<p>Pas disponible ici : indiquez l’adresse d’un serveur à vous (ou d’un service en ligne) ci-dessous.</p>'}</div>`; }).join('')}</div>
+    ${n.ask.length ? `<div class="card"><h3>${ic('key')}À indiquer</h3><p>Lues dans les fichiers d’exemple du projet. Laissez vide ce dont vous n’avez pas besoin.</p>
+      <form id="ndF">${n.ask.map((v) => `<div data-k="${esc(v.key)}"><label class="f">${esc(v.key)}${v.required ? ' <span class="badge">obligatoire</span>' : ''}</label>
+        ${v.help ? `<p class="hint" style="margin:0 0 4px">${esc(v.help)}</p>` : ''}
+        <div class="row" style="gap:8px"><input class="grow" name="${esc(v.key)}" value="${esc(v.value)}" ${v.secret ? 'type="password" autocomplete="new-password"' : ''} autocapitalize="off" spellcheck="false" ${v.required ? 'required' : ''}>${v.generatable ? '<button type="button" class="btn sm" data-gen>Générer</button>' : ''}</div></div>`).join('')}</form>
+      ${n.ask.some((v) => v.generatable) ? '<p class="hint">« Générer » : seulement si ce jeton est le vôtre (protège l’app), pas celui d’un service extérieur.</p>' : ''}</div>` : ''}
+    <div class="actions"><button class="btn primary" id="ndGo">${ic('play')}Démarrer</button><button class="btn" id="ndLater">Plus tard</button></div>`, { sub: name });
+  b.querySelectorAll('[data-gen]').forEach((x) => x.onclick = () => { const i = x.previousElementSibling; const r = new Uint8Array(32); crypto.getRandomValues(r); i.value = [...r].map((c) => c.toString(16).padStart(2, '0')).join(''); i.type = 'text'; });
+  const values = () => { const f = $('#ndF', b); return f ? Object.fromEntries([...new FormData(f)].filter(([, v]) => String(v).trim())) : {}; };
+  b.querySelectorAll('[data-add]').forEach((x) => x.onclick = (e) => act(e.currentTarget, () => api('POST', `/api/apps/${enc(name)}/needs/service`, { id: x.dataset.add }), (r) => {
+    b.querySelector(`[data-svc="${x.dataset.add}"]`).innerHTML = `<h3>${ic('check')}${esc((services[x.dataset.add] || {}).title || x.dataset.add)} ajouté</h3><p>« ${esc(r.service)} » · ${r.env.map((k) => `<code>${esc(k)}</code>`).join(', ')} renseigné(s)</p>`;
+    r.env.forEach((k) => { const el = b.querySelector(`#ndF [data-k="${k}"]`); if (el) el.remove(); });
+    return `${(services[x.dataset.add] || {}).title || 'Service'} ajouté`;
+  }));
+  $('#ndGo', b).onclick = (e) => { const f = $('#ndF', b); if (f && !f.reportValidity()) return; act(e.currentTarget, () => api('POST', `/api/apps/${enc(name)}/needs`, { values: values(), start: true }), 'Démarrage…').then((r) => r && openApp(name, 'logs')); };
+  $('#ndLater', b).onclick = (e) => act(e.currentTarget, () => api('POST', `/api/apps/${enc(name)}/needs`, { values: values(), start: false }), 'Réglages enregistrés').then((r) => r && openApp(name, 'settings'));
+}
+
+/** Conteneur : réglages proposés pour l'image (mots de passe générés, base PostgreSQL, services). */
+function ctNeedsHtml(nd) {
+  if (!nd || (!nd.vars.length && !nd.database.suggest && !nd.services.length && !(nd.notes || []).length)) return '';
+  return `<div class="card" style="margin:10px 0 0"><h3>${ic('zap')}Réglages proposés pour cette image</h3>
+    ${nd.vars.map((v) => `<label class="f">${esc(v.key)}${v.kind === 'generate' ? ' <span class="badge">généré</span>' : ''}</label>
+      <input data-nv="${esc(v.key)}" data-secret="${v.secret ? 1 : ''}" value="${esc(v.value || '')}" autocapitalize="off" spellcheck="false">`).join('')}
+    ${nd.database.suggest ? `<label class="check"><input type="checkbox" id="ctDb" ${nd.postgres ? 'checked' : 'disabled'}>Base PostgreSQL de StackDroid${nd.postgres ? '' : ' (indisponible ici)'}</label>` : ''}
+    ${(nd.notes || []).map((x) => `<p class="hint">${esc(x)}</p>`).join('')}
+    ${nd.services.length ? `<p class="hint">Cette image a besoin de : ${nd.services.map(esc).join(', ')} (Catalogue).</p>` : ''}</div>`;
 }
 
 // ---------- installation suivie en direct (app Node.js ou conteneur) ----------
@@ -2080,6 +2130,11 @@ async function runInstall(body, kind, btn) {
     $('#iAct', b).innerHTML = `<button class="btn primary" id="iOpen">Voir l’app et réessayer</button>`;
     $('#iOpen', b).onclick = async () => { apps = await api('GET', '/api/apps').catch(() => apps); openApp(body.name, 'logs'); };
     return;
+  }
+  // réglages à décider (clés de services, Redis…) : proposés maintenant, avant le premier démarrage
+  if (result && result.needs && body.start !== false) {
+    if (!still) { toast(`« ${body.name} » installée : réglages à vérifier avant de démarrer`); return; }
+    closeStream(); openNeeds(body.name, result); return;
   }
   if (!still) { toast(kind === 'ct' ? `Conteneur « ${body.name} » prêt` : `« ${body.name} » installée`); return; }
   // démarrée : on laisse quelques secondes pour voir si elle tient (un programme qui s'arrête aussitôt
@@ -2252,7 +2307,7 @@ async function openAddNode() {
   f.onsubmit = async (e) => {
     e.preventDefault(); const d = new FormData(f);
     const body = { name: d.get('name').trim(), port: d.get('port') || undefined, script: d.get('script').trim() || undefined,
-      build: d.get('build').trim() || undefined, install: !!d.get('install'), start: !!d.get('start'), autostart: !!d.get('autostart') };
+      build: d.get('build').trim() || undefined, install: !!d.get('install'), start: !!d.get('start'), autostart: !!d.get('autostart'), review: true };
     if (src === 'tpl') { if (!tpl) return toast('Choisissez un modèle', true); body.template = tpl.id; }
     else if (src === 'dir') {
       const dirV = d.get('dir').trim(); if (!dirV) return toast('Indiquez un dossier', true);

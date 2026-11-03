@@ -237,6 +237,8 @@ class Postgres {
     return {
       DATABASE_URL: this.url(app), DATABASE_SSL: '0', PGSSLMODE: 'disable',
       PGHOST: '127.0.0.1', PGPORT: String(this.config().port), PGUSER: d.user, PGPASSWORD: d.password, PGDATABASE: d.db,
+      // noms attendus par l'app ou l'image (POSTGRES_URL, DB_HOST, KC_DB_URL en JDBC…), relevés à la création
+      ...require('./needs').databaseEnv(d.map, { url: this.url(app), host: '127.0.0.1', port: this.config().port, user: d.user, password: d.password, db: d.db }),
     };
   }
 
