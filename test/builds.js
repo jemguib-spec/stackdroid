@@ -50,6 +50,11 @@ const srv = http.createServer((q, r) => {
     if ((m = u.pathname.match(/^\/api\/builds\/(\w+)\/cancel$/))) { const x = agent.builds.find((y) => y.id === m[1]); x.status = 'cancelled'; return send(200, x); }
     if ((m = u.pathname.match(/^\/api\/builds\/(\w+)\/artifacts\/(.+)$/))) { r.writeHead(200, { 'Content-Type': 'application/vnd.android.package-archive' }); return r.end('FAUX-APK'); }
     if (u.pathname === '/api/branches') return send(200, { branches: ['main', 'dev'] });
+    if (u.pathname === '/api/analyze') {
+      return send(200, { repo: b.repo, ref: b.ref, commit: 'c0ffee1234', subject: 'Menu', project: { kind: 'capacitor', label: 'Capacitor', name: 'factuvis', version: '2.4.0', details: [['Capacitor', '7.1.0']] },
+        targets: { android: { supported: true, reason: null, ready: false, problems: [{ level: 'error', title: 'SDK Android introuvable', fix: 'Installez Android Studio' }] }, ios: { supported: true, reason: null, ready: false, problems: [{ level: 'error', title: 'iOS se compile seulement sur un Mac', hard: true }] } }, recommended: 'android' });
+    }
+    if ((m = u.pathname.match(/^\/api\/builds\/(\w+)\/context$/))) return send(200, { build: { id: m[1], target: 'android', steps: [{ label: 'Gradle', status: 'failed' }] }, log: 'Unsupported class file major version 65', files: [{ file: 'android/build.gradle', text: 'classpath "com.android.tools.build:gradle:8.1.0"' }] });
     if (u.pathname === '/api/watches' && q.method === 'GET') return send(200, { watches: agent.watches });
     if (u.pathname === '/api/watches' && q.method === 'POST') { const w = { id: 'aa11', ...b, token: b.token ? '••••••' : null, enabled: true, interval: b.interval || 5 }; agent.watches.push(w); return send(200, w); }
     if ((m = u.pathname.match(/^\/api\/watches\/(\w+)$/)) && q.method === 'DELETE') { agent.watches = agent.watches.filter((w) => w.id !== m[1]); return send(200, { ok: true }); }
@@ -57,9 +62,19 @@ const srv = http.createServer((q, r) => {
   });
 });
 
+const mistral = http.createServer((q, r) => {
+  let body = ''; q.on('data', (c) => { body += c; });
+  q.on('end', () => {
+    mistral.last = JSON.parse(body);
+    r.writeHead(200, { 'Content-Type': 'application/json' });
+    r.end(JSON.stringify({ model: 'mistral-large-2', choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: JSON.stringify({ summary: 'Java 21 trop récent pour Gradle 8.1', cause: 'Gradle 8.1 ne connaît pas Java 21.', steps: ['Lancer l’agent avec JAVA_HOME sur un JDK 17'], fixes: [{ file: 'android/gradle/wrapper/gradle-wrapper.properties', description: 'Gradle 8.14', search: 'gradle-8.1', replace: 'gradle-8.14.3' }], confidence: 'haute' }) } }] }));
+  });
+});
+
 (async () => {
   const aPort = await new Promise((r) => srv.listen(0, '127.0.0.1', () => r(srv.address().port)));
-  const env = { ...process.env, DROIDNODE_HOME: HOME, NO_COLOR: '1', DROIDNODE_BUILDS_POLL_MS: '300' };
+  const mPort = await new Promise((r) => mistral.listen(0, '127.0.0.1', () => r(mistral.address().port)));
+  const env = { ...process.env, DROIDNODE_HOME: HOME, NO_COLOR: '1', DROIDNODE_BUILDS_POLL_MS: '300', MISTRAL_BASE_URL: `http://127.0.0.1:${mPort}` };
   const out = fs.openSync(path.join(tmp, 'daemon.log'), 'a');
   const d = spawn(process.execPath, [path.join(SRC, 'server.js')], { env, stdio: ['ignore', out, out] });
   const api = async (method, p, body) => {
@@ -110,6 +125,25 @@ const srv = http.createServer((q, r) => {
     assert.strictEqual((await fetch(`http://127.0.0.1:${PORT}/api/builds/files/..%2Fconfig.json`, { headers: { Authorization: `Bearer ${TOKEN}` } })).status, 404);
     ok('fin de compilation notifiée, APK rapatrié et téléchargeable');
 
+    // analyse : sur chaque ordinateur, meilleur ordinateur par cible, token Git transmis
+    const an = await api('POST', '/api/builds/analyze', { repo: 'https://git.example.com/moi/app', ref: 'dev' });
+    assert.strictEqual(an.project.label, 'Capacitor'); assert.ok(an.targets.ios.supported);
+    assert.strictEqual(an.agents[0].name, 'pc-test'); assert.ok(an.agents[0].ios.problems[0].hard);
+    assert.strictEqual(an.best.android, a.id); assert.strictEqual(an.recommended, 'android');
+    assert.strictEqual(agent.requests.find((x) => x.url === '/api/analyze').body.token, 'tok-git-secret');
+    await assert.rejects(api('POST', '/api/builds/analyze', {}), /Choisissez un dépôt/);
+
+    // diagnostic par IA : contexte demandé à l'ordinateur, envoyé au fournisseur choisi
+    await assert.rejects(api('POST', `/api/build-agents/${a.id}/builds/${b.id}/ai`), /Ajoutez d’abord une clé API/);
+    await api('PUT', '/api/ai', { provider: 'mistral', apiKey: 'abcdefghijABCDEFGHIJ0123456789ab' });
+    const ai = await api('POST', `/api/build-agents/${a.id}/builds/${b.id}/ai`);
+    assert.strictEqual(ai.summary, 'Java 21 trop récent pour Gradle 8.1'); assert.strictEqual(ai.provider, 'mistral');
+    assert.deepStrictEqual(ai.sent.files, ['android/build.gradle']);
+    const sentUser = mistral.last.messages[1].content;
+    assert.ok(/major version 65/.test(sentUser) && /gradle:8\.1\.0/.test(sentUser));
+    assert.ok(/compilation d'une app mobile/.test(mistral.last.messages[0].content), 'prompt dédié aux compilations');
+    ok('analyse du dépôt sur les ordinateurs, diagnostic IA d’une compilation');
+
     // annulation, suppression
     const b2 = await api('POST', `/api/build-agents/${a.id}/builds`, { repo: 'https://git.example.com/moi/app', ref: 'main', target: 'android' });
     assert.strictEqual((await api('POST', `/api/build-agents/${a.id}/builds/${b2.id}/cancel`)).status, 'cancelled');
@@ -125,7 +159,7 @@ const srv = http.createServer((q, r) => {
     ok('annulation, suppression, branches surveillées');
 
     // ordinateur éteint : message clair, sans bloquer la liste
-    srv.close(); srv.closeAllConnections && srv.closeAllConnections();
+    srv.close(); srv.closeAllConnections && srv.closeAllConnections(); mistral.close();
     const off = await api('GET', '/api/build-agents');
     assert.ok(!off.agents[0].online && /injoignable/.test(off.agents[0].error), off.agents[0].error);
     assert.ok((await api('GET', '/api/builds')).errors.length === 1);

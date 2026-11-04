@@ -113,6 +113,47 @@ async function branches(repo, agentId) {
   return call(a, 'POST', '/api/branches', { repo: s, token: gitToken(s) }, 30000);
 }
 
+/**
+ * Analyse d'un dépôt sur chaque ordinateur en ligne (en parallèle) : type de projet, cibles possibles,
+ * et pour chaque ordinateur ce qui manque. Le meilleur ordinateur par cible est choisi d'office
+ * (prêt > en ligne ; un Mac pour iOS).
+ */
+async function analyze({ repo, ref, refresh, variant }) {
+  if (!repo) throw bad('Choisissez un dépôt');
+  const list = all();
+  if (!list.length) throw bad('Ajoutez d’abord un ordinateur');
+  const token = gitToken(repo);
+  const res = await Promise.all(list.map(async (a) => {
+    try { return { a, r: await call(a, 'POST', '/api/analyze', { repo, ref, token, refresh: !!refresh, variant }, 180000) }; } catch (e) { return { a, error: e.message, status: e.status }; }
+  }));
+  const okRes = res.filter((x) => x.r);
+  if (!okRes.length) {
+    const e = res.find((x) => x.status && x.status < 500) || res[0];
+    throw bad(e.error, e.status && e.status < 500 ? e.status : 502);
+  }
+  const base = okRes[0].r;
+  const targets = {};
+  for (const t of ['android', 'ios']) targets[t] = { supported: base.targets[t].supported, reason: base.targets[t].reason };
+  const agents = res.map(({ a, r, error }) => (r
+    ? { id: a.id, name: a.name, online: true, android: pick(r.targets.android, ['ready', 'problems']), ios: pick(r.targets.ios, ['ready', 'problems']) }
+    : { id: a.id, name: a.name, online: false, error }));
+  const best = {};
+  for (const t of ['android', 'ios']) {
+    const ready = agents.find((x) => x.online && x[t].ready);
+    const fewest = agents.filter((x) => x.online).sort((x, y) => x[t].problems.filter((p) => p.level === 'error').length - y[t].problems.filter((p) => p.level === 'error').length)[0];
+    best[t] = (ready || fewest || {}).id || null;
+  }
+  const recommended = targets.android.supported && (agents.some((x) => x.online && x.android.ready) || !agents.some((x) => x.online && x.ios.ready)) ? 'android' : targets.ios.supported ? 'ios' : 'android';
+  return { repo: base.repo, ref: base.ref, commit: base.commit, subject: base.subject, project: base.project, targets, agents, best, recommended };
+}
+
+/** Diagnostic par IA d'une compilation en échec (clé de l'assistant IA du téléphone). */
+async function aiDiagnose(id, bid) {
+  const a = find(id);
+  const ctx = await call(a, 'GET', `/api/builds/${bid}/context`);
+  return require('./ai').diagnoseBuild(ctx);
+}
+
 /** Copie un fichier produit sur le téléphone (pour l'installer ou l'enregistrer). */
 async function fetchArtifact(id, bid, name) {
   const a = find(id);
@@ -182,6 +223,6 @@ const poller = {
 };
 
 module.exports = {
-  list, add, rename, remove, builds, start, build, buildLog, cancel, removeBuild, branches, fetchArtifact, artifactFile,
+  list, add, rename, remove, builds, start, build, analyze, aiDiagnose, buildLog, cancel, removeBuild, branches, fetchArtifact, artifactFile,
   watches, addWatch, updateWatch, removeWatch, poller, gitToken,
 };

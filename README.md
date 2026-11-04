@@ -467,11 +467,18 @@ Compiler un APK sur GitHub Actions consomme vite le quota des dépôts privés. 
 
 1. Sur l'ordinateur (Node.js 18+ ; pour Android : JDK 17 et SDK Android, Android Studio suffit ; pour iOS :
    un **Mac** avec Xcode) : `npx github:jemguib-spec/genapk`. L'agent affiche un lien `http://…:8095/#token=…`.
-2. Dans StackDroid : **menu → Compilations → Ajouter un ordinateur**, collez le lien.
+2. Dans StackDroid : **menu → Apps mobiles → Compiler**, collez le lien (première fois).
 3. Choisissez le **dépôt** (liste de votre compte GitHub, ou une adresse), la **branche**, la **cible**
    (Android APK/AAB, release/debug ; iOS IPA ou **TestFlight**), puis **Compiler**.
 
-Le journal défile en direct ; à la fin, **Installer** ouvre l'installeur d'Android avec l'APK (autorisez une fois
+Dès le dépôt et la branche choisis, StackDroid **analyse le projet** sur vos ordinateurs : type (Capacitor, Expo,
+React Native, Flutter, Gradle, Xcode, recette), versions (Gradle, plugin Android, compileSdk, Java, NDK, iOS minimum…),
+**cibles possibles** (Android, iOS — et sinon pourquoi : « projet Android natif », « iOS demande un Mac »…), et pour
+chaque ordinateur **ce qui manque, avec la commande pour le corriger**. L'ordinateur qui convient est choisi d'office.
+
+Le journal défile en direct ; si la compilation échoue, **« Pourquoi ça a échoué »** explique l'erreur reconnue
+(Java/Gradle, NDK, licences, mémoire, réseau, package-lock, signature Apple…) et **« Diagnostiquer avec l'IA »**
+propose une correction à partir du journal et des fichiers du projet. À la fin, **Installer** ouvre l'installeur d'Android avec l'APK (autorisez une fois
 StackDroid à installer des apps), **Enregistrer** le range où vous voulez. Une notification annonce la fin.
 **Recompiler à chaque nouveau commit** : l'ordinateur surveille la branche (toutes les 5 min, sans webhook) et
 compile tout seul.

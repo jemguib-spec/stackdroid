@@ -1,4 +1,8 @@
 {
+  "requires": ["unix", "python3", "dpkg-deb", "readelf", "java:17", "ndk"],
+  "notes": {
+    "ios": "StackDroid fait tourner Node.js, PostgreSQL et des conteneurs en arrière-plan sur Android : iOS interdit ce fonctionnement (pas de service permanent, pas d’exécution de binaires téléchargés). C’est une app Android uniquement."
+  },
   "env": {
     "VERSION_CODE": "${SB_VERSION_CODE}",
     "DROIDNODE_KEYSTORE": "${SB_KEYSTORE}",

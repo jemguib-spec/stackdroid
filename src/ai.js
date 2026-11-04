@@ -210,7 +210,7 @@ function client(apiKey) {
 /** Erreur d'un fournisseur ; next : un autre fournisseur peut tenter sa chance. */
 const fail = (m, status, next = true) => Object.assign(bad(m, status), { next });
 
-async function callAnthropic(apiKey, model, user) {
+async function callAnthropic(apiKey, model, user, system = SYSTEM) {
   const api = client(apiKey);
   let res;
   try {
@@ -220,7 +220,7 @@ async function callAnthropic(apiKey, model, user) {
       max_tokens: 16000,
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
-      system: SYSTEM,
+      system,
       output_config: { effort: 'medium', format: { type: 'json_schema', schema: SCHEMA } },
       messages: [{ role: 'user', content: user }],
     });
@@ -262,14 +262,14 @@ async function post(label, url, headers, body) {
   throw fail(`Demande refusée par l’API ${label} : ${m}`, 400);
 }
 
-async function callMistral(apiKey, model, user) {
+async function callMistral(apiKey, model, user, system = SYSTEM) {
   const base = (process.env.MISTRAL_BASE_URL || 'https://api.mistral.ai').replace(/\/$/, '');
   const j = await post('Mistral', `${base}/v1/chat/completions`, { Authorization: `Bearer ${apiKey}` }, {
     model,
     max_tokens: 16000,
     temperature: 0.2,
     response_format: { type: 'json_schema', json_schema: { name: 'diagnostic', schema: SCHEMA, strict: true } },
-    messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: user }],
+    messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
   });
   const ch = (j.choices || [])[0];
   if (!ch) throw fail('Réponse vide de Mistral', 502);
@@ -279,10 +279,10 @@ async function callMistral(apiKey, model, user) {
   return { text, model: j.model || model, tokens: j.usage ? (j.usage.prompt_tokens || 0) + (j.usage.completion_tokens || 0) : null };
 }
 
-async function callGemini(apiKey, model, user) {
+async function callGemini(apiKey, model, user, system = SYSTEM) {
   const base = (process.env.GEMINI_BASE_URL || 'https://generativelanguage.googleapis.com').replace(/\/$/, '');
   const j = await post('Gemini', `${base}/v1beta/models/${encodeURIComponent(model)}:generateContent`, { 'x-goog-api-key': apiKey }, {
-    systemInstruction: { parts: [{ text: SYSTEM }] },
+    systemInstruction: { parts: [{ text: system }] },
     contents: [{ role: 'user', parts: [{ text: user }] }],
     generationConfig: { responseMimeType: 'application/json', responseJsonSchema: SCHEMA, maxOutputTokens: 32768, temperature: 0.2 },
   });
@@ -315,28 +315,26 @@ function parse(text) {
   };
 }
 
-async function diagnose(manager, name) {
+/**
+ * Envoie la demande au fournisseur choisi ; les autres prennent le relais s'il est en panne, à court de
+ * quota ou refuse. « label » : nom noté dans le journal (app ou compilation).
+ */
+async function ask(user, { system = SYSTEM, label = 'IA' } = {}) {
   const c = conf();
   const keys = configured(c);
   if (!keys.length) throw bad('Ajoutez d’abord une clé API : Claude, Mistral ou Gemini (Système → Assistant IA)');
-  // fournisseur choisi d'abord ; les autres prennent le relais s'il est en panne, à court de quota ou refuse
   const order = [c.provider, ...keys.filter((id) => id !== c.provider)].filter((id) => c.providers[id].apiKey);
   const chain = c.fallback ? order : order.slice(0, 1);
-  const ctx = context(manager, name);
-  const user = prompt(ctx);
   const tried = [];
   let first = null;
   for (const id of chain) {
     const t0 = Date.now();
     try {
-      const r = await CALLS[id](c.providers[id].apiKey, modelOf(c, id), user);
+      const r = await CALLS[id](c.providers[id].apiKey, modelOf(c, id), user, system);
       const out = parse(r.text);
-      // une correction qui ne s'applique pas telle quelle est signalée, pas proposée en un geste
-      const app = manager.get(name);
-      out.fixes = out.fixes.map((f) => ({ ...f, ...check(app.dir, f) }));
       const ms = Date.now() - t0;
-      log.info(name, `Diagnostic IA (${PROVIDERS[id].label}, ${r.model}, ${Math.round(ms / 1000)} s, ${r.tokens != null ? r.tokens : '?'} jetons)${tried.length ? ` après échec de ${tried.map((x) => PROVIDERS[x.provider].label).join(', ')}` : ''}`);
-      return { ...out, provider: id, providerLabel: PROVIDERS[id].label, model: r.model, ms, tried, sent: { files: ctx.files.map((f) => f.file), logChars: ctx.logs.length } };
+      log.info(label, `Diagnostic IA (${PROVIDERS[id].label}, ${r.model}, ${Math.round(ms / 1000)} s, ${r.tokens != null ? r.tokens : '?'} jetons)${tried.length ? ` après échec de ${tried.map((x) => PROVIDERS[x.provider].label).join(', ')}` : ''}`);
+      return { ...out, provider: id, providerLabel: PROVIDERS[id].label, model: r.model, ms, tried };
     } catch (e) {
       if (!e.status) throw e;
       first = first || e;
@@ -346,6 +344,35 @@ async function diagnose(manager, name) {
   }
   if (tried.length > 1) throw bad(`${first.message} — ${tried.slice(1).map((x) => `${PROVIDERS[x.provider].label} : ${x.error}`).join(' ; ')}`, first.status);
   throw first;
+}
+
+async function diagnose(manager, name) {
+  const ctx = context(manager, name);
+  const out = await ask(prompt(ctx), { label: name });
+  // une correction qui ne s'applique pas telle quelle est signalée, pas proposée en un geste
+  const app = manager.get(name);
+  out.fixes = out.fixes.map((f) => ({ ...f, ...check(app.dir, f) }));
+  return { ...out, sent: { files: ctx.files.map((f) => f.file), logChars: ctx.logs.length } };
+}
+
+const BUILD_SYSTEM = `Tu es l'assistant de StackDroid qui explique pourquoi la compilation d'une app mobile a échoué.
+La compilation tourne sur l'ordinateur de l'utilisateur (agent « stackdroid-build » : Windows, Linux ou Mac), pas sur le téléphone.
+Projets possibles : Android natif (Gradle), Capacitor, Expo, React Native, Flutter, iOS (Xcode, seulement sur Mac), ou recette stackdroid-build.json (étapes shell).
+Tu reçois : la compilation (cible, variante, commit), l'analyse de l'agent (type de projet, versions, outils manquants), les fichiers de configuration du projet et la fin du journal.
+Distingue clairement : (1) ce qui manque sur l'ordinateur (JDK, SDK, NDK, licences, Xcode, CocoaPods…) → étapes à faire sur l'ordinateur, avec les commandes exactes ; (2) une erreur dans le projet → modification de fichier.
+Dans « fixes », le chemin est relatif à la racine du dépôt ; la modification sera faite dans le dépôt (commit), pas sur le téléphone.
+Réponds en français simple et concret. Ne propose une modification de fichier que si tu es raisonnablement sûr qu'elle corrige le problème, avec un « search » copié exactement depuis les fichiers fournis.`;
+
+/** Diagnostic d'une compilation en échec (contexte fourni par l'agent de l'ordinateur). */
+async function diagnoseBuild(ctx) {
+  const MAX = 30000;
+  const logText = String(ctx.log || '').replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '');
+  const parts = [`Compilation : ${JSON.stringify({ ...ctx.build, steps: (ctx.build.steps || []).map((s) => `${s.label} : ${s.status}`) }, null, 2)}`];
+  for (const f of ctx.files || []) parts.push(`Fichier ${f.file} :\n\`\`\`\n${f.text}\n\`\`\``);
+  parts.push(`Fin du journal :\n\`\`\`\n${logText.length > MAX ? logText.slice(-MAX) : logText}\n\`\`\``);
+  parts.push('Pourquoi la compilation a-t-elle échoué, et comment la réparer ?');
+  const out = await ask(parts.join('\n\n'), { system: BUILD_SYSTEM, label: 'compilations' });
+  return { ...out, sent: { files: (ctx.files || []).map((f) => f.file), logChars: Math.min(logText.length, MAX) } };
 }
 
 /** La correction s'applique-t-elle ? (texte présent une seule fois, ou nouveau fichier) */
@@ -375,4 +402,4 @@ function apply(manager, name, f) {
   return w;
 }
 
-module.exports = { view, update, diagnose, apply, context, citedFiles, check, detect, parse, SCHEMA, MODEL, PROVIDERS };
+module.exports = { view, update, diagnose, diagnoseBuild, ask, apply, context, citedFiles, check, detect, parse, SCHEMA, MODEL, PROVIDERS };

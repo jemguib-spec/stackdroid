@@ -8,7 +8,10 @@ Les nouveautés de chaque version de StackDroid. L'app les affiche une fois apr�
 - **Compilations Android et iOS sur votre ordinateur** (menu **Compilations**) : choisissez un dépôt et une branche, l’ordinateur compile (agent `npx github:jemguib-spec/genapk`), l’APK revient sur le téléphone et **s’installe en un geste**. Journal en direct, étapes, annulation, notification de fin. **Aucune minute GitHub Actions consommée.**
 - Projets reconnus tout seuls : Capacitor, Expo, React Native, Flutter, Android natif (Gradle), iOS natif (Xcode). APK ou AAB, release signé avec une clé unique gardée sur l’ordinateur. iOS (sur un Mac) : IPA ou **envoi direct sur TestFlight**.
 - **Recompiler à chaque commit** d’une branche, sans webhook ni tunnel : l’ordinateur surveille la branche toutes les 5 minutes.
-- StackDroid lui-même se compile ainsi (recette `stackdroid-build.json`).
+- **Analyse intelligente avant de compiler** : en choisissant un dépôt et une branche, StackDroid reconnaît le type de projet (Capacitor, Expo, React Native, Flutter, Gradle, Xcode, recette), ses versions (Gradle, plugin Android, SDK, Java, NDK, iOS minimum…), dit si l’app se compile pour **Android** et/ou **iOS** (et sinon pourquoi), choisit l’ordinateur qui convient (un Mac pour iOS) et liste ce qui lui manque, **avec la commande pour le corriger** (JDK trop ancien ou trop récent pour Gradle, SDK, NDK, licences, Xcode, CocoaPods, pnpm…).
+- **Pourquoi ça a échoué** : une compilation en échec est expliquée tout de suite (Java/Gradle incompatibles, NDK ou licences manquants, mémoire, réseau, package-lock pas à jour, signature Apple, CocoaPods, branche introuvable…), et **« Diagnostiquer avec l’IA »** (Claude, Mistral ou Gemini) analyse le journal et les fichiers du projet pour proposer la correction.
+- **Nouveau menu Apps mobiles** : Compiler, Historique, Ordinateurs (outils installés, ce qui est prêt). Aussi dans **+ → App mobile**.
+- StackDroid lui-même se compile ainsi (recette `stackdroid-build.json`, qui déclare ses outils : Python, dpkg-deb, readelf, NDK — et explique pourquoi iOS n’est pas possible).
 
 ## 1.8.2 — 2026-11-03
 
