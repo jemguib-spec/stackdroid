@@ -35,8 +35,6 @@ vos serveurs Node.js — directement sur le téléphone, **sans Termux ni rien d
   **page d'état publique**, **pause automatique sur batterie faible**
 - **Proxy inverse** (un port pour toutes les apps), **déploiement depuis l'ordinateur** (`stackdroid deploy`),
   **plusieurs téléphones** pilotés d'un seul écran
-- **Compilations Android et iOS sur votre ordinateur** : dépôt + branche choisis sur le téléphone, APK compilé
-  par votre PC (ou IPA par votre Mac) puis installé en un geste — **sans consommer de minutes GitHub Actions**
 - **Diagnostic des plantages par IA** avec corrections en un geste, **débogage Node.js** (Chrome DevTools, VS Code)
 - **Explorateur de base de données** PostgreSQL et SQLite (tables, modification des lignes, console SQL)
 - **Éditeur de code** intégré : coloration syntaxique (Python, JS/TS, JSON, HTML/CSS, SQL, Rust, Go, PHP, Java,
@@ -459,38 +457,6 @@ Menu **Accès → Autres appareils** : collez le « lien avec token » d'un autr
 processeur et mémoire, et vous les démarrez ou arrêtez d'ici ; **Ouvrir** affiche son interface complète.
 C'est le démon qui interroge l'autre appareil : le token ne quitte pas le téléphone. Les deux appareils
 doivent se joindre (même Wi-Fi, Tailscale, VPN…).
-
-## Compilations Android et iOS sur votre ordinateur
-
-Compiler un APK sur GitHub Actions consomme vite le quota des dépôts privés. StackDroid confie la compilation
-à **votre ordinateur** : le téléphone choisit, l'ordinateur compile, l'APK revient sur le téléphone.
-
-1. Sur l'ordinateur (Node.js 18+ ; pour Android : JDK 17 et SDK Android, Android Studio suffit ; pour iOS :
-   un **Mac** avec Xcode) : `npx github:jemguib-spec/genapk`. L'agent affiche un lien `http://…:8095/#token=…`.
-2. Dans StackDroid : **menu → Apps mobiles → Compiler**, collez le lien (première fois).
-3. Choisissez le **dépôt** (liste de votre compte GitHub, ou une adresse), la **branche**, la **cible**
-   (Android APK/AAB, release/debug ; iOS IPA ou **TestFlight**), puis **Compiler**.
-
-Dès le dépôt et la branche choisis, StackDroid **analyse le projet** sur vos ordinateurs : type (Capacitor, Expo,
-React Native, Flutter, Gradle, Xcode, recette), versions (Gradle, plugin Android, compileSdk, Java, NDK, iOS minimum…),
-**cibles possibles** (Android, iOS — et sinon pourquoi : « projet Android natif », « iOS demande un Mac »…), et pour
-chaque ordinateur **ce qui manque, avec la commande pour le corriger**. L'ordinateur qui convient est choisi d'office.
-
-Le journal défile en direct ; si la compilation échoue, **« Pourquoi ça a échoué »** explique l'erreur reconnue
-(Java/Gradle, NDK, licences, mémoire, réseau, package-lock, signature Apple…) et **« Diagnostiquer avec l'IA »**
-propose une correction à partir du journal et des fichiers du projet. À la fin, **Installer** ouvre l'installeur d'Android avec l'APK (autorisez une fois
-StackDroid à installer des apps), **Enregistrer** le range où vous voulez. Une notification annonce la fin.
-**Recompiler à chaque nouveau commit** : l'ordinateur surveille la branche (toutes les 5 min, sans webhook) et
-compile tout seul.
-
-Projets reconnus sans réglage : Capacitor, Expo, React Native, Flutter, Android natif (Gradle), iOS natif (Xcode).
-Pour les autres, une recette `stackdroid-build.json` décrit les étapes : c'est ainsi que StackDroid lui-même se
-compile (voir ce fichier à la racine). Pour que l'APK compilé par l'ordinateur mette à jour celui de GitHub
-Actions, donnez à l'agent la même clé de signature (`~/.stackdroid-build/config.json` → `android.keystore`,
-`keystorePassword`, `keyAlias`). Détails : dépôt [genapk](https://github.com/jemguib-spec/genapk).
-
-Le token de votre compte Git part du téléphone vers l'ordinateur pour chaque compilation (jamais vers
-l'interface, jamais écrit dans une adresse ni dans `.git/config`).
 
 ## Déployer depuis l'ordinateur
 

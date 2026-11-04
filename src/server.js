@@ -35,7 +35,6 @@ const sqlite = require('./sqlite');
 const { Proxy } = require('./proxy');
 const ai = require('./ai');
 const devices = require('./devices');
-const builds = require('./builds');
 
 const cfg = loadConfig();
 const manager = new Manager();
@@ -164,7 +163,7 @@ const routes = [
     name: 'droidnode', version: pkg.version, port, android: !!process.env.DROIDNODE_ANDROID, node: process.version, pid: process.pid,
     uptime: Math.round(process.uptime()), platform: process.platform, apps: Object.keys(manager.apps).length,
     hooksPort: webhooks.port, cloudflared: tunnels.available(), postgres: postgres.available(), containers: containers.available(), terminal: terminals.available(), python: pyrt.python() ? pyrt.python().version : null, system: manager.stats.system(),
-    battery: require('./power').battery(), ai: ai.view().configured, cloud: cloud.view().configured, stacks: Object.keys(stacks.stacks).length, devices: (settings.get('devices', []) || []).length, buildAgents: (settings.get('buildAgents', []) || []).length,
+    battery: require('./power').battery(), ai: ai.view().configured, cloud: cloud.view().configured, stacks: Object.keys(stacks.stacks).length, devices: (settings.get('devices', []) || []).length,
   })],
   // --- catalogue d'apps en un geste ---
   ['GET', /^\/api\/catalog$/, async () => catalog.list()],
@@ -223,25 +222,6 @@ const routes = [
   ['GET', /^\/api\/devices\/([a-f0-9]+)\/open$/, async (m) => devices.openLink(m[1])],
   ['POST', /^\/api\/devices\/([a-f0-9]+)\/apps\/([^/]+)\/(start|stop|restart|update)$/, async (m) => devices.action(m[1], decodeURIComponent(m[2]), m[3])],
   ['GET', /^\/api\/devices\/([a-f0-9]+)\/apps\/([^/]+)\/logs$/, async (m, b, url) => devices.logs(m[1], decodeURIComponent(m[2]), url.searchParams.get('lines'))],
-  // --- compilations Android / iOS sur un ordinateur (agent stackdroid-build) ---
-  ['GET', /^\/api\/build-agents$/, async () => builds.list()],
-  ['POST', /^\/api\/build-agents$/, async (m, b) => builds.add(b)],
-  ['PATCH', /^\/api\/build-agents\/([a-f0-9]+)$/, async (m, b) => builds.rename(m[1], b.name)],
-  ['DELETE', /^\/api\/build-agents\/([a-f0-9]+)$/, async (m) => builds.remove(m[1])],
-  ['GET', /^\/api\/builds$/, async () => builds.builds()],
-  ['POST', /^\/api\/builds\/analyze$/, async (m, b) => builds.analyze(b)],
-  ['POST', /^\/api\/build-agents\/([a-f0-9]+)\/builds\/([a-f0-9]+)\/ai$/, async (m) => builds.aiDiagnose(m[1], m[2])],
-  ['GET', /^\/api\/builds\/branches$/, async (m, b, url) => builds.branches(url.searchParams.get('repo'), url.searchParams.get('agent'))],
-  ['POST', /^\/api\/build-agents\/([a-f0-9]+)\/builds$/, async (m, b) => builds.start(m[1], b)],
-  ['GET', /^\/api\/build-agents\/([a-f0-9]+)\/builds\/([a-f0-9]+)$/, async (m) => builds.build(m[1], m[2])],
-  ['GET', /^\/api\/build-agents\/([a-f0-9]+)\/builds\/([a-f0-9]+)\/log$/, async (m, b, url) => builds.buildLog(m[1], m[2], url.searchParams.get('from'))],
-  ['POST', /^\/api\/build-agents\/([a-f0-9]+)\/builds\/([a-f0-9]+)\/cancel$/, async (m) => builds.cancel(m[1], m[2])],
-  ['DELETE', /^\/api\/build-agents\/([a-f0-9]+)\/builds\/([a-f0-9]+)$/, async (m) => builds.removeBuild(m[1], m[2])],
-  ['POST', /^\/api\/build-agents\/([a-f0-9]+)\/builds\/([a-f0-9]+)\/fetch$/, async (m, b) => builds.fetchArtifact(m[1], m[2], b.name)],
-  ['GET', /^\/api\/build-watches$/, async () => builds.watches()],
-  ['POST', /^\/api\/build-agents\/([a-f0-9]+)\/watches$/, async (m, b) => builds.addWatch(m[1], b)],
-  ['PATCH', /^\/api\/build-agents\/([a-f0-9]+)\/watches\/([a-f0-9]+)$/, async (m, b) => builds.updateWatch(m[1], m[2], b)],
-  ['DELETE', /^\/api\/build-agents\/([a-f0-9]+)\/watches\/([a-f0-9]+)$/, async (m) => builds.removeWatch(m[1], m[2])],
   ['GET', /^\/api\/changelog$/, async () => changelog()],
   ['GET', /^\/api\/summary$/, async () => summary()],
   ['GET', /^\/api\/events$/, async (m, b, url) => bus.since(url.searchParams.get('after'), Number(url.searchParams.get('limit')) || 100)],
@@ -462,12 +442,6 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && mm) return terminals.stream(decodeURIComponent(mm[1]), req, res);
     mm = url.pathname.match(/^\/api\/apps\/([^/]+)\/logs\/stream$/);
     if (req.method === 'GET' && mm) return stream(req, res, decodeURIComponent(mm[1]), Number(url.searchParams.get('lines')) || 300);
-    mm = url.pathname.match(/^\/api\/builds\/files\/([^/]+)$/);
-    if (req.method === 'GET' && mm) {
-      const file = builds.artifactFile(decodeURIComponent(mm[1]));
-      res.writeHead(200, { 'Content-Type': file.endsWith('.apk') ? 'application/vnd.android.package-archive' : 'application/octet-stream', 'Content-Disposition': `attachment; filename="${path.basename(file).replace(/^[a-f0-9]+-/, '')}"`, 'Content-Length': fs.statSync(file).size, 'Cache-Control': 'no-store' });
-      return fs.createReadStream(file).pipe(res);
-    }
     mm = url.pathname.match(/^\/api\/backups\/([^/]+)\/download$/);
     if (req.method === 'GET' && mm) {
       const file = backup.file(decodeURIComponent(mm[1]));
@@ -616,7 +590,6 @@ server.once('listening', async () => {
   await network.boot();
   await tunnels.boot();
   backup.schedule();
-  builds.poller.ensure();
   if (selftest) selftest.start(manager);
 });
 server.listen(port, cfg.host);

@@ -13,8 +13,6 @@
     <!-- dossiers du téléphone (/sdcard/…) copiés comme apps : lecture des fichiers (targetSdk 28 : accès classique) -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
-    <!-- installer les APK compilés sur un ordinateur (onglet Compilations) -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:allowBackup="false"
@@ -45,13 +43,6 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Héberge des serveurs Node.js locaux choisis par l'utilisateur" />
         </service>
-
-        <!-- APK compilés (files/droidnode/builds/) lus par l'installeur d'Android -->
-        <provider
-            android:name=".ApkProvider"
-            android:authorities="${applicationId}.apk"
-            android:exported="false"
-            android:grantUriPermissions="true" />
 
         <receiver
             android:name=".StatusWidget"
