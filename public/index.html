@@ -466,6 +466,7 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
   <button class="ni" data-go="catalog"><svg><use href="#i-star"/></svg>Catalogue d’apps</button>
   <div class="nh">Outils</div>
   <button class="ni" data-go="terminal"><svg><use href="#i-term"/></svg>Terminal<span class="cnt" id="navTerm"></span></button>
+  <button class="ni" data-go="builds"><svg><use href="#i-box"/></svg>Compilations (APK, iOS)</button>
   <div class="nh">Services</div>
   <button class="ni" data-go="containers"><svg><use href="#i-layers"/></svg>Conteneurs<span class="cnt ct" id="navCt"></span></button>
   <button class="ni" data-go="stacks"><svg><use href="#i-layers"/></svg>Stacks<span class="cnt ct" id="navStacks"></span></button>
@@ -3021,6 +3022,182 @@ async function openDevices() {
   await draw(); dlgTimer = setInterval(draw, 10000);
 }
 
+// ---------- compilations Android / iOS (agent stackdroid-build sur un ordinateur) ----------
+const B_STATUS = { queued: 'en attente', running: 'en cours', success: 'réussie', failed: 'en échec', cancelled: 'annulée', skipped: 'ignorée' };
+const B_DOT = { queued: 'busy', running: 'busy', success: 'running', failed: 'crashed', cancelled: '', skipped: '' };
+const bRepo = (r) => String(r || '').replace(/^https:\/\/github\.com\//, '').replace(/\.git$/, '');
+const bDur = (s) => (s == null ? '' : s >= 60 ? `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')}` : `${s} s`);
+const bTarget = (b) => (b.target === 'ios' ? `iOS ${b.upload ? '· TestFlight' : b.method || ''}` : `Android ${b.format === 'aab' ? 'AAB' : 'APK'} ${b.variant}`).trim();
+let bForm = null; // dernier formulaire (gardé entre deux ouvertures)
+try { bForm = JSON.parse(localStorage.getItem('dn_build_form') || 'null'); } catch (_) {}
+
+async function openBuilds() {
+  const b = sheet('Compilations', '<p class="hint">Chargement…</p>', { icon: `<span class="av node">${ic('box')}</span>`, sub: 'APK et iOS compilés sur votre ordinateur, sans GitHub Actions' });
+  let repos = null; let branchCache = {};
+  const f = { agent: '', repo: '', ref: '', target: 'android', variant: 'release', format: 'apk', method: 'ad-hoc', upload: false, watch: false, ...(bForm || {}) };
+  const keep = () => { try { localStorage.setItem('dn_build_form', JSON.stringify({ ...f, watch: false })); } catch (_) {} };
+  api('GET', '/api/git/repos').then((r) => { repos = r; if (dlg.open && $('#dlgT').textContent === 'Compilations' && !document.activeElement?.closest('#bForm')) draw(); }).catch(() => { repos = []; });
+
+  const loadBranches = async () => {
+    const box = $('#bRefBox', b); if (!box || !f.repo) return;
+    const key = f.repo;
+    if (!branchCache[key]) {
+      box.innerHTML = `<input id="bRef" value="${esc(f.ref)}" placeholder="chargement des branches…" autocapitalize="off" spellcheck="false">`;
+      try { branchCache[key] = (await api('GET', `/api/builds/branches?repo=${enc(f.repo)}&agent=${enc(f.agent)}`)).branches; } catch (e) { branchCache[key] = []; toast(e.message, true); }
+    }
+    const list = branchCache[key];
+    if (!list.includes(f.ref)) f.ref = list[0] || f.ref || 'main';
+    const box2 = $('#bRefBox', b); if (!box2) return;
+    box2.innerHTML = list.length
+      ? `<select id="bRef">${list.map((x) => `<option ${x === f.ref ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>`
+      : `<input id="bRef" value="${esc(f.ref)}" placeholder="main" autocapitalize="off" spellcheck="false">`;
+    $('#bRef', b).onchange = $('#bRef', b).oninput = (e) => { f.ref = e.target.value.trim(); keep(); };
+  };
+
+  const draw = async () => {
+    let ag; let bl; let wl;
+    try { [ag, bl, wl] = await Promise.all([api('GET', '/api/build-agents'), api('GET', '/api/builds'), api('GET', '/api/build-watches')]); } catch (e) { b.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return; }
+    if (!dlg.open || $('#dlgT').textContent !== 'Compilations') return;
+    if (document.activeElement && document.activeElement.closest('#bForm, #bAdd')) return; // ne pas effacer une saisie
+    const agents = ag.agents;
+    if (!agents.some((a) => a.id === f.agent)) f.agent = (agents.find((a) => a.online) || agents[0] || {}).id || '';
+    const cur = agents.find((a) => a.id === f.agent);
+    const ready = cur && cur.online && cur[f.target] && cur[f.target].ok;
+    const repoList = repos || [];
+    if (!f.repo && repoList[0]) f.repo = repoList[0].fullName;
+    const other = f.repo && repoList.length && !repoList.some((r) => r.fullName === f.repo);
+
+    b.innerHTML = `
+      ${agents.length ? `<form class="card" id="bForm" style="margin-top:0"><h3>${ic('play')}Nouvelle compilation</h3>
+        <label class="f" style="margin-top:0">Ordinateur</label>
+        <select id="bAgent">${agents.map((a) => `<option value="${esc(a.id)}" ${a.id === f.agent ? 'selected' : ''}>${esc(a.name)}${a.online ? ` · ${a.android && a.android.ok ? 'Android ✔' : 'Android ✖'} ${a.ios && a.ios.ok ? 'iOS ✔' : 'iOS ✖'}` : ' · hors ligne'}</option>`).join('')}</select>
+        <label class="f">Dépôt</label>
+        ${repoList.length ? `<select id="bRepo">${repoList.map((r) => `<option value="${esc(r.fullName)}" ${r.fullName === f.repo ? 'selected' : ''}>${esc(r.fullName)}${r.private ? ' 🔒' : ''}</option>`).join('')}<option value="" ${other ? 'selected' : ''}>Autre adresse…</option></select>` : ''}
+        <input id="bUrl" ${repoList.length && !other ? 'hidden' : ''} value="${esc(other || !repoList.length ? f.repo : '')}" placeholder="https://github.com/vous/app ou vous/app" autocapitalize="off" spellcheck="false" style="${repoList.length ? 'margin-top:8px' : ''}">
+        <label class="f">Branche, tag ou commit</label><div id="bRefBox"><input id="bRef" value="${esc(f.ref)}" placeholder="main" autocapitalize="off" spellcheck="false"></div>
+        <label class="f">Cible</label>
+        <div class="seg" id="bTarget"><button type="button" data-t="android" class="${f.target === 'android' ? 'on' : ''}">Android</button><button type="button" data-t="ios" class="${f.target === 'ios' ? 'on' : ''}">iOS</button></div>
+        ${f.target === 'android' ? `<div class="row" style="margin-top:8px"><select id="bFormat" class="grow"><option value="apk" ${f.format === 'apk' ? 'selected' : ''}>APK (installer sur le téléphone)</option><option value="aab" ${f.format === 'aab' ? 'selected' : ''}>AAB (Google Play)</option></select>
+            <select id="bVariant" class="grow"><option value="release" ${f.variant === 'release' ? 'selected' : ''}>release</option><option value="debug" ${f.variant === 'debug' ? 'selected' : ''}>debug</option></select></div>`
+        : `<select id="bMethod" style="margin-top:8px"><option value="ad-hoc" ${f.method === 'ad-hoc' ? 'selected' : ''}>IPA ad hoc (appareils enregistrés)</option><option value="development" ${f.method === 'development' ? 'selected' : ''}>IPA développement</option><option value="app-store-connect" ${f.method === 'app-store-connect' ? 'selected' : ''}>IPA App Store</option></select>
+            <label class="check" style="margin:10px 0 0"><input type="checkbox" id="bUpload" ${f.upload ? 'checked' : ''}><span>Envoyer sur TestFlight</span></label>`}
+        <label class="check"><input type="checkbox" id="bWatch" ${f.watch ? 'checked' : ''}><span>Recompiler à chaque nouveau commit sur cette branche<span class="hint" style="display:block;margin:0">l’ordinateur vérifie toutes les 5 min, sans webhook</span></span></label>
+        ${cur && !cur.online ? `<p class="hint err" style="margin:0 0 8px">${esc(cur.error || 'Ordinateur hors ligne')}</p>` : ''}
+        ${cur && cur.online && !ready ? `<p class="hint err" style="margin:0 0 8px">${ic('shield')} ${(cur[f.target] && cur[f.target].problems || []).map(esc).join('<br>')}</p>` : ''}
+        <button class="btn primary block" id="bGo" ${cur && cur.online ? '' : 'disabled'}>${ic('play')}Compiler${cur && cur.online && !ready ? ' quand même' : ''}</button></form>` : ''}
+
+      ${bl.builds.length ? `<h3 style="margin:16px 0 8px">Dernières compilations</h3><div class="list">${bl.builds.slice(0, 20).map((x) => `<div class="item" data-b="${esc(x.id)}" data-a="${esc(x.agent)}">
+          <span class="dot ${B_DOT[x.status] || ''}"></span>
+          <div class="grow"><div class="title">n°${x.number} · ${esc(bRepo(x.repo))} <span class="hint" style="margin:0">${esc(x.ref)}</span></div>
+          <div class="sub">${esc(B_STATUS[x.status] || x.status)} · ${esc(bTarget(x))} · ${esc(x.agentName)}${x.duration != null ? ' · ' + bDur(x.duration) : ''} · ${esc(when(x.createdAt))}</div></div>
+          ${x.status === 'success' && x.artifacts && x.artifacts.length ? `<span class="badge web">${esc(x.artifacts[0].name.split('.').pop())}</span>` : ''}</div>`).join('')}</div>` : ''}
+      ${bl.errors.length ? `<p class="hint err">${bl.errors.map((e) => `${esc(e.name)} : ${esc(e.error)}`).join('<br>')}</p>` : ''}
+
+      ${wl.watches.length ? `<h3 style="margin:16px 0 8px">Branches surveillées</h3><div class="list">${wl.watches.map((w) => `<div class="item" style="cursor:default">
+          <span class="dot ${w.enabled ? (w.error ? 'crashed' : 'running') : ''}"></span>
+          <div class="grow"><div class="title">${esc(bRepo(w.repo))} · ${esc(w.ref)}</div><div class="sub">${esc(bTarget(w))} · ${esc(w.agentName)} · toutes les ${w.interval} min${w.error ? ' · ' + esc(w.error) : ''}</div></div>
+          <input type="checkbox" class="switch" data-wt="${esc(w.id)}" data-wa="${esc(w.agent)}" ${w.enabled ? 'checked' : ''} aria-label="Activer">
+          <button class="icon" data-wr="${esc(w.id)}" data-wa="${esc(w.agent)}" aria-label="Supprimer">${ic('trash')}</button></div>`).join('')}</div>` : ''}
+
+      <h3 style="margin:16px 0 8px">Ordinateurs</h3>
+      ${agents.map((a) => `<div class="card" data-ag="${esc(a.id)}"><div class="row" style="align-items:center"><span class="dot ${a.online ? 'running' : 'crashed'}"></span><b class="grow">${esc(a.name)}</b>
+          ${a.online ? `<span class="hint" style="margin:0">${esc({ darwin: 'macOS', win32: 'Windows', linux: 'Linux' }[a.platform] || a.platform)} · v${esc(a.version)}${a.running ? ' · compile' : ''}${a.queued ? ` · ${a.queued} en attente` : ''}</span>` : ''}</div>
+          ${a.online ? ['android', 'ios'].map((t) => `<p class="hint" style="margin:6px 0 0">${a[t].ok ? '✔' : '✖'} ${t === 'ios' ? 'iOS' : 'Android'}${a[t].ok ? ' prêt' : ' : ' + a[t].problems.map(esc).join(' ; ')}</p>`).join('') : `<p class="hint err" style="margin:8px 0 0">${esc(a.error)}</p>`}
+          <div class="actions" style="margin-top:8px"><button class="btn sm ghost" data-ren>Renommer</button><span class="grow"></span><button class="icon" data-rm aria-label="Retirer">${ic('trash')}</button></div></div>`).join('')}
+      <form class="card" id="bAdd"><h3>${ic('plus')}Ajouter un ordinateur</h3>
+        <p>Sur l’ordinateur (Windows, Linux ou Mac, avec Node.js 18+) :</p>
+        <pre style="height:auto">npx github:jemguib-spec/genapk</pre>
+        <p class="hint">Android : JDK 17 et SDK Android (Android Studio suffit). iOS : un Mac avec Xcode. Puis collez ici le lien affiché :</p>
+        <input id="bLink" placeholder="http://192.168.1.30:8095/#token=…" autocapitalize="off" spellcheck="false">
+        <input id="bName" placeholder="Nom (ex. PC du bureau, MacBook)" style="margin-top:8px">
+        <button class="btn primary block" style="margin-top:10px">Ajouter</button></form>
+      <p class="hint">Le code est récupéré par l’ordinateur avec votre compte Git (Comptes Git), compilé là-bas, puis l’APK revient ici pour être installé. Aucune minute GitHub Actions n’est consommée.</p>`;
+
+    // formulaire
+    const form = $('#bForm', b);
+    if (form) {
+      $('#bAgent', b).onchange = (e) => { f.agent = e.target.value; keep(); draw(); };
+      const repoSel = $('#bRepo', b);
+      if (repoSel) repoSel.onchange = (e) => { const v = e.target.value; $('#bUrl', b).hidden = !!v; f.repo = v || $('#bUrl', b).value.trim(); f.ref = ''; keep(); if (v) loadBranches(); else $('#bUrl', b).focus(); };
+      $('#bUrl', b).onchange = (e) => { f.repo = e.target.value.trim(); f.ref = ''; keep(); loadBranches(); };
+      b.querySelectorAll('#bTarget [data-t]').forEach((x) => { x.onclick = () => { f.target = x.dataset.t; keep(); draw(); }; });
+      const on = (id, k, fn = (e) => e.target.value) => { const el = $(id, b); if (el) el.onchange = (e) => { f[k] = fn(e); keep(); }; };
+      on('#bFormat', 'format'); on('#bVariant', 'variant'); on('#bMethod', 'method'); on('#bUpload', 'upload', (e) => e.target.checked); on('#bWatch', 'watch', (e) => e.target.checked);
+      form.onsubmit = (e) => {
+        e.preventDefault();
+        const r = $('#bRef', b); if (r) f.ref = r.value.trim();
+        if (!f.repo) f.repo = $('#bUrl', b).value.trim();
+        const body = { repo: f.repo, ref: f.ref || 'main', target: f.target, variant: f.variant, format: f.format, method: f.method, upload: f.target === 'ios' && f.upload };
+        keep();
+        act(e.submitter, async () => {
+          if (f.watch) await api('POST', `/api/build-agents/${f.agent}/watches`, { ...body, interval: 5 });
+          return api('POST', `/api/build-agents/${f.agent}/builds`, body);
+        }, (x) => `Compilation n°${x.number} lancée`).then((x) => { if (x) { f.watch = false; openBuild(x.agent, x.id); } });
+      };
+      loadBranches();
+    }
+    b.querySelectorAll('[data-b]').forEach((x) => { x.onclick = () => openBuild(x.dataset.a, x.dataset.b); });
+    b.querySelectorAll('[data-wt]').forEach((x) => { x.onchange = () => act(null, () => api('PATCH', `/api/build-agents/${x.dataset.wa}/watches/${x.dataset.wt}`, { enabled: x.checked }), x.checked ? 'Surveillance activée' : 'Surveillance en pause'); });
+    b.querySelectorAll('[data-wr]').forEach((x) => { x.onclick = () => { if (confirm('Ne plus compiler automatiquement cette branche ?')) act(x, () => api('DELETE', `/api/build-agents/${x.dataset.wa}/watches/${x.dataset.wr}`), 'Surveillance retirée').then(draw); }; });
+    b.querySelectorAll('[data-ag]').forEach((card) => {
+      const id = card.dataset.ag;
+      $('[data-ren]', card).onclick = () => { const nm = prompt('Nom de l’ordinateur :', $('b', card).textContent); if (nm) act(null, () => api('PATCH', `/api/build-agents/${id}`, { name: nm }), 'Renommé').then(draw); };
+      $('[data-rm]', card).onclick = () => { if (confirm('Retirer cet ordinateur ? (rien n’est supprimé dessus)')) act(null, () => api('DELETE', `/api/build-agents/${id}`), 'Ordinateur retiré').then(draw); };
+    });
+    $('#bAdd', b).onsubmit = (e) => { e.preventDefault(); act(e.submitter, () => api('POST', '/api/build-agents', { link: $('#bLink', b).value, name: $('#bName', b).value }), (a) => `${a.name} ajouté`).then((x) => { if (x) { $('#bLink', b).value = ''; $('#bName', b).value = ''; draw(); } }); };
+  };
+  await draw(); dlgTimer = setInterval(draw, 8000);
+}
+
+/** Récupère un fichier produit sur le téléphone, puis l'installe (APK, dans l'app) ou l'enregistre. */
+async function buildArtifact(agent, id, a, install) {
+  const r = await api('POST', `/api/build-agents/${agent}/builds/${id}/fetch`, { name: a.name });
+  if (install && APP && APP.installApk) { APP.installApk(r.path); return 'Installation…'; }
+  if (APP && APP.exportFile) { APP.exportFile(r.path, a.name); return 'Choisissez où enregistrer'; }
+  const res = await fetch(`/api/builds/files/${enc(r.file)}`, { headers: { Authorization: 'Bearer ' + token } });
+  if (!res.ok) throw new Error('Téléchargement impossible');
+  const l = document.createElement('a'); l.href = URL.createObjectURL(await res.blob()); l.download = a.name;
+  document.body.appendChild(l); l.click(); setTimeout(() => { URL.revokeObjectURL(l.href); l.remove(); }, 1000);
+  return 'Téléchargé';
+}
+
+async function openBuild(agent, id) {
+  const b = sheet('Compilation', '<p class="hint">Chargement…</p>', { icon: `<span class="av node">${ic('box')}</span>` });
+  let from = 0; let text = ''; let shown = false;
+  const draw = async () => {
+    let x; let l;
+    try { x = await api('GET', `/api/build-agents/${agent}/builds/${id}`); } catch (e) { b.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return; }
+    try { l = await api('GET', `/api/build-agents/${agent}/builds/${id}/log?from=${from}`); text += l.text; from = l.next; } catch (_) { /* journal plus tard */ }
+    if (!dlg.open || $('#dlgT').textContent !== 'Compilation') return;
+    $('#dlgS').hidden = false; $('#dlgS').textContent = `n°${x.number} · ${bRepo(x.repo)} · ${x.ref}`;
+    const active = x.status === 'queued' || x.status === 'running';
+    const pre = $('#bLog', b);
+    const atEnd = !pre || pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 30;
+    if (!shown || active || !$('#bLog', b)) {
+      b.innerHTML = `
+        <div class="card" style="margin-top:0"><div class="row" style="align-items:center"><span class="dot ${B_DOT[x.status] || ''}"></span><b class="grow">${esc(B_STATUS[x.status] || x.status)}${x.duration != null ? ' en ' + bDur(x.duration) : ''}</b><span class="badge">${esc(bTarget(x))}</span></div>
+          ${x.commit ? `<p class="hint" style="margin:6px 0 0"><code>${esc(x.commit.slice(0, 7))}</code> ${esc(x.subject || '')}</p>` : ''}
+          <p class="hint" style="margin:4px 0 0">${esc(x.agentName)} · ${esc(x.kind || 'détection du projet…')} · ${esc(x.trigger)} · ${esc(when(x.createdAt))}</p>
+          ${x.error && x.status === 'failed' ? `<p class="hint err" style="margin:8px 0 0">${esc(x.error)}</p>` : ''}</div>
+        ${x.artifacts && x.artifacts.length ? `<div class="card"><h3>${ic('check')}Fichiers produits</h3>${x.artifacts.map((a, i) => `<div class="row" style="align-items:center;margin-top:8px"><div class="grow"><b style="font:13px var(--mono);overflow-wrap:anywhere">${esc(a.name)}</b><div class="hint" style="margin:0">${fmtSize(a.size)}${a.unsigned ? ' · non signé' : ''}</div></div>
+            ${a.name.endsWith('.apk') && APP && APP.installApk ? `<button class="btn sm primary" data-inst="${i}">${ic('play')}Installer</button>` : ''}<button class="btn sm" data-dl="${i}">${ic('upload')}Enregistrer</button></div>`).join('')}
+          ${x.target === 'ios' ? '<p class="hint" style="margin:8px 0 0">Un iPhone installe une IPA par TestFlight, Xcode ou Apple Configurator (pas depuis Android).</p>' : ''}</div>` : ''}
+        <div class="list" style="margin-bottom:12px">${(x.steps || []).map((s) => `<div class="item" style="cursor:default;padding:9px 14px"><span class="dot ${B_DOT[s.status] || ''}"></span><div class="grow"><div class="title" style="font-size:13.5px">${esc(s.label)}</div></div><span class="hint" style="margin:0">${s.duration != null ? bDur(s.duration) : esc(B_STATUS[s.status] || '')}</span></div>`).join('') || '<p class="hint" style="padding:10px 14px;margin:0">En attente de l’ordinateur…</p>'}</div>
+        <pre id="bLog"></pre>
+        <div class="actions" style="margin-top:10px">${active ? `<button class="btn" id="bCancel">${ic('stop')}Annuler</button>` : `<button class="btn" id="bAgain">${ic('restart')}Relancer</button>`}<span class="grow"></span>${active ? '' : `<button class="icon" id="bDel" aria-label="Supprimer">${ic('trash')}</button>`}</div>`;
+      shown = true;
+      const p = $('#bLog', b); p.textContent = stripAnsi(text.length > 400000 ? text.slice(-400000) : text);
+      if (atEnd) p.scrollTop = p.scrollHeight;
+      b.querySelectorAll('[data-inst],[data-dl]').forEach((btn) => { btn.onclick = () => act(btn, () => buildArtifact(agent, id, x.artifacts[Number(btn.dataset.inst ?? btn.dataset.dl)], btn.dataset.inst != null), (m) => m); });
+      $('#bCancel', b) && ($('#bCancel', b).onclick = (e) => act(e.currentTarget, () => api('POST', `/api/build-agents/${agent}/builds/${id}/cancel`), 'Annulation…').then(draw));
+      $('#bAgain', b) && ($('#bAgain', b).onclick = (e) => act(e.currentTarget, () => api('POST', `/api/build-agents/${agent}/builds`, { repo: x.repo, ref: x.ref, target: x.target, variant: x.variant, format: x.format, method: x.method, upload: x.upload, scheme: x.scheme }), (y) => `Compilation n°${y.number} lancée`).then((y) => { if (y) openBuild(y.agent, y.id); }));
+      $('#bDel', b) && ($('#bDel', b).onclick = () => { if (confirm('Supprimer cette compilation et ses fichiers sur l’ordinateur ?')) act(null, () => api('DELETE', `/api/build-agents/${agent}/builds/${id}`), 'Supprimée').then(() => openBuilds()); });
+    }
+    if (!active) clearInterval(dlgTimer);
+  };
+  await draw(); dlgTimer = setInterval(draw, 2000);
+}
+
 // ---------- assistant IA : réglages ----------
 async function openAiSettings() {
   const b = sheet('Assistant IA', '<p class="hint">…</p>', { icon: `<span class="av node">${ic('zap')}</span>`, sub: 'diagnostic des plantages' });
@@ -3391,7 +3568,7 @@ $('#btnNav').onclick = () => navOpen(true);
 shade.onclick = () => navOpen(false);
 nav.querySelectorAll('.ni,.nh').forEach((x, i) => x.style.setProperty('--i', i));
 const NAV = { langs: openLanguages, addApp: () => openAddNode(), addOther: () => openAddNode(), apps: () => {}, terminal: () => xOpen(null), addNode: () => openAddNode(), addPy: () => openAddNode(), addCt: () => openAddContainer(), containers: openContainers, alerts: openAlerts, db: openDatabases, net: openNetwork, internet: openInternet, git: openGitSettings, backups: openBackups, journal: openJournal, system: openSystem, add: openAdd,
-  catalog: openCatalog, addStack: () => openAddStack(), stacks: openStacks, proxy: openProxy, status: openStatusPage, devices: openDevices, power: openPower, ai: openAiSettings,
+  catalog: openCatalog, addStack: () => openAddStack(), stacks: openStacks, proxy: openProxy, status: openStatusPage, devices: openDevices, builds: openBuilds, power: openPower, ai: openAiSettings,
   updateAll: () => act(null, () => api('POST', '/api/update-all'), (r) => Object.entries(r).map(([k, v]) => `${k} : ${v.error ? 'erreur' : v.updated ? 'mise à jour' : 'à jour'}`).join(' · ') || 'Aucune app Git') };
 nav.addEventListener('click', (e) => {
   const b = e.target.closest('[data-go]'); if (!b) return;

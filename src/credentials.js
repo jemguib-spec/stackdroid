@@ -70,6 +70,16 @@ async function githubRepos() {
   }));
 }
 
+/** Branches d'un dépôt GitHub (owner/repo), branche par défaut en premier. */
+async function githubBranches(fullName) {
+  const acc = getAccount('github.com');
+  if (!acc) throw Object.assign(new Error('Aucun compte GitHub connecté'), { status: 400 });
+  if (!/^[\w.-]+\/[\w.-]+$/.test(String(fullName))) throw Object.assign(new Error('Dépôt invalide'), { status: 400 });
+  const [repo, list] = await Promise.all([githubApi(acc.token, `/repos/${fullName}`), githubApi(acc.token, `/repos/${fullName}/branches?per_page=100`)]);
+  const names = list.map((b) => b.name);
+  return [repo.default_branch, ...names.filter((n) => n !== repo.default_branch)].filter(Boolean);
+}
+
 /** Crée un dépôt sur le compte GitHub connecté (pour publier une app créée sur le téléphone). */
 async function githubCreateRepo({ name, private: priv = true, description } = {}) {
   const acc = getAccount('github.com');
@@ -87,4 +97,4 @@ async function githubCreateRepo({ name, private: priv = true, description } = {}
   return { fullName: j.full_name, cloneUrl: j.clone_url, htmlUrl: j.html_url, private: j.private, defaultBranch: j.default_branch };
 }
 
-module.exports = { load, getAccount, publicAccounts, addAccount, removeAccount, githubRepos, githubCreateRepo, FILE };
+module.exports = { load, getAccount, publicAccounts, addAccount, removeAccount, githubRepos, githubBranches, githubCreateRepo, FILE };

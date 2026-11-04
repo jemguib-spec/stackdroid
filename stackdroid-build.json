@@ -1,0 +1,22 @@
+{
+  "env": {
+    "VERSION_CODE": "${SB_VERSION_CODE}",
+    "DROIDNODE_KEYSTORE": "${SB_KEYSTORE}",
+    "DROIDNODE_KEYSTORE_PASSWORD": "${SB_KEYSTORE_PASSWORD}",
+    "DROIDNODE_KEY_ALIAS": "${SB_KEY_ALIAS}"
+  },
+  "android": {
+    "sign": true,
+    "steps": [
+      { "label": "Dépendances embarquées (isomorphic-git, SDK IA)", "run": "rm -rf node_modules && npm ci --omit=dev && rm -rf node_modules/@anthropic-ai/sdk/src && find node_modules/@anthropic-ai/sdk \\( -name '*.d.ts' -o -name '*.d.mts' -o -name '*.mjs' -o -name '*.map' \\) -delete" },
+      { "label": "npm embarqué", "run": "npm pack npm@10.9.9 --silent && mkdir -p node_modules/npm && tar -xzf npm-10.9.9.tgz -C node_modules/npm --strip-components=1 && rm npm-10.9.9.tgz" },
+      { "label": "Node.js pour Android (paquets Termux)", "run": "for a in 'aarch64 arm64-v8a' 'arm armeabi-v7a' 'x86_64 x86_64'; do set -- $a; python3 scripts/termux-node.py $1 android/app/termux/$2 || exit 1; done" },
+      { "label": "PostgreSQL", "run": "for a in 'aarch64 arm64-v8a' 'arm armeabi-v7a' 'x86_64 x86_64'; do set -- $a; python3 scripts/termux-postgres.py $1 android/app/termux/$2/libpgbundle.so || exit 1; done" },
+      { "label": "proot (conteneurs)", "optional": true, "run": "for a in 'aarch64 arm64-v8a' 'arm armeabi-v7a' 'x86_64 x86_64'; do set -- $a; python3 scripts/termux-proot.py $1 android/app/termux/$2/libprootbundle.so || echo \"proot indisponible pour $2\"; done" },
+      { "label": "Python", "optional": true, "run": "for a in 'aarch64 arm64-v8a' 'arm armeabi-v7a' 'x86_64 x86_64'; do set -- $a; python3 scripts/termux-python.py $1 android/app/termux/$2/libpybundle.so || echo \"Python indisponible pour $2\"; done" },
+      { "label": "cloudflared (tunnels)", "optional": true, "run": "for a in 'aarch64 arm64-v8a' 'arm armeabi-v7a' 'x86_64 x86_64'; do set -- $a; python3 scripts/termux-cloudflared.py $1 android/app/termux/$2/libcloudflared.so || echo \"cloudflared indisponible pour $2\"; done" },
+      { "label": "Gradle assembleRelease", "cwd": "android", "run": "chmod +x gradlew && ./gradlew --no-daemon --console=plain assembleRelease" }
+    ],
+    "artifacts": ["android/app/build/outputs/apk/release"]
+  }
+}

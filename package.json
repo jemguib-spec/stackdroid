@@ -1,6 +1,6 @@
 {
   "name": "stackdroid",
-  "version": "1.8.2",
+  "version": "1.9.0",
   "description": "Installer, lancer en arrière-plan et mettre à jour (via Git) des serveurs Node.js sur Android",
   "bin": {
     "stackdroid": "src/cli.js",
@@ -10,7 +10,7 @@
   "scripts": {
     "start": "node src/server.js",
     "build:editor": "node scripts/build-editor.js",
-    "test": "node test/smoke.js && node test/auth.js && node test/network.js && node test/port.js && node test/install-failure.js && node test/compat.js && node test/terminal.js && node test/postgres.js && node test/units.js && node test/files.js && node test/dbexplorer.js && node test/github-hooks.js && node test/features.js && node test/v13.js && node test/containers.js && node test/web.js && node test/pty.js && node test/python.js && node test/termux-install.js && node test/languages.js && node test/v18.js && node test/editor.js"
+    "test": "node test/smoke.js && node test/auth.js && node test/network.js && node test/port.js && node test/install-failure.js && node test/compat.js && node test/terminal.js && node test/postgres.js && node test/units.js && node test/files.js && node test/dbexplorer.js && node test/github-hooks.js && node test/features.js && node test/v13.js && node test/containers.js && node test/web.js && node test/pty.js && node test/python.js && node test/termux-install.js && node test/languages.js && node test/v18.js && node test/editor.js && node test/builds.js"
   },
   "engines": {
     "node": ">=18"

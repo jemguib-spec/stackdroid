@@ -3,6 +3,13 @@
 Les nouveautés de chaque version de StackDroid. L'app les affiche une fois après une mise à jour
 (menu **Système → Quoi de neuf**).
 
+## 1.9.0 — 2026-11-04
+
+- **Compilations Android et iOS sur votre ordinateur** (menu **Compilations**) : choisissez un dépôt et une branche, l’ordinateur compile (agent `npx github:jemguib-spec/genapk`), l’APK revient sur le téléphone et **s’installe en un geste**. Journal en direct, étapes, annulation, notification de fin. **Aucune minute GitHub Actions consommée.**
+- Projets reconnus tout seuls : Capacitor, Expo, React Native, Flutter, Android natif (Gradle), iOS natif (Xcode). APK ou AAB, release signé avec une clé unique gardée sur l’ordinateur. iOS (sur un Mac) : IPA ou **envoi direct sur TestFlight**.
+- **Recompiler à chaque commit** d’une branche, sans webhook ni tunnel : l’ordinateur surveille la branche toutes les 5 minutes.
+- StackDroid lui-même se compile ainsi (recette `stackdroid-build.json`).
+
 ## 1.8.2 — 2026-11-03
 
 - **Assistant IA : clés Mistral et Gemini acceptées**. La longueur exacte de la clé n’est plus imposée (les formats changent) : choisissez le fournisseur, collez la clé, c’est enregistré. Guillemets, « Bearer », espaces et retours à la ligne du copier-coller sont retirés tout seuls.

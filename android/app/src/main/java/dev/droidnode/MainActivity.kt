@@ -228,13 +228,26 @@ class MainActivity : Activity() {
         /** Enregistre une sauvegarde (fichier de StackDroid) où l'utilisateur veut : Téléchargements, Drive… */
         @JavascriptInterface fun exportFile(path: String, name: String) = runOnUiThread {
             val f = File(path).canonicalFile
-            val dir = File(NodeRuntime.homeDir(this@MainActivity), "backups").canonicalPath + File.separator
-            if (!f.path.startsWith(dir) || !f.isFile) return@runOnUiThread // seulement les sauvegardes
+            val home = NodeRuntime.homeDir(this@MainActivity)
+            val dirs = listOf("backups", "builds").map { File(home, it).canonicalPath + File.separator }
+            if (dirs.none { f.path.startsWith(it) } || !f.isFile) return@runOnUiThread // seulement sauvegardes et compilations
             pendingExport = f
             val i = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                 .setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, name)
             @Suppress("DEPRECATION")
             runCatching { startActivityForResult(i, REQ_EXPORT) }
+        }
+        /** Installe un APK compilé sur un ordinateur (onglet Compilations), rangé dans files/droidnode/builds/. */
+        @JavascriptInterface fun installApk(path: String) = runOnUiThread {
+            val f = File(path).canonicalFile
+            val dir = File(NodeRuntime.homeDir(this@MainActivity), "builds").canonicalPath + File.separator
+            if (!f.path.startsWith(dir) || !f.isFile || !f.name.endsWith(".apk")) return@runOnUiThread
+            val uri = Uri.parse("content://$packageName.apk/${Uri.encode(f.name)}")
+            val i = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { startActivity(i) }.onFailure {
+                Toast.makeText(this@MainActivity, "Installation impossible : ${it.message}", Toast.LENGTH_LONG).show()
+            }
         }
         /** Choisit un fichier de sauvegarde ; la réponse arrive dans window.dnImported(json). */
         @JavascriptInterface fun importFile() = runOnUiThread {
