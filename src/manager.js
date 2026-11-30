@@ -14,6 +14,7 @@ const sources = require('./sources');
 const native = require('./native');
 const credentials = require('./credentials');
 const containers = require('./containers');
+const dockerfileMod = require('./dockerfile');
 const pyrt = require('./python');
 const tc = require('./toolchains');
 const listening = require('./listening');
@@ -36,6 +37,8 @@ const EDITABLE = ['container', 'script', 'build', 'port', 'env', 'secrets', 'aut
 const UPLOADS_DIR = path.join(HOME, 'uploads');
 const UPLOAD_RE = /^[a-f0-9]{16}\.(zip|tgz|tar\.gz|tar)$/;
 const SOURCE_TYPES = ['archive', 'url', 'npm', 'local'];
+/** Dossier lisible par StackDroid (dossier du téléphone monté dans un conteneur : autorisation Android). */
+const readable = (p) => { try { fs.accessSync(p, fs.constants.R_OK); return true; } catch (_) { return false; } };
 const DEPS_RE = /(^|\/)(package(-lock)?\.json|npm-shrinkwrap\.json|requirements\.txt|pyproject\.toml|setup\.py|Pipfile)$/;
 const MASK = '••••••';
 const ENV_KEY = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -233,7 +236,7 @@ class Manager {
     // une app dont l'installation a échoué peut être ajoutée à nouveau sous le même nom
     if (this.apps[name] && this.apps[name].installError) await this.remove(name, true);
     if (this.apps[name]) throw Object.assign(new Error(`L'app « ${name} » existe déjà`), { status: 409 });
-    if (opts.image) return this.addContainer(opts);
+    if (opts.image || opts.containerBuild) return this.addContainer(opts);
     const source = this.sourceFrom(opts);
     if (!repo && !dir && !opts.template && !source) throw Object.assign(new Error('Il faut une URL Git (repo), une archive, un paquet npm, un dossier ou un modèle'), { status: 400 });
 
@@ -1356,13 +1359,14 @@ class Manager {
     const c = app.container; const img = c.image || {};
     return {
       ref: c.ref, cmd: c.cmd || null, entrypoint: c.entrypoint || null, user: c.user || null, volumes: c.volumes || [], mainPort: c.mainPort || null,
+      build: c.build ? { repo: c.build.repo || null, branch: c.build.branch || null, dir: c.build.dir || null, dockerfile: c.build.dockerfile, context: c.build.context, target: c.build.target || null, commit: c.build.commit || null } : null,
       image: c.image ? {
         digest: img.digest, platform: img.platform, size: img.size, created: img.created, pulledAt: img.pulledAt,
         title: img.title, description: img.description, url: img.url, layers: (img.layers || []).length,
         entrypoint: img.entrypoint, cmd: img.cmd, workdir: img.workdir, user: img.user, exposed: img.exposed || [], volumes: img.volumes || [],
       } : null,
       command: c.image ? containers.describe(app) : null,
-      mounts: containers.volumes(app).map((v) => ({ guest: v.guest, host: v.host, named: v.named })),
+      mounts: containers.volumes(app).map((v) => ({ guest: v.guest, host: v.host, named: v.named, ...(v.named ? {} : { ok: readable(v.host) }) })),
       declaredPorts: containers.ports(app),
       ready: containers.ready(app),
       interactive: c.image ? containers.interactive(app) : false,
@@ -1370,11 +1374,17 @@ class Manager {
     };
   }
 
-  /** Nouveau conteneur : options { name, image, port, cmd, entrypoint, user, volumes, env, start, autostart }. */
+  /**
+   * Nouveau conteneur : options { name, image, port, cmd, entrypoint, user, volumes, env, start, autostart }.
+   * containerBuild (au lieu de image) : image construite sur le téléphone à partir d'un Dockerfile,
+   * { repo, branch, dockerfile, context, target, args } (dépôt Git cloné dans <app>/src) ou
+   * { dir, dockerfile, context, … } (dossier déjà présent : service « build: » d'une stack).
+   */
   async addContainer(opts) {
     const { name } = opts;
     if (!containers.available()) throw Object.assign(new Error('Conteneurs indisponibles sur cet appareil (proot introuvable)'), { status: 503 });
-    const ref = containers.parseRef(opts.image);
+    const build = opts.containerBuild ? this.normalizeBuild(opts.containerBuild) : null;
+    const ref = build ? { name: build.repo ? `git:${build.repo.replace(/^https:\/\//, '').replace(/\.git$/, '')}${build.branch ? '#' + build.branch : ''}` : `build:${path.basename(build.dir)}` } : containers.parseRef(opts.image);
     const target = path.join(APPS_DIR, name);
     // un dossier qui ne contient que des volumes (restauration d'une sauvegarde) est réutilisé
     if (fs.existsSync(target) && fs.readdirSync(target).some((x) => x !== 'volumes')) throw Object.assign(new Error(`Le dossier ${target} existe déjà`), { status: 409 });
@@ -1385,7 +1395,7 @@ class Manager {
       autostart: !!opts.autostart, autorestart: opts.autorestart !== false,
       autoUpdate: Number(opts.autoUpdate) || 0, createdAt: new Date().toISOString(),
       container: {
-        ref: ref.name, image: null, cmd: opts.cmd ? String(opts.cmd) : null, entrypoint: opts.entrypoint ? String(opts.entrypoint) : null,
+        ref: ref.name, image: null, ...(build ? { build } : {}), cmd: opts.cmd ? String(opts.cmd) : null, entrypoint: opts.entrypoint ? String(opts.entrypoint) : null,
         user: opts.user ? String(opts.user) : null, volumes: lines(opts.volumes), mainPort: Number(opts.port) || null,
         ...(opts.workdir ? { workdir: String(opts.workdir) } : {}),
         // stack : noms des autres services (→ 127.0.0.1 dans /etc/hosts) et hôtes ajoutés (extra_hosts)
@@ -1399,7 +1409,7 @@ class Manager {
     };
     this.save();
     bus.changed(name);
-    await this.withBusy(name, 'téléchargement de l’image', () => this.containerSetup(name));
+    await this.withBusy(name, build ? 'construction de l’image' : 'téléchargement de l’image', () => this.containerSetup(name));
     this.scheduleAutoUpdate(name);
     if (opts.start) await this.start(name);
     return this.view(name);
@@ -1414,8 +1424,11 @@ class Manager {
     const rootfs = containers.rootfsOf(app);
     try {
       fs.mkdirSync(app.dir, { recursive: true });
-      let info = null;
-      if (!c.image || refresh) {
+      let info = null; let built = null;
+      const tmp = path.join(app.dir, 'rootfs.new');
+      if (c.build) {
+        built = await this.buildImage(name, tmp, { pull: refresh });
+      } else if (!c.image || refresh) {
         this.sys(name, `Image ${c.ref} : lecture du registre`);
         info = await containers.inspect(c.ref);
         this.sys(name, `Variante ${info.platform} · ${info.layers.length} couche(s) · ${containers.fmt(info.size)} compressés`);
@@ -1424,15 +1437,17 @@ class Manager {
         // couches effacées du cache (nettoyage) : retéléchargées à l'identique
         await containers.pullLayers({ ref: containers.parseRef(c.ref), layers: c.image.layers }, { log: (m) => this.sys(name, m) });
       }
-      const layers = info ? info.layers : c.image.layers;
-      const tmp = path.join(app.dir, 'rootfs.new');
-      this.sys(name, 'Création du système de fichiers du conteneur');
-      await containers.buildRootfs({ layers }, tmp, { log: (m) => this.sys(name, m) });
+      if (!built) {
+        const layers = info ? info.layers : c.image.layers;
+        this.sys(name, 'Création du système de fichiers du conteneur');
+        await containers.buildRootfs({ layers }, tmp, { log: (m) => this.sys(name, m) });
+      }
       const wasRunning = !!this.runtime(name).child;
       if (wasRunning) await this.stop(name);
       containers.rmrf(rootfs);
       fs.renameSync(tmp, rootfs);
-      if (info) { if (c.image && c.image.digest !== info.digest) c.previousDigest = c.image.digest; c.image = containers.imageConf(info); }
+      const image = built || (info ? containers.imageConf(info) : null);
+      if (image) { if (c.image && c.image.digest !== image.digest) c.previousDigest = c.image.digest; c.image = image; }
       containers.seedVolumes(app, rootfs);
       if (app.installError) delete app.installError;
       this.save();
@@ -1441,6 +1456,8 @@ class Manager {
       return { digest: c.image.digest };
     } catch (err) {
       containers.rmrf(path.join(app.dir, 'rootfs.new'));
+      containers.rmrf(path.join(app.dir, 'build.tmp'));
+      if (err.output && !String(err.message).includes(err.output)) this.sys(name, `Dernières lignes :\n${err.output}`);
       this.sys(name, `ÉCHEC de la création du conteneur : ${err.message}`);
       this.event(name, 'install-failed', `Conteneur « ${name} » : ${err.message}`, { level: 'error', notify: true });
       app.installError = err.message;
@@ -1459,6 +1476,7 @@ class Manager {
   /** Nouvelle version de l'image publiée ? Téléchargée, conteneur recréé (volumes gardés) et relancé. */
   async updateContainer(name, { force = false, auto = false } = {}) {
     const app = this.get(name); const c = app.container;
+    if (c.build) return this.updateBuiltContainer(name, { force, auto });
     return this.withBusy(name, 'mise à jour de l’image', async () => {
       const info = await containers.inspect(c.ref);
       const from = c.image ? c.image.digest : null;
@@ -1475,12 +1493,130 @@ class Manager {
     });
   }
 
+  /** Options de construction (Dockerfile) vérifiées : chemins relatifs, sans sortie du dossier source. */
+  normalizeBuild(b) {
+    if (!b || typeof b !== 'object') throw Object.assign(new Error('Construction : options manquantes'), { status: 400 });
+    const rel = (p, def) => {
+      const v = path.posix.normalize(String(p || def).trim().replace(/\\/g, '/')).replace(/^\/+/, '').replace(/\/+$/, '') || '.';
+      if (v === '..' || v.startsWith('../')) throw Object.assign(new Error(`Chemin hors du dépôt : ${p}`), { status: 400 });
+      return v;
+    };
+    const out = {};
+    if (b.repo) {
+      out.repo = git.normalizeUrl(b.repo);
+      if (b.branch) out.branch = String(b.branch).trim();
+    } else if (b.dir) {
+      out.dir = path.resolve(String(b.dir));
+    } else throw Object.assign(new Error('Construction : il faut un dépôt Git (repo) ou un dossier (dir)'), { status: 400 });
+    out.context = rel(b.context, '.');
+    out.dockerfile = rel(b.dockerfile, path.posix.join(out.context, 'Dockerfile'));
+    if (b.target) out.target = String(b.target).trim();
+    if (b.args && typeof b.args === 'object' && Object.keys(b.args).length) out.args = Object.fromEntries(Object.entries(b.args).map(([k, v]) => [String(k), String(v)]));
+    if (b.commit) out.commit = String(b.commit);
+    return out;
+  }
+
+  /** Dossier du code à construire : clone du dépôt (<app>/src) ou dossier donné. */
+  buildSource(app) {
+    const b = app.container.build;
+    return b.repo ? path.join(app.dir, 'src') : b.dir;
+  }
+
+  /**
+   * Construit l'image du conteneur à partir du Dockerfile (dépôt cloné si besoin, git pull si pull) dans
+   * dest. Renvoie la configuration d'image (comme containers.imageConf).
+   */
+  async buildImage(name, dest, { pull = false } = {}) {
+    const app = this.get(name); const b = app.container.build;
+    const src = this.buildSource(app);
+    if (b.repo) {
+      if (!(await git.isRepo(src))) {
+        containers.rmrf(src);
+        this.sys(name, `git clone ${b.repo}${b.branch ? ` (branche ${b.branch})` : ''}`);
+        await git.clone(b.repo, src, b.branch);
+      } else if (pull) {
+        this.sys(name, 'git pull');
+        await git.pull(src);
+      }
+      b.commit = await git.head(src);
+      this.sys(name, `Commit ${b.commit.slice(0, 7)} : ${(await git.subject(src, b.commit).catch(() => '')) || ''}`.trim());
+    }
+    if (!fs.existsSync(src)) throw Object.assign(new Error(`Dossier du code introuvable : ${src}`), { status: 409 });
+    const inside = (rel) => {
+      const p = path.resolve(src, rel);
+      if (p !== src && !p.startsWith(src + path.sep)) throw Object.assign(new Error(`Chemin hors du dépôt : ${rel}`), { status: 400 });
+      return p;
+    };
+    const dockerfile = inside(b.dockerfile); const context = inside(b.context);
+    if (!fs.existsSync(dockerfile)) {
+      const found = dockerfileMod.detect(dockerfileMod.listFiles(src));
+      let msg = `Pas de ${b.dockerfile} dans ${b.repo ? 'le dépôt' : src}`;
+      if (found.dockerfiles.length) msg += ` (Dockerfile trouvés : ${found.dockerfiles.slice(0, 5).join(', ')} : choisissez-en un)`;
+      else if (found.composes.length) msg += ` : il contient ${found.composes[0]}, créez plutôt une stack depuis ce dépôt`;
+      else msg += ' : ajoutez un Dockerfile au dépôt, ou ajoutez ce code comme une app (Node.js, Python…)';
+      throw Object.assign(new Error(msg), { status: 422 });
+    }
+    this.sys(name, `Construction de l’image : ${b.dockerfile}${b.context !== '.' ? ` (dossier ${b.context})` : ''}${b.target ? `, étape ${b.target}` : ''}`);
+    const t0 = Date.now();
+    const r = await dockerfileMod.build({
+      context, dockerfile, target: b.target || null, args: b.args || {}, dest, work: path.join(app.dir, 'build.tmp'),
+      log: (m) => this.sys(name, m), output: (m) => this.log(name, `${m}\n`),
+    });
+    for (const w of r.warnings) this.sys(name, `Attention : ${w}`);
+    this.sys(name, `Image construite en ${Math.round((Date.now() - t0) / 1000)} s (${r.steps} étape(s), base ${r.from || '—'})`);
+    const lab = r.config.labels || {};
+    const id = b.commit || crypto.createHash('sha256').update(fs.readFileSync(dockerfile)).digest('hex');
+    return {
+      ref: app.container.ref, digest: b.commit ? `commit:${id}` : `sha256:${id}`, platform: (({ os, architecture, variant }) => `${os}/${architecture}${variant ? '/' + variant : ''}`)(containers.platform()),
+      size: r.size, created: new Date().toISOString(), layers: r.layers, built: true, from: r.from, commit: b.commit || null,
+      env: r.config.env, entrypoint: r.config.entrypoint, cmd: r.config.cmd, workdir: r.config.workdir, user: r.config.user,
+      exposed: r.config.exposed, volumes: r.config.volumes,
+      title: lab['org.opencontainers.image.title'] || null, description: lab['org.opencontainers.image.description'] || null,
+      url: lab['org.opencontainers.image.source'] || lab['org.opencontainers.image.url'] || (b.repo || null),
+      pulledAt: new Date().toISOString(),
+    };
+  }
+
+  /** Conteneur construit depuis Git : nouveaux commits ? git pull, reconstruction, relance (volumes gardés). */
+  async updateBuiltContainer(name, { force = false, auto = false } = {}) {
+    const app = this.get(name); const c = app.container; const b = c.build;
+    return this.withBusy(name, 'mise à jour depuis Git', async () => {
+      const src = this.buildSource(app);
+      let from = b.commit || null; let to = from;
+      if (b.repo && (await git.isRepo(src))) {
+        await git.fetch(src);
+        to = await git.upstreamHead(src) || from;
+        if (!force && to === from && containers.ready(app)) {
+          if (!auto) this.sys(name, `Dépôt déjà à jour (${(from || '').slice(0, 7)})`);
+          return { updated: false };
+        }
+        if (to !== from) this.sys(name, `Nouveau commit : ${(from || '—').slice(0, 7)} → ${(to || '').slice(0, 7)}`);
+      } else if (!force && containers.ready(app)) {
+        if (!auto) this.sys(name, 'Rien à mettre à jour (pas de dépôt Git) : utilisez « Recréer » pour reconstruire');
+        return { updated: false };
+      }
+      await this.containerSetup(name, { refresh: true });
+      const r = containers.prune(this.apps);
+      if (r.removed) this.sys(name, `Anciennes couches effacées : ${containers.fmt(r.freed)} libérés`);
+      this.event(name, 'updated', `« ${name} » : image reconstruite${b.commit ? ` (commit ${b.commit.slice(0, 7)})` : ''}`, { level: 'info', notify: auto });
+      return { updated: true, from: (from || '').slice(0, 12), to: (b.commit || '').slice(0, 12) };
+    });
+  }
+
   /** Réglages propres au conteneur (appliqués au prochain démarrage). */
   patchContainer(app, v) {
     if (!v || typeof v !== 'object') return;
     const c = app.container;
     // autre image (ou autre étiquette) : prise en compte par « Mettre à jour l'image »
-    if (v.ref && String(v.ref).trim() !== c.ref) c.ref = containers.parseRef(v.ref).name;
+    if (v.ref && !c.build && String(v.ref).trim() !== c.ref) c.ref = containers.parseRef(v.ref).name;
+    // conteneur construit depuis Git : autre branche, autre Dockerfile, autre étape (au prochain « Mettre à jour »)
+    if (c.build && v.build && typeof v.build === 'object') {
+      const nb = this.normalizeBuild({ ...c.build, ...v.build });
+      if (c.build.repo && nb.branch !== c.build.branch) {
+        throw Object.assign(new Error('Changer de branche : créez un nouveau conteneur depuis cette branche'), { status: 400 });
+      }
+      c.build = { ...nb, ...(c.build.commit ? { commit: c.build.commit } : {}) };
+    }
     for (const k of ['cmd', 'entrypoint', 'user']) if (k in v) c[k] = v[k] == null || String(v[k]).trim() === '' ? null : String(v[k]).trim();
     if ('volumes' in v) {
       const list = (Array.isArray(v.volumes) ? v.volumes : String(v.volumes || '').split('\n')).map((x) => String(x).trim()).filter(Boolean);

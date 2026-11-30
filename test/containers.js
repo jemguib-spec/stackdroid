@@ -120,6 +120,22 @@ function hostShell() {
   }
   assert.deepStrictEqual(containers.splitArgs(`sh -c "echo 'a b' \\"c\\"" ''`), ['sh', '-c', `echo 'a b' "c"`, '']);
 
+  // --- Dockerfile : lecture, variables, .dockerignore ---
+  const dfm = require('../src/dockerfile');
+  const df = dfm.parse('ARG V=1\nFROM alpine:${V} AS b\n# commentaire\nRUN a \\\n  # au milieu\n  && b\nCOPY --from=b --chmod=644 x /y\nRUN <<-EOT\n\techo hi\n\tEOT\nCMD ["x", "y"]\n');
+  assert.strictEqual(df.args.length, 1);
+  assert.deepStrictEqual([df.stages[0].from, df.stages[0].name], ['alpine:${V}', 'b']);
+  assert.deepStrictEqual(df.stages[0].steps.map((x) => x.cmd), ['RUN', 'COPY', 'RUN', 'CMD']);
+  assert.strictEqual(df.stages[0].steps[0].args, 'a   && b');
+  assert.deepStrictEqual(df.stages[0].steps[1].flags, { from: 'b', chmod: '644' });
+  assert.strictEqual(df.stages[0].steps[2].heredocs[0].body, 'echo hi\n');
+  assert.deepStrictEqual(df.stages[0].steps[3].json, ['x', 'y']);
+  assert.strictEqual(dfm.expand('${A:-def}/${B:+alt}/$C/\\$D', { B: 'x', C: 'c' }), 'def/alt/c/$D');
+  assert.deepStrictEqual(dfm.pairs('A=1 B="deux mots" C=$A', { A: 'z' }), [['A', '1'], ['B', 'deux mots'], ['C', 'z']]);
+  assert.deepStrictEqual(dfm.pairs('PATH /x:$PATH', { PATH: '/bin' }), [['PATH', '/x:/bin']]);
+  assert.throws(() => dfm.parse('RUN x'), /avant le premier FROM/);
+  assert.deepStrictEqual(dfm.detect(['a/node_modules/x/Dockerfile', 'api/Dockerfile', 'Dockerfile.dev', 'Dockerfile', 'docker-compose.yml', 'app.dockerfile']).dockerfiles, ['Dockerfile', 'app.dockerfile', 'Dockerfile.dev', 'api/Dockerfile']);
+
   // --- image de test ---
   const shell = hostShell();
   const reg = await registry({
@@ -257,6 +273,114 @@ function hostShell() {
     await m.remove('demo', true);
     assert.ok(!fs.existsSync(path.join(process.env.DROIDNODE_HOME, 'apps/demo')));
     assert.strictEqual(containers.cacheSize().layers, 0, 'couches inutilisées effacées');
+
+    // --- conteneur construit depuis un dépôt Git (Dockerfile multi-étapes), puis monté sur un dossier du « téléphone » ---
+    const gitserver = require('./gitserver');
+    const gitm = require('../src/git');
+    const dockerfile = require('../src/dockerfile');
+    const work = path.join(tmp, 'gitwork'); const bareRoot = path.join(tmp, 'bare');
+    fs.mkdirSync(path.join(work, 'src'), { recursive: true }); fs.mkdirSync(bareRoot);
+    const put = (f, t) => { fs.mkdirSync(path.dirname(path.join(work, f)), { recursive: true }); fs.writeFileSync(path.join(work, f), t); };
+    put('Dockerfile', [
+      '# syntax=docker/dockerfile:1',
+      'ARG BASE',
+      'FROM ${BASE} AS builder',
+      'ARG WHO=salut',
+      'ENV APP_HOME=/opt/app \\',
+      '    MODE=prod',
+      'WORKDIR $APP_HOME',
+      'COPY src/ ./src/',
+      'COPY *.txt ./',
+      'RUN echo "built-$WHO-$MODE" > built.txt && read l < src/a.js && echo "$l" > copy.js',
+      'RUN <<EOF',
+      'echo heredoc > /opt/app/here.txt',
+      'EOF',
+      'COPY <<EOF /opt/app/conf.ini',
+      'x=1',
+      'EOF',
+      '',
+      'FROM ${BASE}',
+      'COPY --from=builder /opt/app /app',
+      'COPY --chmod=755 run.sh /usr/local/bin/run',
+      'ADD archive.tar.gz /arch/',
+      'EXPOSE 3000',
+      'VOLUME /store',
+      'WORKDIR /app',
+      'CMD ["/bin/sh", "/usr/local/bin/run"]',
+    ].join('\n'));
+    put('src/a.js', 'console.log(1)\n');
+    put('notes.txt', 'notes'); put('secret.txt', 'secret'); put('.dockerignore', 'secret.txt\n');
+    put('run.sh', 'read b < /app/built.txt; read h < /app/here.txt; read n < /app/notes.txt; echo "run: $b $h $n $(pwd)"; echo arch: /arch/*; [ -e /app/secret.txt ] && echo LEAK; read p < /mnt/phone/hello.txt 2>/dev/null && echo "phone: $p"; echo v1\n');
+    fs.writeFileSync(path.join(work, 'archive.tar.gz'), zlib.gzipSync(tar([{ name: 'inside.txt', data: 'tar' }])));
+    put('docker/Dockerfile.alt', 'FROM scratch\n');
+    put('compose.yaml', 'services:\n  web:\n    build:\n      context: .\n      args:\n        BASE: ' + ref + '\n    command: /bin/sh -c "echo stack-built; read b < /app/built.txt; echo $$b"\n');
+    const gitc = (...a) => execFileSync('git', ['-C', work, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a]);
+    gitc('init', '-q', '-b', 'main'); gitc('add', '-A'); gitc('commit', '-qm', 'init');
+    const bare = gitserver.publish(bareRoot, 'proj', work);
+    const gsrv = await gitserver.start(bareRoot);
+    try {
+      // analyse sans clone : Dockerfiles, compose, ports annoncés
+      const sc = await gitm.scan(gsrv.url('proj'), { tmp: path.join(tmp, 'scan'), read: (f) => dockerfile.detect(f).dockerfiles });
+      const found = dockerfile.detect(sc.files);
+      assert.deepStrictEqual(found.dockerfiles, ['Dockerfile', 'docker/Dockerfile.alt']);
+      assert.deepStrictEqual(found.composes, ['compose.yaml']);
+      assert.deepStrictEqual(dockerfile.summary(sc.contents.Dockerfile).ports, [3000]);
+      assert.ok(!fs.existsSync(path.join(tmp, 'scan')), 'clone d\'analyse effacé');
+
+      const g = await m.add({ name: 'gitct', containerBuild: { repo: gsrv.url('proj'), args: { BASE: ref } }, autorestart: false, start: true });
+      assert.strictEqual(g.container.ready, true);
+      assert.ok(g.container.build && g.container.build.commit, 'commit noté');
+      assert.deepStrictEqual(g.container.image.exposed, ['8080/tcp', '80/tcp', '53/udp', '3000/tcp'], 'ports de l\'image de base + EXPOSE');
+      assert.deepStrictEqual(g.container.mounts.map((x) => x.guest), ['/data', '/store']);
+      const glogs = async (re) => { for (let i = 0; i < 50; i++) { const l = m.readLogs('gitct'); if (re.test(l)) return l; await new Promise((ok) => setTimeout(ok, 100)); } throw new Error(m.readLogs('gitct')); };
+      const out1 = await glogs(/run: built-salut-prod heredoc notes \/app/);
+      assert.match(out1, /arch: \/arch\/inside\.txt/, 'ADD décompresse l\'archive');
+      assert.doesNotMatch(out1, /LEAK/, '.dockerignore respecté');
+      assert.match(out1, /Étape \d+\/\d+ : RUN/);
+      const rootfs = containers.rootfsOf(m.apps.gitct);
+      assert.strictEqual(fs.readFileSync(path.join(rootfs, 'app/conf.ini'), 'utf8'), 'x=1\n');
+      assert.strictEqual(fs.statSync(path.join(rootfs, 'usr/local/bin/run')).mode & 0o777, 0o755);
+      await m.stop('gitct');
+
+      // dossier du téléphone monté dans le conteneur
+      const phone = path.join(tmp, 'phone'); fs.mkdirSync(phone); fs.writeFileSync(path.join(phone, 'hello.txt'), 'coucou\n');
+      const hl = require('../src/hostfs').list(tmp);
+      assert.ok(hl.dirs.some((d) => d.name === 'phone'));
+      m.update_config('gitct', { container: { volumes: `${phone}:/mnt/phone` } });
+      assert.deepStrictEqual(m.view('gitct').container.mounts.find((x) => x.guest === '/mnt/phone'), { guest: '/mnt/phone', host: phone, named: false, ok: true });
+      await m.start('gitct');
+      await glogs(/phone: coucou/);
+      await m.stop('gitct');
+
+      // nouveau commit : « Mettre à jour » reconstruit
+      assert.deepStrictEqual(await m.updateContainer('gitct'), { updated: false });
+      put('run.sh', 'echo v2-after-pull\n'); gitc('commit', '-qam', 'v2'); gitc('push', '-q', bare, 'main');
+      const up = await m.updateContainer('gitct');
+      assert.strictEqual(up.updated, true);
+      await m.start('gitct');
+      await glogs(/v2-after-pull/);
+      await m.stop('gitct');
+      assert.ok(fs.existsSync(path.join(m.apps.gitct.dir, 'volumes/store')), 'volume gardé');
+
+      // Dockerfile absent : message clair (autres Dockerfiles proposés)
+      await assert.rejects(m.add({ name: 'gitbad', containerBuild: { repo: gsrv.url('proj'), dockerfile: 'nope/Dockerfile' } }), /Dockerfile trouvés : Dockerfile, docker\/Dockerfile\.alt/);
+      await m.remove('gitbad', true);
+
+      // stack depuis le dépôt : le service « build: » est construit sur le téléphone
+      const { Stacks } = require('../src/stacks');
+      const stacks = new Stacks(m);
+      const sv = await stacks.create({ name: 'gst', repo: gsrv.url('proj'), start: false });
+      assert.strictEqual(sv.git.file, 'compose.yaml');
+      await stacks.creating;
+      assert.strictEqual(stacks.view('gst').state, 'ready', stacks.view('gst').error);
+      assert.ok(m.apps['gst-web'].container.build, 'service construit');
+      await m.start('gst-web');
+      const sl = async (re) => { for (let i = 0; i < 50; i++) { const l = m.readLogs('gst-web'); if (re.test(l)) return l; await new Promise((ok) => setTimeout(ok, 100)); } throw new Error(m.readLogs('gst-web')); };
+      await sl(/stack-built[\s\S]*built-salut-prod/);
+      await stacks.remove('gst', { files: true });
+      await m.remove('gitct', true);
+      console.log('conteneur construit depuis Git (Dockerfile) + dossier monté : OK');
+    } finally { gsrv.close(); }
     await m.shutdown();
     console.log('conteneur lancé avec proot : OK');
   } finally {

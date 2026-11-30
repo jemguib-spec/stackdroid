@@ -106,6 +106,26 @@ const clone = wrap(async (url, dir, branch) => {
   await igit.clone({ fs, http, dir, url, ref: branch || undefined, singleBranch: false, ...auth(url) });
 });
 
+/**
+ * Fichiers d'un dépôt distant sans le garder : clone léger (dernier commit, sans extraire les fichiers)
+ * dans un dossier temporaire. read(liste) → contenu des fichiers demandés. Renvoie { branch, commit, files, contents }.
+ */
+const scan = wrap(async (input, { branch = null, tmp, read = () => [] } = {}) => {
+  const url = normalizeUrl(input);
+  if (branch) checkRef(branch);
+  fs.rmSync(tmp, { recursive: true, force: true });
+  try {
+    await igit.clone({ fs, http, dir: tmp, url, ref: branch || undefined, singleBranch: true, depth: 1, noCheckout: true, ...auth(url) });
+    const commit = await igit.resolveRef({ fs, dir: tmp, ref: 'HEAD' });
+    const files = await igit.listFiles({ fs, dir: tmp, ref: 'HEAD' });
+    const contents = {};
+    for (const f of read(files).slice(0, 10)) {
+      try { contents[f] = Buffer.from((await igit.readBlob({ fs, dir: tmp, oid: commit, filepath: f })).blob).toString('utf8').slice(0, 200000); } catch (_) { /* illisible */ }
+    }
+    return { url, branch: (await igit.currentBranch({ fs, dir: tmp, fullname: false })) || branch, commit, files, contents };
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+
 async function isRepo(dir) { return fs.existsSync(path.join(dir, '.git')); }
 
 const head = (dir) => igit.resolveRef({ fs, dir, ref: 'HEAD' });
@@ -370,7 +390,7 @@ async function unpushed(dir) {
 }
 
 module.exports = {
-  normalizeUrl, probe, clone, isRepo, head, currentBranch, fetch, pull, remoteUrl, upstreamHead,
+  normalizeUrl, probe, scan, clone, isRepo, head, currentBranch, fetch, pull, remoteUrl, upstreamHead,
   aheadBehind, changedFiles, status, log, branches, checkout, resetTo, subject,
   author, changes, diff, discard, commit, push, merge, stash, stashCount, init, setRemote, unpushed, checkUrl,
 };
