@@ -720,7 +720,16 @@ function launch(app, env = {}, command = null, { raw = false } = {}) {
   if (isAndroid) binds.push(...fakeProc());
   const cg = fakeCgroup();
   if (cg) binds.push(`${cg}:/sys/fs/cgroup`);
-  for (const v of volumes(app)) { fs.mkdirSync(v.host, { recursive: true }); binds.push(`${v.host}:${v.guest}`); }
+  for (const v of volumes(app)) {
+    try { fs.mkdirSync(v.host, { recursive: true }); } catch (e) {
+      if (v.named) throw e;
+      throw err(`Dossier ${v.host} inaccessible (${e.code}) : autorisez StackDroid à lire les fichiers du téléphone, ou retirez ce dossier des volumes`, 403);
+    }
+    // dossier du téléphone (/sdcard → /storage/emulated/0) : chemin réel, et point de montage créé dans le conteneur
+    let host = v.host; try { host = fs.realpathSync(v.host); } catch (_) { /* tel quel */ }
+    try { fs.mkdirSync(within(root, v.guest.split('/'), true), { recursive: true }); } catch (_) { /* proot crée le point de montage */ }
+    binds.push(`${host}:${v.guest}`);
+  }
   for (const b of binds) args.push('-b', b);
   if (p.ports && isAndroid) args.push('-p'); // ports < 1024 → +2000 (bind, et connexions à 127.0.0.1)
   args.push('-w', c.workdir || img.workdir || '/');

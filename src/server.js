@@ -23,6 +23,8 @@ const { Scheduler } = require('./scheduler');
 const alerts = require('./alerts');
 const settings = require('./settings');
 const containers = require('./containers');
+const dockerfile = require('./dockerfile');
+const hostfs = require('./hostfs');
 const { Terminals } = require('./terminals');
 const pyrt = require('./python');
 const catalog = require('./catalog');
@@ -185,7 +187,7 @@ const routes = [
       if (!r.ok) throw Object.assign(new Error(`Fichier inaccessible (HTTP ${r.status})`), { status: 400 });
       compose = await r.text();
     }
-    return stacks.create({ name: b.name, compose, variables: b.variables || {}, start: b.start !== false });
+    return stacks.create({ name: b.name, compose, variables: b.variables || {}, start: b.start !== false, repo: b.repo || null, branch: b.branch || null, file: b.file || null });
   }],
   ['GET', /^\/api\/stacks\/([^/]+)$/, async (m) => stacks.view(m[1])],
   ['POST', /^\/api\/stacks\/([^/]+)\/(start|stop|restart|update)$/, async (m) => stacks[m[2]](m[1])],
@@ -234,6 +236,25 @@ const routes = [
       ports: containers.ports({ container: { image: { exposed: i.config.exposed } } }) };
   }],
   ['POST', /^\/api\/containers\/prune$/, async () => containers.prune(manager.apps)],
+  // conteneur depuis un dépôt Git : Dockerfile(s) et fichiers compose trouvés, sans garder de clone
+  ['POST', /^\/api\/containers\/git-scan$/, async (m, b) => {
+    const tmp = path.join(HOME, 'tmp', `scan-${crypto.randomBytes(4).toString('hex')}`);
+    const r = await git.scan(b.url, { branch: b.branch || null, tmp, read: (files) => dockerfile.detect(files).dockerfiles.slice(0, 5) });
+    const found = dockerfile.detect(r.files);
+    return {
+      url: r.url, branch: r.branch, commit: r.commit,
+      dockerfiles: found.dockerfiles.slice(0, 30).map((f) => {
+        // dossier de build proposé : celui du Dockerfile (monorepo : api/Dockerfile), sauf dossiers « docker/ », « deploy/ »… (racine)
+        const dir = path.posix.dirname(f);
+        const context = dir === '.' || /^(\.?docker|dockerfiles|deploy|build|ci|infra|\.devcontainer|\.github)$/i.test(path.posix.basename(dir)) ? '.' : dir;
+        return { path: f, context, ...(r.contents[f] != null ? dockerfile.summary(r.contents[f]) : {}) };
+      }),
+      composes: found.composes.slice(0, 30),
+    };
+  }],
+  // dossiers du téléphone, pour en monter un dans un conteneur
+  ['GET', /^\/api\/host\/dirs$/, async (m, b, url) => hostfs.list(url.searchParams.get('path'))],
+  ['POST', /^\/api\/host\/dirs$/, async (m, b) => hostfs.mkdir(b.parent, b.name)],
   // terminal interactif (vrai pseudo-terminal) : téléphone, app ou conteneur
   ['GET', /^\/api\/terminals$/, async () => ({ available: terminals.available(), sessions: terminals.list() })],
   ['POST', /^\/api\/terminals$/, async (m, b) => terminals.create(b)],

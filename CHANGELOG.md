@@ -3,6 +3,11 @@
 Les nouveautés de chaque version de StackDroid. L'app les affiche une fois après une mise à jour
 (menu **Système → Quoi de neuf**).
 
+## 1.9.0 — 2026-11-30
+
+- **Conteneur depuis votre dépôt Git** : ＋ → Conteneur → « Mon dépôt Git ». Choisissez un de vos dépôts (ou collez son adresse) : son Dockerfile est construit directement sur le téléphone (FROM, RUN, COPY, multi-étapes, arguments de build…), avec chaque étape suivie en direct. Un docker-compose.yml du dépôt crée une stack, ses services « build: » compris. « Mettre à jour depuis Git » récupère les nouveaux commits et reconstruit.
+- **Dossiers du téléphone dans un conteneur** : « Monter un dossier du téléphone » (création du conteneur ou onglet Conteneur) ouvre un explorateur (stockage interne, Téléchargements, Documents, carte SD…). Tout le contenu du dossier est visible et modifiable dans le conteneur, sans copie, par exemple dans /mnt/documents.
+
 ## 1.8.2 — 2026-11-03
 
 - **Assistant IA : clés Mistral et Gemini acceptées**. La longueur exacte de la clé n’est plus imposée (les formats changent) : choisissez le fournisseur, collez la clé, c’est enregistré. Guillemets, « Bearer », espaces et retours à la ligne du copier-coller sont retirés tout seuls.

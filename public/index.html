@@ -318,6 +318,10 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
 .svcrow .btn.sm{padding:0 10px}.svcrow .btn svg{width:15px;height:15px}
 .badge.web{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 40%,transparent)}
 .vol{display:flex;gap:8px;align-items:baseline;font-size:13px;padding:6px 0;border-top:1px solid var(--line)}.vol:first-child{border-top:0}
+.pmrow{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.pmrow:first-child{border-top:0;padding-top:0}
+.pmrow>svg{width:18px;height:18px;flex:0 0 auto;color:var(--ct)}.pmrow b{display:block;font-family:var(--mono);font-size:12.5px;font-weight:500;word-break:break-all}.pmrow small{color:var(--mut);font-size:12px;word-break:break-all}
+.pmb{border:1px solid var(--line);border-radius:11px;padding:10px;margin-top:8px}.pmb .chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin-bottom:8px}.pmchip{flex:0 0 auto;height:30px;padding:0 11px;border-radius:99px;border:1px solid var(--line);background:var(--surface);color:var(--mut);font-size:12.5px;cursor:pointer}.pmchip.on{border-color:var(--ct);color:var(--fg)}
+.pmb .crumbs{margin-bottom:6px;overflow-x:auto;flex-wrap:nowrap;white-space:nowrap}.pmb .crumbs button{flex:0 0 auto}.pml{max-height:34vh;overflow:auto;border:1px solid var(--line);border-radius:9px}
 .vol code{flex:0 0 auto}.vol span{color:var(--mut);font-family:var(--mono);font-size:11.5px;word-break:break-all}
 @media (max-width:380px){.tpls{grid-template-columns:minmax(0,1fr)}}
 .tpl{border:1px solid var(--line);border-radius:12px;padding:12px;cursor:pointer;background:var(--surface);text-align:left;font:inherit;color:inherit}
@@ -1711,11 +1715,13 @@ function paneSettings(n, el) {
   drawNet();
   drawPower(n, $('#appPow', el), a);
   if ($('#appDbg', el)) drawDebug(n, $('#appDbg', el), a);
+  el.querySelectorAll('.pm[data-for]').forEach((box) => phoneMounts(box, $(`#fSet [name="${box.dataset.for}"]`, el)));
   $('#fSet', el).onsubmit = async (e) => {
     e.preventDefault(); const f = new FormData(e.target); const env = {};
     for (const l of f.get('env').split('\n')) { const i = l.indexOf('='); if (i > 0) env[l.slice(0, i).trim()] = l.slice(i + 1).trim(); }
     if (ct) {
-      return act(e.submitter, () => api('PATCH', u, { env, container: { ref: f.get('ref').trim(), mainPort: f.get('mainPort'), cmd: f.get('cmd'), entrypoint: f.get('entrypoint'), user: f.get('user'), volumes: f.get('volumes') },
+      return act(e.submitter, () => api('PATCH', u, { env, container: { ref: f.get('ref').trim(), mainPort: f.get('mainPort'), cmd: f.get('cmd'), entrypoint: f.get('entrypoint'), user: f.get('user'), volumes: f.get('volumes'),
+        ...(ct.build ? { build: { dockerfile: f.get('bDockerfile').trim(), target: f.get('bTarget').trim() } } : {}) },
         autoUpdate: f.get('autoUpdate'), autostart: !!f.get('autostart'), autorestart: !!f.get('autorestart'), healthPath: f.get('healthPath').trim(), healthInterval: f.get('healthInterval') }),
       f.get('ref').trim() !== ct.ref ? 'Enregistré · « Mettre à jour l’image » pour passer à la nouvelle image' : 'Enregistré · redémarrez pour appliquer').then(() => refresh());
     }
@@ -1835,8 +1841,13 @@ function ctSettingsForm(a) {
   const c = a.container; const img = c.image || {};
   const ports = (c.declaredPorts || []).map((p) => p.requested);
   return `
-    <label class="f">Image</label><input name="ref" value="${esc(c.ref)}" autocapitalize="off" spellcheck="false">
-    <p class="hint" style="margin-top:4px">Changer d’étiquette (ex. <code>:latest</code> → <code>:1.2</code>) puis « Mettre à jour l’image ». Les volumes sont gardés.</p>
+    ${c.build ? `<input type="hidden" name="ref" value="${esc(c.ref)}">
+    <label class="f">Code source</label><input value="${esc(c.build.repo || c.build.dir || '')}${c.build.branch ? ' · ' + esc(c.build.branch) : ''}" disabled>
+    <div class="row"><div class="grow"><label class="f">Dockerfile</label><input name="bDockerfile" value="${esc(c.build.dockerfile || '')}" placeholder="Dockerfile" autocapitalize="off" spellcheck="false"></div>
+      <div class="grow"><label class="f">Étape (target)</label><input name="bTarget" value="${esc(c.build.target || '')}" placeholder="la dernière" autocapitalize="off" spellcheck="false"></div></div>
+    <p class="hint" style="margin-top:4px">Pris en compte à la prochaine construction (« Mettre à jour depuis Git » ou « Recréer »). Les volumes sont gardés.</p>`
+    : `<label class="f">Image</label><input name="ref" value="${esc(c.ref)}" autocapitalize="off" spellcheck="false">
+    <p class="hint" style="margin-top:4px">Changer d’étiquette (ex. <code>:latest</code> → <code>:1.2</code>) puis « Mettre à jour l’image ». Les volumes sont gardés.</p>`}
     <div class="row"><div class="grow"><label class="f">Port principal</label><input name="mainPort" type="number" inputmode="numeric" list="ctPorts" placeholder="${esc(ports[0] || 'aucun')}" value="${esc(c.mainPort || '')}">
       <datalist id="ctPorts">${ports.map((p) => `<option value="${p}">`).join('')}</datalist></div>
       <div class="grow"><label class="f">Vérif. nouvelle image (min)</label><input name="autoUpdate" type="number" min="0" inputmode="numeric" value="${a.autoUpdate || 0}"></div></div>
@@ -1846,8 +1857,73 @@ function ctSettingsForm(a) {
       <label class="f">Point d’entrée</label><input name="entrypoint" value="${esc(c.entrypoint || '')}" placeholder="${esc(argsText(img.entrypoint) || 'celui de l’image')}" autocapitalize="off" spellcheck="false">
       <label class="f">Utilisateur</label><input name="user" value="${esc(c.user || '')}" placeholder="${esc(img.user || 'root')}" autocapitalize="off" spellcheck="false">
       <label class="f">Volumes en plus (un par ligne)</label><textarea name="volumes" rows="2" placeholder="/data&#10;/sdcard/Partage:/srv/partage" autocapitalize="off" spellcheck="false">${esc((c.volumes || []).join('\n'))}</textarea>
+      <div class="pm" data-for="volumes"></div>
       <p class="hint" style="margin-top:4px">Dossiers dont le contenu est gardé quand le conteneur est recréé ou mis à jour${(img.volumes || []).length ? ` (en plus de ceux de l’image : ${img.volumes.map((v) => `<code>${esc(v)}</code>`).join(' ')})` : ''}. <code>/dossier/du/téléphone:/dans/le/conteneur</code> pour partager un dossier.</p>
     </details>`;
+}
+
+/**
+ * Dossiers du téléphone montés dans un conteneur (lignes « /téléphone:/conteneur » du champ volumes ta) :
+ * liste, retrait, et explorateur pour en choisir un nouveau. onChange() après chaque modification.
+ */
+function phoneMounts(box, ta, onChange = () => {}, { mounts: status = [] } = {}) {
+  if (!box || !ta) return;
+  let cur = null; let data = null; let showHidden = false;
+  const lines = () => ta.value.split('\n').map((x) => x.trim()).filter(Boolean);
+  const parse = (l) => { const i = l.indexOf(':'); return i > 0 && l.startsWith('/') && l.slice(i + 1).startsWith('/') ? { line: l, host: l.slice(0, i), guest: l.slice(i + 1) } : null; };
+  const set = (list) => { ta.value = list.join('\n'); ta.dispatchEvent(new Event('input')); onChange(); };
+  const guestFor = (p) => `/mnt/${(p.split('/').filter(Boolean).pop() || 'dossier').toLowerCase().replace(/[^\w.-]+/g, '-')}`;
+  const permHtml = () => (APP && APP.hasStorage && !APP.hasStorage()
+    ? `<p class="hint err" style="margin:8px 0 0">StackDroid n’a pas encore le droit de lire les fichiers du téléphone. <a href="#" class="pmPerm">Autoriser l’accès</a></p>` : '');
+  const draw = () => {
+    const ms = lines().map(parse).filter(Boolean);
+    box.innerHTML = `${ms.map((m) => { const st = status.find((x) => x.guest === m.guest && x.host === m.host);
+      return `<div class="pmrow">${ic('folder')}<div class="grow"><b>${esc(m.host)}</b><small>→ ${esc(m.guest)} dans le conteneur${st && st.ok === false ? ' · <span style="color:var(--warn)">inaccessible</span>' : ''}</small></div>
+        <button type="button" class="icon" data-rm="${esc(m.line)}" aria-label="Retirer" title="Retirer (le dossier du téléphone n’est pas effacé)">${ic('x')}</button></div>`; }).join('')}
+      ${cur == null ? `<button type="button" class="btn sm" id="pmAdd" style="margin-top:${ms.length ? 8 : 0}px">${ic('plus')}Monter un dossier du téléphone</button>` : `<div class="pmb">${data ? browserHtml() : `<p class="hint">${ic('loader', 'spin')} Lecture…</p>`}</div>`}`;
+    box.querySelectorAll('[data-rm]').forEach((x) => { x.onclick = () => { set(lines().filter((l) => l !== x.dataset.rm)); draw(); }; });
+    const add = box.querySelector('#pmAdd'); if (add) add.onclick = () => go(null);
+    box.querySelectorAll('.pmPerm').forEach((x) => { x.onclick = (e) => { e.preventDefault(); APP.requestStorage(); setTimeout(() => go(cur), 2000); }; });
+    if (cur == null || !data) return;
+    box.querySelectorAll('[data-go]').forEach((x) => { x.onclick = () => go(x.dataset.go); });
+    box.querySelector('#pmHid').onchange = (e) => { showHidden = e.target.checked; draw(); };
+    box.querySelector('#pmCancel').onclick = () => { cur = null; data = null; draw(); };
+    box.querySelector('#pmNew').onclick = async () => {
+      const name = prompt('Nom du nouveau dossier'); if (!name) return;
+      try { const r = await api('POST', '/api/host/dirs', { parent: data.path, name }); go(r.path); } catch (e) { toast(e.message, true); }
+    };
+    box.querySelector('#pmOk').onclick = () => {
+      const g = box.querySelector('#pmGuest').value.trim().replace(/\/+$/, '');
+      if (!/^\/[^:]+$/.test(g) || g === '/') return toast('Chemin dans le conteneur invalide (ex. /mnt/photos)', true);
+      const list = lines().filter((l) => { const m = parse(l); return !(m && m.guest === g) && l !== g; });
+      list.push(`${data.path}:${g}`);
+      cur = null; data = null; set(list); draw();
+      toast(`${g} ajouté`);
+    };
+  };
+  const browserHtml = () => {
+    const parts = data.path.split('/').filter(Boolean);
+    const dirs = data.dirs.filter((d) => showHidden || !d.hidden);
+    return `<div class="chips">${data.roots.map((r) => `<button type="button" class="pmchip${r.path === data.path ? ' on' : ''}" data-go="${esc(r.path)}">${esc(r.label)}</button>`).join('')}</div>
+      <div class="crumbs"><button type="button" data-go="/">/</button>${parts.map((x, i) => `<button type="button" data-go="${esc('/' + parts.slice(0, i + 1).join('/'))}">${esc(x)}</button>`).join('/')}</div>
+      <div class="list pml">${data.parent ? `<div class="item" data-go="${esc(data.parent)}">${ic('back')}<div class="grow"><div class="title">..</div></div></div>` : ''}
+        ${dirs.map((d) => `<div class="item" data-go="${esc(d.path)}">${ic('folder')}<div class="grow"><div class="title">${esc(d.name)}</div></div></div>`).join('')
+          || `<p class="hint" style="padding:10px">${data.denied ? 'Accès refusé à ce dossier.' : 'Aucun sous-dossier.'}</p>`}</div>
+      <p class="hint" style="margin:6px 0 0">${data.dirs.length} dossier(s), ${data.files} fichier(s) ici${data.writable === false ? ' · lecture seule' : ''}</p>
+      ${data.denied ? permHtml() || '' : permHtml()}
+      <label class="check" style="margin-top:6px"><input type="checkbox" id="pmHid" ${showHidden ? 'checked' : ''}>Dossiers cachés</label>
+      <label class="f">Monter <b>${esc(data.path)}</b> dans le conteneur sur</label>
+      <input id="pmGuest" value="${esc(guestFor(data.path))}" autocapitalize="off" spellcheck="false">
+      <div class="actions" style="margin-top:10px"><button type="button" class="btn primary sm" id="pmOk">${ic('check')}Monter ce dossier</button>
+        <button type="button" class="btn sm" id="pmNew">${ic('plus')}Nouveau dossier</button><button type="button" class="btn sm ghost" id="pmCancel">Annuler</button></div>`;
+  };
+  const go = async (p) => {
+    cur = p || ''; data = null; draw();
+    try { data = await api('GET', '/api/host/dirs' + (p ? '?path=' + enc(p) : '')); } catch (e) { toast(e.message, true); if (!p) { cur = null; } else return go(null); }
+    draw();
+  };
+  ta.addEventListener('input', () => { if (cur == null) draw(); });
+  draw();
 }
 
 async function recreateContainer(btn, n) {
@@ -1864,11 +1940,14 @@ async function paneContainer(n, el) {
       <button class="btn primary sm" id="cTerm2">${ic('term')}Ouvrir le terminal</button></div>` : ''}
     ${!c.available ? '<div class="card errbox" style="margin:0 0 12px"><b>Conteneurs indisponibles</b><p class="hint" style="margin:6px 0 0">proot est introuvable sur cet appareil.</p></div>' : ''}
     <dl class="kv">
-      <dt>Image</dt><dd>${esc(c.ref)}</dd>
+      ${c.build ? `<dt>Code</dt><dd>${esc((c.build.repo || c.build.dir || '').replace(/^https:\/\//, '').replace(/\.git$/, ''))}${c.build.branch ? ` · ${esc(c.build.branch)}` : ''}</dd>
+      ${c.build.commit ? `<dt>Commit</dt><dd>${esc(c.build.commit.slice(0, 7))}</dd>` : ''}
+      <dt>Dockerfile</dt><dd>${esc(c.build.dockerfile)}${c.build.context && c.build.context !== '.' ? ` · dossier ${esc(c.build.context)}` : ''}${c.build.target ? ` · étape ${esc(c.build.target)}` : ''}</dd>
+      ${img.from ? `<dt>Image de base</dt><dd>${esc(img.from)}</dd>` : ''}` : `<dt>Image</dt><dd>${esc(c.ref)}</dd>`}
       ${img.title || img.description ? `<dt>Description</dt><dd style="font-family:inherit">${esc([img.title, img.description].filter(Boolean).join(' — '))}</dd>` : ''}
-      ${img.digest ? `<dt>Version</dt><dd>${esc(img.digest.slice(7, 19))} · ${esc(img.platform)}</dd>` : ''}
-      ${img.size ? `<dt>Taille</dt><dd>${fmtBytes(img.size)} compressés · ${img.layers} couche(s)</dd>` : ''}
-      ${img.pulledAt ? `<dt>Téléchargée</dt><dd>${esc(new Date(img.pulledAt).toLocaleString())}</dd>` : ''}
+      ${img.digest && !c.build ? `<dt>Version</dt><dd>${esc(img.digest.slice(7, 19))} · ${esc(img.platform)}</dd>` : ''}
+      ${img.size ? `<dt>Taille</dt><dd>${fmtBytes(img.size)} compressés · ${img.layers} couche(s)${c.build ? ' (image de base)' : ''}</dd>` : ''}
+      ${img.pulledAt ? `<dt>${c.build ? 'Construite' : 'Téléchargée'}</dt><dd>${esc(new Date(img.pulledAt).toLocaleString())}</dd>` : ''}
       ${c.command ? `<dt>Commande</dt><dd>${esc(c.command)}</dd>` : ''}
       <dt>Utilisateur</dt><dd>${esc(c.user || img.user || 'root')}</dd>
     </dl>
@@ -1881,15 +1960,25 @@ async function paneContainer(n, el) {
       <span class="grow"></span>${open.has(p.port) ? `<a class="url" href="http://127.0.0.1:${p.port}/" target="_blank">ouvert</a>` : `<small class="hint" style="margin:0">${a.status !== 'running' ? '—' : open.size ? 'fermé' : 'en attente'}</small>`}</div>`).join('')
       : '<p class="hint" style="margin:0">L’image ne déclare aucun port. Indiquez-en un dans Réglages → Port principal si le service en ouvre un.</p>'}
       <p class="hint">Le conteneur partage le réseau du téléphone : ses ports sont ouverts en <code>127.0.0.1</code>, les autres apps peuvent s’y connecter, et la base PostgreSQL de StackDroid lui est accessible.</p></div>
+    <div class="section">Dossiers du téléphone</div>
+    <div class="card"><p class="hint" style="margin-top:0">Tout le contenu d’un dossier du téléphone (Téléchargements, Documents, carte SD…) visible et modifiable dans le conteneur, sans copie : ce que le conteneur écrit apparaît aussitôt sur le téléphone.</p>
+      <textarea id="cVols" hidden>${esc((c.volumes || []).join('\n'))}</textarea><div class="pm" id="cPm"></div>
+      <div class="actions" id="cPmSave" hidden style="margin-top:10px"><button class="btn primary sm" id="cPmOk">${ic('check')}Enregistrer${a.status === 'running' ? ' et redémarrer' : ''}</button></div></div>
     <div class="section">Données conservées (volumes)</div>
-    <div class="card">${(c.mounts || []).length ? c.mounts.map((v) => `<div class="vol"><code>${esc(v.guest)}</code><span class="grow">${esc(v.named ? 'volumes/' + v.host.split('/volumes/').pop() : v.host)}</span></div>`).join('')
+    <div class="card">${(c.mounts || []).filter((v) => v.named).length ? c.mounts.filter((v) => v.named).map((v) => `<div class="vol"><code>${esc(v.guest)}</code><span class="grow">${esc('volumes/' + v.host.split('/volumes/').pop())}</span></div>`).join('')
       : '<p class="hint" style="margin:0">Aucun : tout est effacé si le conteneur est recréé. Ajoutez un volume dans Réglages pour garder des données.</p>'}
       <p class="hint">Visibles dans l’onglet Fichiers (dossier <code>volumes/</code>) et inclus dans les sauvegardes. Le reste du système du conteneur est dans <code>rootfs/</code>.</p></div>
-    <div class="actions" style="margin-top:12px"><button class="btn primary" id="cTerm">${ic('term')}Terminal</button><button class="btn" id="cUp">${ic('pull')}Mettre à jour l’image</button><button class="btn" id="cRe">${ic('restart')}Recréer le conteneur</button></div>
+    <div class="actions" style="margin-top:12px"><button class="btn primary" id="cTerm">${ic('term')}Terminal</button><button class="btn" id="cUp">${ic('pull')}${c.build ? 'Mettre à jour depuis Git' : 'Mettre à jour l’image'}</button><button class="btn" id="cRe">${ic('restart')}${c.build ? 'Reconstruire' : 'Recréer le conteneur'}</button></div>
     <p class="hint">Le terminal s’ouvre DANS le conteneur, en root : <code>apk add …</code>, <code>apt-get install …</code>, vim, top…</p>`;
   $('#cTerm', el).onclick = () => xOpen(n);
   $('#cTerm2', el) && ($('#cTerm2', el).onclick = () => xOpen(n));
-  $('#cUp', el).onclick = (e) => act(e.currentTarget, () => api('POST', `/api/apps/${enc(n)}/update`), (r) => r.updated ? 'Image mise à jour, conteneur recréé' : 'Déjà à jour').then(() => setTimeout(() => openApp(n, 'ct'), 200));
+  $('#cUp', el).onclick = (e) => act(e.currentTarget, () => api('POST', `/api/apps/${enc(n)}/update`), (r) => r.updated ? (c.build ? 'Nouveau code : image reconstruite' : 'Image mise à jour, conteneur recréé') : 'Déjà à jour').then(() => setTimeout(() => openApp(n, 'ct'), 200));
+  const vols = $('#cVols', el); const initial = vols.value;
+  phoneMounts($('#cPm', el), vols, () => { $('#cPmSave', el).hidden = vols.value === initial; }, { mounts: c.mounts });
+  $('#cPmOk', el).onclick = (e) => act(e.currentTarget, async () => {
+    await api('PATCH', '/api/apps/' + enc(n), { container: { volumes: vols.value } });
+    if (a.status === 'running') await api('POST', `/api/apps/${enc(n)}/restart`);
+  }, a.status === 'running' ? 'Dossiers montés · conteneur redémarré' : 'Dossiers montés · visibles au prochain démarrage').then(() => refresh().then(() => openApp(n, 'ct')));
   $('#cRe', el).onclick = (e) => recreateContainer(e.currentTarget, n).then(() => setTimeout(() => openApp(n, 'ct'), 200));
 }
 
@@ -1914,31 +2003,69 @@ async function openContainers() {
   b.querySelector('.list').onclick = (e) => { const it = e.target.closest('.item'); if (it) openApp(it.dataset.n); };
 }
 
-/** Création d'un conteneur : une image, un nom, c'est tout (le reste est déduit de l'image). */
-async function openAddContainer(preset) {
+/**
+ * Création d'un conteneur : une image publiée (Docker Hub…) et un nom, ou bien un dépôt Git dont le
+ * Dockerfile est construit sur le téléphone (un fichier compose y crée une stack).
+ */
+async function openAddContainer(preset, { mode = 'image' } = {}) {
   let st = { suggestions: [], available: true, platform: '' };
   try { st = await api('GET', '/api/containers'); } catch (_) {}
+  await loadGit().catch(() => {});
+  const gh = github();
   const b = sheet('Nouveau conteneur', `
+    <div class="tabs"><button type="button" data-m="image">Image Docker</button><button type="button" data-m="git">${ic('branch')}Mon dépôt Git</button></div>
     <form id="fCt" autocomplete="off">
-      <label class="f" style="margin-top:0">Image Docker</label>
-      <input name="image" placeholder="keyfactor/ejbca-ce, nginx:alpine, ghcr.io/…" autocapitalize="off" spellcheck="false" inputmode="url">
-      <p class="hint" id="ctInfo">Docker Hub, ghcr.io, quay.io… La version pour ce téléphone${st.platform ? ` (${esc(st.platform)})` : ''} est choisie toute seule.</p>
-      <div class="tpls" id="ctSug">${st.suggestions.map((x) => `<button type="button" class="tpl" data-i="${esc(x.image)}"><b>${ic('layers')}${esc(x.title)}</b><span>${esc(x.description)}</span></button>`).join('')}</div>
+      <div id="ctImg">
+        <label class="f" style="margin-top:0">Image Docker</label>
+        <input name="image" placeholder="keyfactor/ejbca-ce, nginx:alpine, ghcr.io/…" autocapitalize="off" spellcheck="false" inputmode="url">
+        <p class="hint" id="ctInfo">Docker Hub, ghcr.io, quay.io… La version pour ce téléphone${st.platform ? ` (${esc(st.platform)})` : ''} est choisie toute seule.</p>
+        <div class="tpls" id="ctSug">${st.suggestions.map((x) => `<button type="button" class="tpl" data-i="${esc(x.image)}"><b>${ic('layers')}${esc(x.title)}</b><span>${esc(x.description)}</span></button>`).join('')}</div>
+      </div>
+      <div id="ctGit" hidden>
+        ${gh ? `<input id="ctQ" placeholder="Rechercher un de mes dépôts…" style="margin-top:0"><div class="repos" id="ctRepoList"><p class="hint" style="padding:10px">Chargement…</p></div>
+          <label class="f">ou adresse du dépôt</label>` : '<label class="f" style="margin-top:0">Dépôt Git</label>'}
+        <input name="repo" placeholder="utilisateur/projet ou https://…" inputmode="url" autocapitalize="off" spellcheck="false">
+        <div id="ctBranchRow" hidden><label class="f">Branche</label><select name="branch"></select></div>
+        <p class="hint" id="ctScan">${gh || (gitState.accounts || []).length ? 'Public ou privé. Le Dockerfile du dépôt est construit sur le téléphone (FROM, RUN, COPY…).' : 'Le Dockerfile du dépôt est construit sur le téléphone. Dépôt privé ? <a href="#" id="ctLnkGit">Connectez Git</a> d’abord.'}</p>
+        <div class="tpls" id="ctFiles"></div>
+      </div>
       <div class="row"><div class="grow"><label class="f">Nom</label><input name="name" required pattern="[a-zA-Z0-9][a-zA-Z0-9._\\-]*" placeholder="mon-conteneur"></div>
-        <div style="width:110px"><label class="f">Port</label><input name="port" type="number" inputmode="numeric" placeholder="auto" list="ctNewPorts"><datalist id="ctNewPorts"></datalist></div></div>
-      <details><summary>Options avancées</summary>
+        <div style="width:110px" id="ctPortBox"><label class="f">Port</label><input name="port" type="number" inputmode="numeric" placeholder="auto" list="ctNewPorts"><datalist id="ctNewPorts"></datalist></div></div>
+      <div id="ctMounts"><label class="f">Dossiers du téléphone</label>
+        <div class="pm" id="ctPm"></div>
+        <p class="hint" style="margin-top:4px">Leur contenu est disponible dans le conteneur (ex. <code>/mnt/documents</code>), sans copie.</p></div>
+      <details id="ctAdv"><summary>Options avancées</summary>
+        <div id="ctBuildOpts" hidden>
+          <label class="f">Dossier de build (contexte)</label><input name="context" placeholder="." autocapitalize="off" spellcheck="false">
+          <label class="f">Arguments de build (ARG)</label><textarea name="bargs" rows="2" placeholder="NODE_ENV=production" autocapitalize="off" spellcheck="false"></textarea>
+          <label class="f">Étape à construire (target)</label><input name="target" placeholder="la dernière" autocapitalize="off" spellcheck="false">
+          <label class="f">Vérifier les nouveaux commits (min)</label><input name="autoUpdate" type="number" min="0" inputmode="numeric" placeholder="0 = jamais">
+        </div>
         <label class="f">Variables d’environnement</label><textarea name="env" rows="3" placeholder="TZ=Europe/Paris" autocapitalize="off" spellcheck="false"></textarea>
         <label class="f">Commande</label><input name="cmd" placeholder="celle de l’image" autocapitalize="off" spellcheck="false">
-        <label class="f">Volumes en plus (un par ligne)</label><textarea name="volumes" rows="2" placeholder="/data&#10;/sdcard/Partage:/srv/partage" autocapitalize="off" spellcheck="false"></textarea>
+        <label class="f">Volumes (un par ligne)</label><textarea name="volumes" rows="2" placeholder="/data&#10;/sdcard/Partage:/srv/partage" autocapitalize="off" spellcheck="false"></textarea>
         <label class="check"><input type="checkbox" name="autostart">Démarrer avec StackDroid</label>
       </details>
       <label class="check"><input type="checkbox" name="start" checked>Démarrer après la création</label>
       <button class="btn primary block" id="ctBtn" ${st.available ? '' : 'disabled'}>Créer le conteneur</button>
-      <p class="hint">${st.available ? 'Le téléchargement de l’image peut prendre plusieurs minutes (affiché dans les logs).' : 'Conteneurs indisponibles sur cet appareil (proot introuvable).'}</p>
-    </form>`, { icon: kindAvatar('ct'), sub: 'Docker Hub, ghcr.io, quay.io…' });
+      <p class="hint" id="ctFoot">${st.available ? 'Le téléchargement de l’image peut prendre plusieurs minutes (affiché dans les logs).' : 'Conteneurs indisponibles sur cet appareil (proot introuvable).'}</p>
+    </form>`, { icon: kindAvatar('ct'), sub: 'Docker Hub, ghcr.io, quay.io… ou votre dépôt Git' });
   const f = $('#fCt', b); const infoEl = $('#ctInfo', b); let t; let seq = 0; let sug = null;
-  const autoName = (img) => { if (!f.name.value || f.name.dataset.auto) { f.name.value = img.replace(/^.*\//, '').replace(/[:@].*$/, '').replace(/[^\w.-]/g, '-') || 'conteneur'; f.name.dataset.auto = 1; } };
+  let mode0 = mode; let pick = null; let scanT; let scanId = 0; let lastScan = null;
+  phoneMounts($('#ctPm', b), f.volumes);
+  const autoName = (img) => { if (!f.name.value || f.name.dataset.auto) { f.name.value = img.replace(/^.*\//, '').replace(/\.git$/, '').replace(/[:@#].*$/, '').replace(/[^\w.-]/g, '-').toLowerCase() || 'conteneur'; f.name.dataset.auto = 1; } };
   f.name.oninput = () => delete f.name.dataset.auto;
+  const setMode = (m) => {
+    mode0 = m;
+    b.querySelectorAll('.tabs [data-m]').forEach((x) => x.classList.toggle('on', x.dataset.m === m));
+    $('#ctImg', b).hidden = m !== 'image'; $('#ctGit', b).hidden = m !== 'git';
+    $('#ctBuildOpts', b).hidden = m !== 'git';
+    drawPick();
+  };
+  b.querySelector('.tabs').onclick = (e) => { const x = e.target.closest('[data-m]'); if (x) setMode(x.dataset.m); };
+  $('#ctLnkGit', b)?.addEventListener('click', (e) => { e.preventDefault(); openGitSettings(); });
+
+  // ----- image publiée -----
   const check = async () => {
     const v = f.image.value.trim(); if (!v) { infoEl.className = 'hint'; infoEl.textContent = 'Indiquez une image.'; return; }
     const id = ++seq; infoEl.className = 'hint'; infoEl.textContent = 'Vérification de l’image…';
@@ -1960,19 +2087,125 @@ async function openAddContainer(preset) {
     if (sug.env) f.env.value = Object.entries(sug.env).map(([k, v]) => `${k}=${v}`).join('\n');
     clearTimeout(t); check();
   };
+
+  // ----- dépôt Git : Dockerfile(s) / compose trouvés -----
+  const scanEl = $('#ctScan', b); const filesEl = $('#ctFiles', b);
+  function drawPick() {
+    const compose = mode0 === 'git' && pick && pick.kind === 'compose';
+    $('#ctBtn', b).textContent = compose ? 'Créer la stack' : 'Créer le conteneur';
+    $('#ctPortBox', b).hidden = compose; $('#ctMounts', b).hidden = compose; $('#ctAdv', b).hidden = compose;
+    $('#ctFoot', b).textContent = mode0 === 'git'
+      ? (compose ? 'Chaque service devient un conteneur ; ceux qui ont « build: » sont construits sur le téléphone.' : 'Clonage, image de base puis chaque étape du Dockerfile : suivi en direct. Un « RUN apt-get… » peut prendre plusieurs minutes sur un téléphone.')
+      : (st.available ? 'Le téléchargement de l’image peut prendre plusieurs minutes (affiché dans les logs).' : 'Conteneurs indisponibles sur cet appareil (proot introuvable).');
+  }
+  const drawFiles = (r) => {
+    const items = [...r.dockerfiles.map((d) => ({ kind: 'docker', path: d.path, d })), ...r.composes.map((c) => ({ kind: 'compose', path: c }))];
+    if (!pick || !items.some((x) => x.kind === pick.kind && x.path === pick.path)) pick = items[0] || null;
+    filesEl.innerHTML = items.map((x, i) => `<button type="button" class="tpl${pick && x.kind === pick.kind && x.path === pick.path ? ' sel' : ''}" data-i="${i}">
+      <b>${ic(x.kind === 'compose' ? 'layers' : 'box')}${esc(x.path)}</b>
+      <span>${x.kind === 'compose' ? 'Stack : plusieurs services ensemble'
+        : x.d.error ? esc(x.d.error) : `${x.d.from ? `Base ${esc(x.d.from)}` : 'Dockerfile'}${x.d.stages > 1 ? ` · ${x.d.stages} étapes` : ''}${(x.d.ports || []).length ? ` · port${x.d.ports.length > 1 ? 's' : ''} ${x.d.ports.join(', ')}` : ''}`}</span></button>`).join('');
+    filesEl.onclick = (e) => { const it = e.target.closest('.tpl'); if (!it) return; pick = items[Number(it.dataset.i)]; drawFiles(r); applyPick(); };
+    applyPick();
+  };
+  const applyPick = () => {
+    if (pick && pick.kind === 'docker') {
+      const ports = pick.d.ports || [];
+      $('#ctNewPorts', b).innerHTML = ports.map((p) => `<option value="${p}">`).join('');
+      f.port.placeholder = ports[0] || 'auto';
+      if (!f.context.dataset.touched) f.context.value = pick.d.context || '.';
+    }
+    drawPick();
+  };
+  f.context.oninput = () => { f.context.dataset.touched = 1; };
+  const scan = () => {
+    clearTimeout(scanT); const v = f.repo.value.trim(); pick = null; filesEl.innerHTML = ''; drawPick();
+    if (!v) { scanEl.className = 'hint'; scanEl.textContent = 'Indiquez un dépôt.'; return; }
+    autoName(v);
+    scanEl.className = 'hint'; scanEl.innerHTML = `${ic('loader', 'spin')} Lecture du dépôt…`;
+    scanT = setTimeout(async () => {
+      const id = ++scanId;
+      try {
+        const r = await api('POST', '/api/containers/git-scan', { url: v, branch: f.branch.value || undefined }); if (id !== scanId) return;
+        lastScan = r;
+        if (!f.branch.options.length && r.branch) { f.branch.innerHTML = `<option selected>${esc(r.branch)}</option>`; }
+        if (!r.dockerfiles.length && !r.composes.length) {
+          scanEl.className = 'hint err';
+          scanEl.innerHTML = 'Ni Dockerfile ni docker-compose.yml dans ce dépôt. Ajoutez-en un, ou installez ce code comme une <a href="#" id="ctAsApp">app</a> (Node.js, Python… reconnus tout seuls).';
+          $('#ctAsApp', b).onclick = (e) => { e.preventDefault(); openAddNode(); };
+          return;
+        }
+        scanEl.className = 'hint ok';
+        scanEl.innerHTML = `${ic('check')} Commit ${esc(r.commit.slice(0, 7))}${r.branch ? ` · ${esc(r.branch)}` : ''} · choisissez quoi lancer :`;
+        drawFiles(r);
+      } catch (e) { if (id === scanId) { scanEl.className = 'hint err'; scanEl.textContent = e.message; } }
+    }, 600);
+  };
+  const setBranches = (list, def) => {
+    f.branch.innerHTML = list.map((x) => `<option ${x === def ? 'selected' : ''}>${esc(x)}</option>`).join('');
+    $('#ctBranchRow', b).hidden = list.length < 2;
+  };
+  const probe = (url) => api('POST', '/api/git/probe', { url }).then((r) => { if (f.repo.value.trim() === url) { const keep = f.branch.value; setBranches(r.branches, r.branches.includes(keep) ? keep : r.defaultBranch); } }).catch(() => {});
+  f.repo.oninput = () => { setBranches([]); delete f.name.dataset.auto; scan(); clearTimeout(f.repo._p); f.repo._p = setTimeout(() => f.repo.value.trim() && probe(f.repo.value.trim()), 600); };
+  f.branch.onchange = scan;
+  if (gh) {
+    api('GET', '/api/git/repos').then((repos) => {
+      const list = $('#ctRepoList', b); let sel = null;
+      const draw = () => {
+        const q = $('#ctQ', b).value.toLowerCase();
+        const items = repos.filter((r) => r.fullName.toLowerCase().includes(q)).slice(0, 60);
+        list.innerHTML = items.map((r) => `<div class="repo ${sel === r ? 'sel' : ''}" data-f="${esc(r.fullName)}">
+          <div class="grow"><div class="title">${esc(r.name)}</div><small>${esc(r.fullName.split('/')[0])} · ${esc(r.defaultBranch)}</small></div>
+          ${r.private ? ic('lock') : ''}${sel === r ? ic('check') : ''}</div>`).join('') || '<p class="hint" style="padding:10px">Aucun dépôt</p>';
+      };
+      list.onclick = (e) => {
+        const it = e.target.closest('.repo'); if (!it) return;
+        sel = repos.find((r) => r.fullName === it.dataset.f); draw();
+        f.repo.value = sel.cloneUrl; delete f.name.dataset.auto; f.name.value = ''; autoName(sel.name);
+        setBranches([sel.defaultBranch], sel.defaultBranch);
+        scan(); probe(sel.cloneUrl);
+      };
+      $('#ctQ', b).oninput = draw; draw();
+    }).catch((e) => { $('#ctRepoList', b).innerHTML = `<p class="hint err" style="padding:10px">${esc(e.message)}</p>`; });
+  }
+
+  setMode(mode);
   if (preset) { f.image.value = preset; autoName(preset); check(); }
   f.onsubmit = async (e) => {
     e.preventDefault(); const d = new FormData(f); const env = {};
     for (const l of String(d.get('env') || '').split('\n')) { const i = l.indexOf('='); if (i > 0) env[l.slice(0, i).trim()] = l.slice(i + 1).trim(); }
-    const body = { name: d.get('name').trim(), image: d.get('image').trim(), port: d.get('port') || undefined, env, cmd: d.get('cmd').trim() || undefined,
+    const common = { name: d.get('name').trim(), port: d.get('port') || undefined, env, cmd: d.get('cmd').trim() || undefined,
       volumes: d.get('volumes'), start: !!d.get('start'), autostart: !!d.get('autostart') };
-    if (!body.image) return toast('Indiquez une image', true);
+    if (mode0 === 'image') {
+      const body = { ...common, image: d.get('image').trim() };
+      if (!body.image) return toast('Indiquez une image', true);
+      return runInstall(body, 'ct', $('#ctBtn', b));
+    }
+    const repo = f.repo.value.trim();
+    if (!repo) return toast(gh ? 'Choisissez un dépôt' : 'Indiquez un dépôt', true);
+    if (!lastScan) return toast('Lecture du dépôt en cours…', true);
+    if (!pick) return toast('Ce dépôt n’a ni Dockerfile ni docker-compose.yml', true);
+    const branch = f.branch.value || lastScan.branch || undefined;
+    if (pick.kind === 'compose') {
+      return act($('#ctBtn', b), () => api('POST', '/api/stacks', { name: common.name, repo, branch, file: pick.path, start: common.start }), 'Stack créée : construction et téléchargement des images…')
+        .then((r) => r && openStack(r.name));
+    }
+    const bargs = {};
+    for (const l of String(d.get('bargs') || '').split('\n')) { const i = l.indexOf('='); if (i > 0) bargs[l.slice(0, i).trim()] = l.slice(i + 1).trim(); }
+    const body = { ...common, autoUpdate: Number(d.get('autoUpdate')) || 0,
+      containerBuild: { repo, branch, dockerfile: pick.path, context: d.get('context').trim() || '.', target: d.get('target').trim() || undefined, args: bargs } };
     runInstall(body, 'ct', $('#ctBtn', b));
   };
 }
 
 // ---------- installation suivie en direct (app Node.js ou conteneur) ----------
 const STEPS = {
+  ctgit: [
+    { id: 'src', t: 'Récupération du code (Git)', re: /git clone|git pull|^Commit [0-9a-f]{7}/ },
+    { id: 'base', t: 'Image de base', re: /lecture du registre|Variante|couche \d+\/\d+/i },
+    { id: 'build', t: 'Construction (Dockerfile)', re: /^Étape \d+\/\d+ : (?!FROM)/ },
+    { id: 'run', t: 'Démarrage', re: /Démarrage du conteneur|Ports < 1024/ },
+  ],
   ct: [
     { id: 'read', t: 'Lecture de l’image', re: /lecture du registre|Variante/i },
     { id: 'dl', t: 'Téléchargement des couches', re: /Téléchargement de la couche|déjà présente|… \d+ %/ },
@@ -2018,8 +2251,8 @@ async function runInstall(body, kind, btn) {
   if (!created) created = await exists();
   if (!created) { btn.disabled = false; btn.innerHTML = html; toast(error ? error.message : 'Échec', true); return; }
 
-  const steps = STEPS[kind].filter((x) => body.start !== false || x.id !== 'run');
-  const subj = body.image || body.repo || (body.template && 'modèle ' + body.template) || (body.npm && 'npm ' + body.npm) || body.archiveName || body.archiveUrl || body.local || body.dir || '';
+  const steps = STEPS[body.containerBuild ? 'ctgit' : kind].filter((x) => body.start !== false || x.id !== 'run');
+  const subj = body.image || body.repo || (body.containerBuild && `${String(body.containerBuild.repo).replace(/^https:\/\//, '').replace(/\.git$/, '')} · ${body.containerBuild.dockerfile}`) || (body.template && 'modèle ' + body.template) || (body.npm && 'npm ' + body.npm) || body.archiveName || body.archiveUrl || body.local || body.dir || '';
   const b = sheet(body.name, `
     <div class="steps">${steps.map((x) => `<div class="step" data-s="${x.id}"><span class="ic"></span><div class="grow"><b>${esc(x.t)}</b><small></small></div></div>`).join('')}</div>
     <div class="prog ind" id="iProg"><i></i></div>
@@ -2055,6 +2288,7 @@ async function runInstall(body, kind, btn) {
         if (m && /extraite/.test(line)) setPct(65 + 30 * m[1] / m[2]);
         if ((m = line.match(/… (\d+) %/))) setPct(pct + 1);
         if (/Variante/.test(line)) setPct(5);
+        if (body.containerBuild && (m = line.match(/^Étape (\d+)\/(\d+)/))) setPct(10 + 85 * m[1] / m[2]);
         if (/Démarrage du conteneur/.test(line)) setPct(97);
       }
     }

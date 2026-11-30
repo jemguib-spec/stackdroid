@@ -186,9 +186,34 @@ planifiées, alertes, sauvegardes. Ce qui change :
   (`/data`, ou `/sdcard/Partage:/srv/partage` pour un dossier du téléphone) sont gardés quand le conteneur
   est recréé ou mis à jour, visibles dans l'onglet **Fichiers** (`volumes/`) et inclus dans les sauvegardes
   (l'image, elle, se retélécharge) ;
+- **Dossiers du téléphone** : onglet Conteneur (ou formulaire de création) → **Monter un dossier du
+  téléphone** : choisissez un dossier (stockage interne, Téléchargements, Documents, carte SD…) et
+  l'endroit où il apparaît dans le conteneur (`/mnt/documents` par défaut). Tout son contenu y est
+  visible et modifiable, sans copie (`/sdcard/Documents:/mnt/documents` dans les volumes). Android demande
+  une fois l'accès aux fichiers ;
 - **Terminal** : les commandes tournent **dans** le conteneur (`apk add`, `apt-get install`, `psql`…) ;
 - **Réglages** : variables d'environnement et secrets, commande, point d'entrée, utilisateur, port
   principal (celui qu'ouvrent le partage Wi-Fi et l'accès Internet).
+
+### Conteneur depuis votre dépôt Git (Dockerfile)
+
+＋ → Conteneur → onglet **Mon dépôt Git** : choisissez un de vos dépôts (GitHub connecté) ou collez son
+adresse, public ou privé. StackDroid liste ses `Dockerfile` et fichiers compose :
+
+- un **Dockerfile** est construit **sur le téléphone** : l'image de base (`FROM`) est téléchargée, puis
+  chaque étape est exécutée dans le conteneur avec proot (`RUN apt-get…`, `npm ci`, `pip install`…).
+  Pris en charge : `FROM … AS` (multi-étapes, `COPY --from=`), `RUN` (heredocs compris), `COPY`/`ADD`
+  (`.dockerignore`, `--chmod`, archives `.tar.gz` décompressées, URL), `ARG` (arguments de build),
+  `ENV`, `WORKDIR`, `USER`, `EXPOSE`, `VOLUME`, `CMD`, `ENTRYPOINT`, `SHELL`, `LABEL`. Ignorés :
+  `RUN --mount`, `--chown`, `HEALTHCHECK`, `ONBUILD` ;
+- un **docker-compose.yml / compose.yaml** crée une **stack** : les services avec `build:` sont
+  construits depuis le dépôt, les autres téléchargent leur image ;
+- **Mettre à jour depuis Git** (ou **Vérifier les nouveaux commits** toutes les N minutes) fait un
+  `git pull` et reconstruit s'il y a un nouveau commit ; **Reconstruire** repart du même commit. Les
+  volumes et dossiers montés sont gardés.
+
+Pas de couches intermédiaires comme Docker : chaque construction repart de l'image de base (téléchargée
+une seule fois). Le code cloné est dans `apps/<nom>/src`.
 
 Comment : l'image est téléchargée depuis son registre (Docker Hub, ghcr.io, quay.io, tout registre
 compatible ; la variante `linux/arm64` — ou `arm/v7` — est choisie toute seule), ses couches sont
@@ -231,7 +256,9 @@ dépend aient ouvert leur port).
 - Pris en charge : `image`, `ports`, `environment` (liste ou objet), `volumes` (nommés — partagés entre
   services s'ils sont utilisés par plusieurs —, `./dossier`, `/chemin`), `command`, `entrypoint`, `user`,
   `working_dir`, `depends_on`, `restart`, `hostname`, `container_name`, `extra_hosts`, `${VAR:-défaut}`.
-- Ignoré, avec un avertissement : `build` (publiez l'image), `networks`, `healthcheck`, `deploy`,
+- `build:` : construit sur le téléphone quand la stack est créée depuis son dépôt Git (onglet **Mon dépôt
+  Git** du formulaire Conteneur) ; sinon l'image indiquée par `image:` est téléchargée.
+- Ignoré, avec un avertissement : `networks`, `healthcheck`, `deploy`,
   `cap_add`… Un port publié différent (`8085:80`) n'existe pas sur le téléphone : le service écoute
   directement sur son port (80 → 2080).
 - Chaque service reste une app à part entière (logs, terminal, santé, Wi-Fi, Internet). La stack se

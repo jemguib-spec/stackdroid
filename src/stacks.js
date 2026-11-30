@@ -122,11 +122,22 @@ function parse(text, { vars = {}, name = 'stack', dir = null } = {}) {
     const s = raw || {};
     const ignored = Object.keys(s).filter((k) => IGNORED.includes(k));
     if (ignored.length) warnings.push(`${svcName} : ${ignored.join(', ')} ignoré(s) sur le téléphone`);
-    if (!s.image) {
-      if (s.build) throw bad(`« ${svcName} » doit être construit (build:) : publiez son image (Docker Hub, ghcr.io…) et indiquez-la avec « image: », ou ajoutez ce code comme une app (Git, dossier)`);
-      throw bad(`« ${svcName} » n'a pas d'image`);
+    // build: construit sur le téléphone quand le code est là (stack créée depuis un dépôt Git)
+    let build = null;
+    if (s.build) {
+      const b = typeof s.build === 'string' ? { context: s.build } : s.build;
+      const ctx = path.resolve(root, String(b.context || '.'));
+      const inside = ctx === root || ctx.startsWith(root + path.sep);
+      if (dir && inside && fs.existsSync(ctx)) {
+        if (b.dockerfile_inline) throw bad(`« ${svcName} » : dockerfile_inline non pris en charge (mettez-le dans un fichier Dockerfile)`);
+        const rel = (p) => path.relative(root, p).split(path.sep).join('/') || '.';
+        build = { dir: root, context: rel(ctx), dockerfile: rel(path.resolve(ctx, String(b.dockerfile || 'Dockerfile'))), target: b.target || null, args: envOf(b.args, vars) };
+      } else if (!s.image) {
+        throw bad(dir ? `« ${svcName} » : dossier de build ${b.context || '.'} introuvable dans le dépôt`
+          : `« ${svcName} » doit être construit (build:) : créez la stack depuis son dépôt Git (le Dockerfile est alors construit sur le téléphone), ou indiquez une image publiée avec « image: »`);
+      } else warnings.push(`${svcName} : build ignoré, l'image ${s.image} est téléchargée`);
     }
-    if (s.build) warnings.push(`${svcName} : build ignoré, l'image ${s.image} est téléchargée`);
+    if (!s.image && !build) throw bad(`« ${svcName} » n'a pas d'image`);
     if (s.env_file) warnings.push(`${svcName} : env_file non lu (collez ces variables dans « environment » ou dans les variables de la stack)`);
     const ports = (s.ports || []).map(portOf).filter((p) => p.target && !p.udp);
     if ((s.ports || []).map(portOf).some((p) => p.udp)) warnings.push(`${svcName} : ports UDP non relayés`);
@@ -153,7 +164,7 @@ function parse(text, { vars = {}, name = 'stack', dir = null } = {}) {
       const m = String(h).match(/^([\w.-]+)[:=]([\w.:-]+)$/); if (m) hosts.push(`${m[2] === 'host-gateway' ? '127.0.0.1' : m[2]} ${m[1]}`);
     }
     services[svcName] = {
-      service: svcName, image: String(s.image), port: ports[0] ? ports[0].target : null, ports: ports.map((p) => p.target),
+      service: svcName, image: s.image ? String(s.image) : null, build, port: ports[0] ? ports[0].target : null, ports: ports.map((p) => p.target),
       env: envOf(s.environment, vars), volumes, cmd: joinArgs(s.command), entrypoint: joinArgs(s.entrypoint),
       user: s.user != null ? String(s.user) : null, workdir: s.working_dir || null, dependsOn: dependsOf(s.depends_on),
       autorestart: !(s.restart === 'no' || s.restart === false), hosts,
@@ -197,28 +208,57 @@ class Stacks {
     const running = services.filter((x) => x.status === 'running').length;
     return {
       name, createdAt: s.createdAt, services, running, total: services.length, state: this.busy[name] || s.state || 'ready', error: s.error || null,
-      warnings: s.warnings || [], variables: Object.fromEntries(Object.keys(s.variables || {}).map((k) => [k, MASK])), compose: s.compose, catalog: s.catalog || null,
+      warnings: s.warnings || [], git: s.git ? { repo: s.git.repo, branch: s.git.branch, file: s.git.file, commit: s.git.commit } : null, variables: Object.fromEntries(Object.keys(s.variables || {}).map((k) => [k, MASK])), compose: s.compose, catalog: s.catalog || null,
     };
   }
   list() { return Object.keys(this.stacks).sort().map((n) => this.view(n)); }
   /** Stack d'une app (ou null). */
   of(app) { const a = this.manager.apps[app]; return a && a.stack && this.stacks[a.stack] ? a.stack : null; }
 
-  /** Nouvelle stack : { name, compose, variables, start }. Création des conteneurs en arrière-plan. */
-  async create({ name, compose, variables = {}, start = true, catalog = null } = {}) {
+  /**
+   * Nouvelle stack : { name, compose, variables, start }. Création des conteneurs en arrière-plan.
+   * repo (+ branch, file) : le dépôt Git est cloné dans stacks/<nom>/src, son fichier compose est lu et
+   * les services « build: » sont construits sur le téléphone à partir de leur Dockerfile.
+   */
+  async create({ name, compose, variables = {}, start = true, catalog = null, repo = null, branch = null, file = null } = {}) {
     if (!NAME_RE.test(name || '')) throw bad('Nom de stack invalide (lettres, chiffres, . _ -, 41 caractères au plus)');
     if (this.stacks[name]) throw Object.assign(new Error(`La stack « ${name} » existe déjà`), { status: 409 });
     const vars = Object.fromEntries(Object.entries(variables || {}).map(([k, v]) => [k, String(v)]));
-    const plan = parse(compose, { vars, name });
-    if (plan.missing.length) throw bad(`Variable(s) à renseigner : ${plan.missing.join(', ')}`);
-    for (const svc of plan.order) {
-      const app = appName(name, svc);
-      if (this.manager.apps[app]) throw Object.assign(new Error(`Une app « ${app} » existe déjà : choisissez un autre nom de stack`), { status: 409 });
-    }
     const dir = path.join(STACKS_DIR, name);
+    let composeDir = null; let git = null;
+    if (repo) {
+      const gitm = require('./git');
+      const url = gitm.normalizeUrl(repo);
+      const src = path.join(dir, 'src');
+      fs.rmSync(src, { recursive: true, force: true });
+      fs.mkdirSync(dir, { recursive: true });
+      log.info('stacks', `Stack « ${name} » : git clone ${url}${branch ? ` (branche ${branch})` : ''}`);
+      await gitm.clone(url, src, branch || undefined);
+      const { detect, listFiles } = require('./dockerfile');
+      const rel = file ? path.posix.normalize(String(file)).replace(/^\/+/, '') : detect(listFiles(src)).composes[0];
+      if (!rel || rel.startsWith('..') || !fs.existsSync(path.join(src, rel))) {
+        fs.rmSync(src, { recursive: true, force: true });
+        throw bad(file ? `Fichier ${file} absent du dépôt` : 'Aucun fichier docker-compose.yml / compose.yaml dans ce dépôt');
+      }
+      compose = fs.readFileSync(path.join(src, rel), 'utf8');
+      composeDir = path.dirname(path.join(src, rel));
+      git = { repo: url, branch: branch || await gitm.currentBranch(src), file: rel, commit: await gitm.head(src) };
+    }
+    let plan;
+    try {
+      plan = parse(compose, { vars, name, dir: composeDir });
+      if (plan.missing.length) throw bad(`Variable(s) à renseigner : ${plan.missing.join(', ')}`);
+      for (const svc of plan.order) {
+        const app = appName(name, svc);
+        if (this.manager.apps[app]) throw Object.assign(new Error(`Une app « ${app} » existe déjà : choisissez un autre nom de stack`), { status: 409 });
+      }
+    } catch (e) {
+      if (git) fs.rmSync(path.join(dir, 'src'), { recursive: true, force: true });
+      throw e;
+    }
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'docker-compose.yml'), String(compose));
-    this.stacks[name] = { name, compose: String(compose), variables: vars, order: plan.order, createdAt: new Date().toISOString(), state: 'creating', warnings: plan.warnings, ...(catalog ? { catalog } : {}) };
+    this.stacks[name] = { name, compose: String(compose), variables: vars, order: plan.order, createdAt: new Date().toISOString(), state: 'creating', warnings: plan.warnings, ...(catalog ? { catalog } : {}), ...(git ? { git, dir: composeDir } : {}) };
     this.save();
     log.info('stacks', `Stack « ${name} » : ${plan.order.length} service(s) (${plan.order.join(', ')})`);
     bus.changed('*');
@@ -230,7 +270,7 @@ class Stacks {
           const p = plan.services[svc];
           this.busy[name] = `création de ${svc}`; bus.changed('*');
           await this.manager.add({
-            name: appName(name, svc), image: p.image, port: p.port, env: p.env, volumes: p.volumes, cmd: p.cmd, entrypoint: p.entrypoint, user: p.user,
+            name: appName(name, svc), ...(p.build ? { containerBuild: p.build } : { image: p.image }), port: p.port, env: p.env, volumes: p.volumes, cmd: p.cmd, entrypoint: p.entrypoint, user: p.user,
             autostart: true, autorestart: p.autorestart, start: false, stack: name, service: svc, aliases: p.aliases, hosts: p.hosts, workdir: p.workdir,
           });
         }
@@ -255,7 +295,7 @@ class Stacks {
       for (const svc of s.order) {
         const app = appName(name, svc);
         if (!m.apps[app]) continue;
-        const deps = (parse(s.compose, { vars: s.variables, name }).services[svc] || { dependsOn: [] }).dependsOn;
+        const deps = (parse(s.compose, { vars: s.variables, name, dir: s.dir || null }).services[svc] || { dependsOn: [] }).dependsOn;
         for (const d of deps) await this.waitReady(appName(name, d));
         this.busy[name] = `démarrage de ${svc}`; bus.changed('*');
         await m.start(app).catch((e) => m.sys(app, `Démarrage échoué : ${e.message}`));
@@ -283,13 +323,29 @@ class Stacks {
     return this.view(name);
   }
   async restart(name) { await this.stop(name); return this.start(name); }
-  /** Met à jour les images de tous les services (conteneurs recréés, volumes gardés). */
+  /**
+   * Met à jour les images de tous les services (conteneurs recréés, volumes gardés). Stack créée depuis
+   * Git : git pull d'abord, et les services construits sont reconstruits s'il y a un nouveau commit.
+   */
   async update(name) {
     const s = this.get(name); const out = {};
+    let changed = false;
+    if (s.git) {
+      const gitm = require('./git');
+      const src = path.join(STACKS_DIR, name, 'src');
+      try {
+        await gitm.pull(src);
+        const head = await gitm.head(src);
+        changed = head !== s.git.commit;
+        if (changed) { log.info('stacks', `Stack « ${name} » : nouveau commit ${head.slice(0, 7)}`); s.git.commit = head; this.save(); }
+      } catch (e) { out._git = { error: e.message }; }
+    }
     for (const svc of s.order) {
       const app = appName(name, svc);
-      if (!this.manager.apps[app]) continue;
-      try { out[svc] = await this.manager.updateContainer(app); } catch (e) { out[svc] = { error: e.message }; }
+      const a = this.manager.apps[app];
+      if (!a) continue;
+      const built = a.container && a.container.build;
+      try { out[svc] = built && !changed ? { updated: false } : await this.manager.updateContainer(app, { force: !!built }); } catch (e) { out[svc] = { error: e.message }; }
     }
     return out;
   }

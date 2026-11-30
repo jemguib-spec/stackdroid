@@ -200,7 +200,8 @@ class Backup {
       };
       try {
         if (c.container) {
-          Object.assign(opts, { image: c.container.ref, cmd: c.container.cmd, entrypoint: c.container.entrypoint, user: c.container.user, volumes: c.container.volumes, port: c.container.mainPort });
+          Object.assign(opts, c.container.build ? { containerBuild: c.container.build } : { image: c.container.ref });
+          Object.assign(opts, { cmd: c.container.cmd, entrypoint: c.container.entrypoint, user: c.container.user, volumes: c.container.volumes, port: c.container.mainPort });
           if (fs.existsSync(path.join(APPS_DIR, t.name))) throw new Error(`le dossier ${path.join(APPS_DIR, t.name)} existe déjà`);
           // volumes remis en place avant la création : ils ne sont pas remplacés par ceux de l'image
           if (data.files[t.name]) unpackDir(data.files[t.name], path.join(APPS_DIR, t.name, 'volumes'));
