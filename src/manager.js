@@ -36,6 +36,8 @@ const EMBEDDED_DB = ['@electric-sql/pglite', 'better-sqlite3', 'sqlite3', 'sql.j
 const MAX_JOB_OUT = 1024 * 1024; // sortie gardée par commande du terminal
 const EDITABLE = ['container', 'root', 'script', 'build', 'port', 'env', 'secrets', 'autostart', 'autorestart', 'autoUpdate', 'branch', 'database', 'healthPath', 'healthInterval', 'autoSync', 'power', 'inspect'];
 const UPLOADS_DIR = path.join(HOME, 'uploads');
+// fichiers gardés d'une app supprimée « sans effacer ses fichiers » : hors de APPS_DIR, le nom redevient libre
+const DELETED_DIR = path.join(HOME, 'deleted');
 const UPLOAD_RE = /^[a-f0-9]{16}\.(zip|tgz|tar\.gz|tar)$/;
 const SOURCE_TYPES = ['archive', 'url', 'npm', 'local'];
 /** Dossier lisible par StackDroid (dossier du téléphone monté dans un conteneur : autorisation Android). */
@@ -57,6 +59,7 @@ class Manager {
     this.apps = {};     // config persistée
     this.rt = {};       // état d'exécution (non persisté)
     this.timers = {};   // timers d'auto-update
+    this.cleanups = {}; // nom → ménage en cours d'une app supprimée (attendu avant de recréer ce nom)
     this.stats = new Stats();
     this.load();
   }
@@ -180,7 +183,51 @@ class Manager {
     if (rt.busy) throw Object.assign(new Error(`Opération déjà en cours : ${rt.busy}`), { status: 409 });
     rt.busy = label;
     bus.changed(name);
-    try { return await fn(); } finally { rt.busy = null; bus.changed(name); }
+    // gardée pour que remove() attende la fin de l'opération avant d'effacer le dossier
+    const p = (async () => { try { return await fn(); } finally { rt.busy = null; rt.pending = null; bus.changed(name); } })();
+    rt.pending = p;
+    return p;
+  }
+
+  /**
+   * Libère <APPS_DIR>/<name> avant d'y créer une app : un dossier laissé par une app supprimée
+   * (ou par une ancienne version) ne doit pas bloquer le nom. Rien n'est perdu : un dossier de
+   * conteneur garde ses volumes (réutilisés, comme les volumes nommés de Docker), le reste est
+   * déplacé dans ~/.droidnode/deleted. Refus seulement si une app enregistrée utilise ce dossier.
+   */
+  async freeAppDir(name, target, { container = false } = {}) {
+    if (this.cleanups[name]) await this.cleanups[name].catch(() => {});
+    if (!fs.existsSync(target)) return;
+    const inside = (a, b) => a === b || a.startsWith(b + path.sep);
+    const user = Object.values(this.apps).find((a) => a.dir && (inside(a.dir, target) || inside(target, a.dir)));
+    if (user) throw Object.assign(new Error(`Le dossier ${target} est utilisé par l'app « ${user.name} »`), { status: 409 });
+    const entries = fs.readdirSync(target);
+    if (container && (entries.includes('rootfs') || entries.every((x) => ['volumes', '.droidnode', 'src'].includes(x)))) {
+      this.clearContainerDir(target);
+      if (entries.some((x) => x !== 'volumes')) logger.info(name, `Restes d'un ancien conteneur « ${name} » effacés (volumes gardés)`);
+      return;
+    }
+    if (!entries.length) { fs.rmSync(target, { recursive: true, force: true }); return; }
+    const kept = this.stashDir(name, target);
+    logger.warn(name, `Ancien dossier ${target} déplacé dans ${kept}`);
+  }
+  /** Déplace un dossier dans ~/.droidnode/deleted/<nom>-<date> et retourne le nouveau chemin. */
+  stashDir(name, dir) {
+    fs.mkdirSync(DELETED_DIR, { recursive: true });
+    let dest = path.join(DELETED_DIR, `${name}-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+    for (let i = 2; fs.existsSync(dest); i++) dest = dest.replace(/(~\d+)?$/, `~${i}`);
+    try { fs.renameSync(dir, dest); } catch (e) {
+      if (e.code !== 'EXDEV') throw e;
+      fs.cpSync(dir, dest, { recursive: true }); containers.rmrf(dir);
+    }
+    return dest;
+  }
+  /** Dossier d'un conteneur : tout est effacé sauf volumes/ (le rootfs se recrée depuis l'image). */
+  clearContainerDir(dir) {
+    if (!fs.existsSync(dir)) return;
+    for (const x of fs.readdirSync(dir)) if (x !== 'volumes') containers.rmrf(path.join(dir, x));
+    const vol = path.join(dir, 'volumes');
+    if (!fs.existsSync(vol) || !fs.readdirSync(vol).length) containers.rmrf(dir);
   }
 
   // ---------- ajout / suppression ----------
@@ -273,24 +320,24 @@ class Manager {
     let target;
     if (source) {
       target = path.join(APPS_DIR, name);
-      if (fs.existsSync(target)) throw Object.assign(new Error(`Le dossier ${target} existe déjà`), { status: 409 });
+      await this.freeAppDir(name, target);
     } else if (opts.template && !repo && !dir) {
       target = path.join(APPS_DIR, name);
-      if (fs.existsSync(target)) throw Object.assign(new Error(`Le dossier ${target} existe déjà`), { status: 409 });
+      await this.freeAppDir(name, target);
       const t = this.createFromTemplate(opts.template, name, target);
       if (t.env && !opts.env) opts.env = { ...t.env };
       if (t.healthPath && opts.healthPath === undefined) opts.healthPath = t.healthPath;
       if (t.secrets) opts.requiredSecrets = t.secrets;
     } else if (repo) {
       target = path.join(APPS_DIR, name);
-      if (fs.existsSync(target)) throw Object.assign(new Error(`Le dossier ${target} existe déjà`), { status: 409 });
+      await this.freeAppDir(name, target);
     } else {
       target = path.resolve(dir);
       if (!fs.existsSync(target)) throw Object.assign(new Error(`Dossier introuvable : ${target}`), { status: 400 });
     }
 
     // enregistrement immédiat pour que l'UI voie l'opération en cours
-    this.apps[name] = {
+    const record = this.apps[name] = {
       name, dir: target, repo: repo || null, branch: branch || null,
       script: opts.script || null, build: opts.build || null,
       port: opts.port ? Number(opts.port) : null, env: opts.env || {},
@@ -308,6 +355,7 @@ class Manager {
     // En cas d'échec, l'app reste dans la liste avec ses logs et l'erreur : on peut voir
     // ce qui s'est passé, corriger les réglages et réessayer (ou la supprimer).
     await this.withBusy(name, 'installation', () => this.setup(name, opts.install !== false));
+    if (this.apps[name] !== record) throw Object.assign(new Error(`L'app « ${name} » a été supprimée pendant son installation`), { status: 409 });
     this.scheduleAutoUpdate(name);
     this.scheduleSync(name);
     if (opts.start && !this.missingSecrets(this.apps[name]).length) await this.start(name);
@@ -410,8 +458,16 @@ class Manager {
     return inner ? run() : this.withBusy(name, 'npm install', run);
   }
 
+  /**
+   * Supprime une app et tout ce qui porte son nom, pour qu'une nouvelle app puisse le reprendre :
+   * processus, minuteurs, logs, fichiers des ports, dossier dans APPS_DIR. Sans deleteFiles, rien
+   * n'est perdu mais le nom est libéré : un conteneur garde ses volumes (réutilisés par un nouveau
+   * conteneur du même nom), les fichiers d'une autre app sont déplacés dans ~/.droidnode/deleted.
+   * Si une opération (installation, mise à jour…) est en cours, le ménage se fait à sa fin.
+   */
   async remove(name, deleteFiles = false) {
     const app = this.get(name);
+    const pending = this.rt[name] && this.rt[name].pending;
     await this.stop(name).catch(() => {});
     clearInterval(this.timers[name]);
     clearInterval(this.syncTimers && this.syncTimers[name]);
@@ -421,14 +477,27 @@ class Manager {
     delete this.apps[name];
     delete this.rt[name];
     this.save();
-    // on ne supprime les fichiers que s'ils ont été clonés par StackDroid
-    if (deleteFiles && app.dir.startsWith(APPS_DIR + path.sep)) containers.rmrf(app.dir);
-    // couches d'image qui ne servent plus à aucun conteneur
-    if (app.container) { const r = containers.prune(this.apps); if (r.removed) logger.info(name, `Cache des images : ${containers.fmt(r.freed)} libérés`); }
-    // « supprimer avec les fichiers » efface aussi sa base PostgreSQL
-    if (deleteFiles && app.database && app.database.db) await postgres.dropAppDb(app).catch((e) => logger.warn(name, `Base non supprimée : ${e.message}`));
-    try { fs.rmSync(this.logFile(name), { force: true }); } catch (_) { /* ignore */ }
     bus.changed(name);
+    const cleanup = (async () => {
+      if (pending) await pending.catch(() => {});
+      // seuls les dossiers créés par StackDroid (dans APPS_DIR) sont effacés ou déplacés
+      if (app.dir.startsWith(APPS_DIR + path.sep) && fs.existsSync(app.dir)) {
+        if (deleteFiles) containers.rmrf(app.dir);
+        else if (app.container) this.clearContainerDir(app.dir);
+        else logger.info(name, `Fichiers de « ${name} » gardés dans ${this.stashDir(name, app.dir)}`);
+      }
+      // couches d'image qui ne servent plus à aucun conteneur
+      if (app.container) { const r = containers.prune(this.apps); if (r.removed) logger.info(name, `Cache des images : ${containers.fmt(r.freed)} libérés`); }
+      // « supprimer avec les fichiers » efface aussi sa base PostgreSQL
+      if (deleteFiles && app.database && app.database.db) await postgres.dropAppDb(app).catch((e) => logger.warn(name, `Base non supprimée : ${e.message}`));
+      // une app recréée sous ce nom repart avec des logs et des ports vierges (sauf si elle existe déjà)
+      if (!this.apps[name]) for (const f of [this.logFile(name), this.portsFile(name)]) { try { fs.rmSync(f, { force: true }); } catch (_) { /* ignore */ } }
+    })();
+    const done = cleanup.finally(() => { if (this.cleanups[name] === done) delete this.cleanups[name]; });
+    this.cleanups[name] = done;
+    // pendant une opération en cours, on répond tout de suite : add() attendra la fin du ménage
+    if (pending) { done.catch((e) => logger.warn(name, `Nettoyage incomplet : ${e.message}`)); return; }
+    await done;
   }
 
   update_config(name, patch) {
@@ -1431,8 +1500,8 @@ class Manager {
     const build = opts.containerBuild ? this.normalizeBuild(opts.containerBuild) : null;
     const ref = build ? { name: build.repo ? `git:${build.repo.replace(/^https:\/\//, '').replace(/\.git$/, '')}${build.branch ? '#' + build.branch : ''}` : `build:${path.basename(build.dir)}` } : containers.parseRef(opts.image);
     const target = path.join(APPS_DIR, name);
-    // un dossier qui ne contient que des volumes (restauration d'une sauvegarde) est réutilisé
-    if (fs.existsSync(target) && fs.readdirSync(target).some((x) => x !== 'volumes')) throw Object.assign(new Error(`Le dossier ${target} existe déjà`), { status: 409 });
+    // volumes d'une sauvegarde restaurée ou d'un conteneur supprimé du même nom : réutilisés
+    await this.freeAppDir(name, target, { container: true });
     const lines = (v) => (Array.isArray(v) ? v : String(v || '').split('\n')).map((x) => String(x).trim()).filter(Boolean);
     this.apps[name] = {
       name, dir: target, kind: 'container', repo: null, branch: null, script: null, build: '', port: null,

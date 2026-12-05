@@ -45,6 +45,38 @@ gitserver.start(repos).then(async (server) => {
     await m.add({ name: 'b', repo: server.url('demo') });
     assert.strictEqual(m.view('b').installError, undefined);
     console.log('✔ ré-ajout sous le même nom après un échec');
+
+    // supprimer une app (avec ou sans ses fichiers) libère son nom : on peut en recréer une identique
+    const { APPS_DIR, HOME } = require('../src/paths');
+    await m.remove('b'); // sans effacer les fichiers : gardés dans ~/.droidnode/deleted
+    assert.ok(!fs.existsSync(path.join(APPS_DIR, 'b')));
+    const kept = fs.readdirSync(path.join(HOME, 'deleted')).filter((x) => x.startsWith('b-'));
+    assert.strictEqual(kept.length, 1);
+    assert.ok(fs.existsSync(path.join(HOME, 'deleted', kept[0], 'server.js')));
+    await m.add({ name: 'b', repo: server.url('demo') });
+    await m.remove('b', true);
+    assert.ok(!fs.existsSync(path.join(APPS_DIR, 'b')));
+    await m.add({ name: 'b', repo: server.url('demo') });
+    assert.strictEqual(m.view('b').installError, undefined);
+    console.log('✔ recréer une app du même nom après suppression (avec ou sans fichiers)');
+
+    // un dossier orphelin (laissé par une ancienne version) ne bloque plus le nom : il est mis de côté
+    fs.mkdirSync(path.join(APPS_DIR, 'orphan')); fs.writeFileSync(path.join(APPS_DIR, 'orphan', 'data.txt'), 'x');
+    await m.add({ name: 'orphan', repo: server.url('demo') });
+    assert.ok(fs.existsSync(path.join(APPS_DIR, 'orphan', 'server.js')));
+    assert.ok(fs.readdirSync(path.join(HOME, 'deleted')).some((x) => x.startsWith('orphan-') && fs.existsSync(path.join(HOME, 'deleted', x, 'data.txt'))));
+    console.log('✔ dossier orphelin mis de côté à la création');
+
+    // suppression pendant l'installation : le ménage attend la fin, puis le nom est réutilisable
+    const slow = m.add({ name: 'slow', repo: server.url('demo'), build: 'sleep 1' }).catch((e) => e);
+    await new Promise((r) => setTimeout(r, 300));
+    await m.remove('slow', true);
+    assert.ok(!m.apps.slow);
+    await m.add({ name: 'slow', repo: server.url('demo') });
+    assert.match((await slow).message, /supprimée pendant son installation/);
+    assert.ok(fs.existsSync(path.join(APPS_DIR, 'slow', 'server.js')));
+    assert.strictEqual(m.view('slow').installError, undefined);
+    console.log('✔ supprimer pendant l\'installation puis recréer sous le même nom');
   } finally {
     await m.shutdown(); server.close();
   }

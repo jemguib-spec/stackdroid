@@ -270,6 +270,11 @@ function hostShell() {
     assert.strictEqual(bk.apps.demo.container.ref, ref.replace(/$/, ':latest'));
     // mise à jour : même empreinte → rien à faire
     assert.deepStrictEqual(await m.updateContainer('demo'), { updated: false });
+    // supprimé sans ses données : le nom est libre, les volumes restent et sont repris par un conteneur du même nom
+    await m.remove('demo');
+    assert.deepStrictEqual(fs.readdirSync(path.join(process.env.DROIDNODE_HOME, 'apps/demo')), ['volumes']);
+    await m.add({ name: 'demo', image: ref, autorestart: false });
+    assert.strictEqual(fs.readFileSync(path.join(m.apps.demo.dir, 'volumes/data/file.txt'), 'utf8'), 'persisted\n');
     await m.remove('demo', true);
     assert.ok(!fs.existsSync(path.join(process.env.DROIDNODE_HOME, 'apps/demo')));
     assert.strictEqual(containers.cacheSize().layers, 0, 'couches inutilisées effacées');
