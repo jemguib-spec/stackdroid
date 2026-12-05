@@ -1734,7 +1734,7 @@ function paneSettings(n, el) {
   $('#sRecreate', el) && ($('#sRecreate', el).onclick = (e) => recreateContainer(e.currentTarget, n));
   $('#sDel', el).onclick = async (e) => {
     if (!confirm(`Supprimer « ${n} » ?`)) return;
-    const files = a.dir.includes('/.droidnode/apps/') && confirm(ct ? 'Effacer aussi ses fichiers et ses données (volumes) ?\n\nAnnuler : les volumes restent dans le dossier de StackDroid.' : 'Effacer aussi les fichiers clonés ?');
+    const files = a.dir.includes('/.droidnode/apps/') && confirm(ct ? 'Effacer aussi ses fichiers et ses données (volumes) ?\n\nAnnuler : les volumes sont gardés et repris par un nouveau conteneur du même nom.' : 'Effacer aussi les fichiers clonés ?\n\nAnnuler : ils sont gardés dans ~/.droidnode/deleted. Le nom est libre dans les deux cas.');
     if (await act(e.currentTarget, () => api('DELETE', u + (files ? '?files=1' : '')), 'Supprimée')) dlg.close();
   };
 }
