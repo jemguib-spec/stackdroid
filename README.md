@@ -104,6 +104,28 @@ un, et démarre l'app, comme sur un ordinateur. Les ports ouverts par l'app sont
 neuf, `data/` n'étant pas dans Git) est créé avec lui. Le champ **Port** reste disponible pour imposer
 `PORT`. Touchez une app pour ses **Logs**, son onglet **Git** et ses **Réglages**.
 
+### Dépôts imparfaits : ce que StackDroid rattrape tout seul
+
+Un dépôt n'a pas besoin d'être préparé pour StackDroid. Il s'en sort aussi quand :
+
+- **le projet est dans un sous-dossier** (`web/package.json`, `server/package.json`…) : s'il n'y a rien à la
+  racine et un seul sous-dossier reconnaissable (ou un seul avec un script `start`), l'app y est installée,
+  construite et lancée. Réglable dans **Réglages → Dossier du projet** ;
+- **il n'y a pas de script `start`** : StackDroid prend `main` ou `server.js`/`index.js`/`app.js`, sinon
+  `npm run preview`, `npm run serve`, `npm run dev`. Un site construit sans serveur (`npm run build` qui
+  produit `dist/`, `build/` ou `out/`) ou un simple dossier HTML est servi par StackDroid, routes d'une
+  application monopage comprises ;
+- **Vite ignore `PORT`** (`vite`, `vite preview` et les outils construits dessus) : quand un port est réglé et
+  que la commande ne fixe pas `--port`, Vite écoute quand même dessus ;
+- **le serveur écoute sur `localhost`**, qui peut n'ouvrir que l'IPv6 `::1` : il écoute sur `127.0.0.1`, et
+  reste joignable par les liens « Ouvrir », le partage Wi-Fi et les tunnels ;
+- **il n'y a pas de `package-lock.json`**, ou `npm ci` échoue : `npm install` prend le relais.
+
+Pour que tout soit le plus rapide et le plus fiable, une app peut quand même suivre ces bonnes pratiques :
+scripts `build` et `start` dans le `package.json`, un `start` qui sert le résultat sans tout reconstruire,
+le port lu dans `process.env.PORT`, une ligne claire dans les logs au démarrage, peu de dépendances à
+l'exécution et un `package-lock.json` versionné.
+
 ## Python (sans conteneur)
 
 Touchez **＋ → App**, comme pour Node.js : dépôt Git, archive, dossier du téléphone ou modèle (**Serveur Python**, sans

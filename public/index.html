@@ -719,6 +719,7 @@ function drawBar() {
 async function refresh() {
   lastRefresh = Date.now();
   try { [apps, netState, tunState] = await Promise.all([api('GET', '/api/apps'), api('GET', '/api/network'), api('GET', '/api/tunnels').catch(() => tunState)]); $('#login').hidden = true; } catch (_) { return; }
+  syncAppSheet();
   const el = $('#apps');
   const running = apps.filter((a) => a.status === 'running').length;
   $('#navApps').textContent = apps.length ? `${running}/${apps.length}` : '';
@@ -745,8 +746,7 @@ async function refresh() {
   }
   let k = 0;
   el.innerHTML = `<div class="section">${list.length} ${filter === 'ct' ? 'conteneur' : 'app'}${list.length > 1 ? 's' : ''} · ${list.filter((a) => a.status === 'running').length} en ligne</div><div class="list">${list.map((a) => {
-    const sick = a.health && a.health.ok === false;
-    const meta = [a.busy ? a.busy + '…' : a.installError ? (a.container ? 'création échouée' : 'installation échouée') : sick ? 'ne répond pas' : STATUS[a.status] || a.status, portsText(a),
+    const meta = [appState(a), portsText(a),
       a.stats ? `${a.stats.cpu} % · ${Math.round(a.stats.rssMb)} Mo` : '', a.status === 'running' ? dur(a.uptime) : ''].filter(Boolean).map(esc).join(' · ');
     const on = a.status === 'running' || a.status === 'restarting';
     const fresh = !painted || !shown.has(a.name); shown.add(a.name);
@@ -777,7 +777,7 @@ const dlg = $('#dlg'); let dlgTimer; let dlgStream = null;
 const closeStream = () => { if (dlgStream) { dlgStream.close(); dlgStream = null; } };
 /** Ouvre (ou remplace) la feuille. opts : { icon: html, sub: texte sous le titre } */
 function sheet(title, html, opts = {}) {
-  clearInterval(dlgTimer); closeStream();
+  clearInterval(dlgTimer); closeStream(); appSheet = null;
   if (dlg.classList.contains('closing')) { clearTimeout(closeT); dlg.classList.remove('closing'); }
   $('#dlgT').textContent = title;
   $('#dlgI').innerHTML = opts.icon || '';
@@ -809,58 +809,94 @@ dlg.close = () => {
 })();
 $('#dlgX').onclick = () => dlg.close();
 dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
-dlg.addEventListener('close', () => { clearInterval(dlgTimer); closeStream(); refresh(); });
+dlg.addEventListener('close', () => { clearInterval(dlgTimer); closeStream(); appSheet = null; refresh(); });
 
-// ---------- détail d'une app ----------
-function openApp(n, tab = 'logs') {
-  const a = apps.find((x) => x.name === n); if (!a) return;
-  const u = '/api/apps/' + enc(n); const on = a.status === 'running' || a.status === 'restarting';
+/** État affiché sous le nom de l'app : opération en cours, sinon état réel (même logique que la liste). */
+const appState = (a) => (a.busy ? a.busy + '…' : a.installError ? (a.container ? 'création échouée' : 'installation échouée')
+  : a.health && a.health.ok === false ? 'ne répond pas' : STATUS[a.status] || a.status);
+const appSub = (a) => `${appState(a)} · ${origin(a) || ''}`;
+/** Fiche d'app ouverte : redessinée à chaque changement d'état (flux /api/stream), pas figée à l'ouverture. */
+let appSheet = null;
+
+/** Haut de la fiche (alertes, boutons, services) : tout ce qui dépend de l'état en direct de l'app. */
+function appTop(a) {
+  const on = a.status === 'running' || a.status === 'restarting';
   const port = a.status === 'running' && mainPort(a);
-  const b = sheet(n, `
+  const dis = a.busy ? ' disabled' : ''; // pendant une installation, une mise à jour… : rien d'autre à lancer
+  return `
     ${a.installError ? `<div class="card" style="margin:0 0 12px;border-color:var(--err)"><b>L’installation a échoué</b>
       <p class="hint" style="margin:6px 0 10px">${esc(a.installError)}<br>Détails dans les logs ci-dessous. Corrigez si besoin les Réglages, puis réessayez.</p>
-      <button class="btn primary" id="aRetry">${ic('restart')}Réessayer ${a.container ? 'la création' : 'l’installation'}</button>${a.container ? '' : '<div id="aNative"></div>'}</div>` : ''}
+      <button class="btn primary" id="aRetry"${dis}>${ic('restart')}Réessayer ${a.container ? 'la création' : 'l’installation'}</button>${a.container ? '' : '<div id="aNative"></div>'}</div>` : ''}
     ${(a.requiredSecrets || []).filter((k) => !(a.secrets || {})[k]).length ? `<div class="card warnbox" style="margin:0 0 12px"><b>À fournir pour démarrer</b>
       <p class="hint" style="margin:6px 0 0">Ajoutez ${(a.requiredSecrets || []).filter((k) => !(a.secrets || {})[k]).map((k) => `<code>${esc(k)}</code>`).join(', ')} dans <b>Réglages → Secrets</b>, puis redémarrez.</p></div>` : ''}
     ${a.lastUpdate && a.lastUpdate.rolledBack && a.lastUpdate.error ? `<div class="card errbox" style="margin:0 0 12px"><b>${ic('undo')} Mise à jour annulée automatiquement</b>
       <p class="hint" style="margin:6px 0 0">${esc(a.lastUpdate.to.slice(0, 7))} : ${esc(a.lastUpdate.error)}. L’app est revenue à ${esc(a.lastUpdate.from.slice(0, 7))} et fonctionne.</p></div>` : ''}
     <div class="actions">
-      <button class="btn ${on ? '' : 'go'}" id="aRun">${ic(on ? 'stop' : 'play')}${on ? 'Arrêter' : 'Démarrer'}</button>
+      <button class="btn ${on ? '' : 'go'}" id="aRun"${dis}>${ic(on ? 'stop' : 'play')}${on ? 'Arrêter' : 'Démarrer'}</button>
       ${port && a.ports[0] && a.ports[0].web ? `<a class="btn" href="${portUrl(a.ports[0])}" target="_blank" rel="noopener">${ic('ext')}Ouvrir</a>` : ''}
-      <button class="btn" id="aRestart">${ic('restart')}Redémarrer</button>
-      ${a.repo || a.container ? `<button class="btn" id="aPull">${ic('pull')}${a.container ? 'Mettre à jour l’image' : 'Mettre à jour'}</button>` : ''}
-      ${!a.repo && a.source ? `<button class="btn" id="aSrc">${ic(a.source.type === 'archive' ? 'upload' : 'pull')}${{ archive: 'Nouvelle archive', url: 'Mettre à jour', npm: 'Mettre à jour', local: 'Synchroniser' }[a.source.type]}</button>` : ''}
+      <button class="btn" id="aRestart"${dis}>${ic('restart')}Redémarrer</button>
+      ${a.repo || a.container ? `<button class="btn" id="aPull"${dis}>${ic('pull')}${a.container ? 'Mettre à jour l’image' : 'Mettre à jour'}</button>` : ''}
+      ${!a.repo && a.source ? `<button class="btn" id="aSrc"${dis}>${ic(a.source.type === 'archive' ? 'upload' : 'pull')}${{ archive: 'Nouvelle archive', url: 'Mettre à jour', npm: 'Mettre à jour', local: 'Synchroniser' }[a.source.type]}</button>` : ''}
     </div>
-    ${a.ports && a.ports.length ? servicesCard(a) : ''}
-    <div class="tabs"><button data-t="logs">Logs</button><button data-t="act">Activité</button>${a.container ? '<button data-t="ct">Conteneur</button>' : '<button data-t="git">Git</button>'}<button data-t="files">Fichiers</button>${(a.database && a.database.enabled) || (a.sqlite || []).length ? '<button data-t="db">Base</button>' : ''}<button data-t="term">Terminal</button><button data-t="tasks">Tâches${a.tasks ? ` <span class="badge">${a.tasks}</span>` : ''}</button><button data-t="settings">Réglages</button></div>
-    <div id="pane"></div>`, { icon: avatar(a), sub: `${a.busy ? a.busy + '…' : STATUS[a.status] || a.status} · ${origin(a) || ''}` });
-  $('#aRun', b).onclick = (e) => act(e.currentTarget, () => api('POST', `${u}/${on ? 'stop' : 'start'}`)).then(() => setTimeout(() => openApp(n, cur), 150));
+    ${a.ports && a.ports.length ? servicesCard(a) : ''}`;
+}
+
+/** Branche les boutons du haut de la fiche (à refaire à chaque fois qu'il est redessiné). */
+function wireAppTop(n, a, b) {
+  const u = '/api/apps/' + enc(n); const on = a.status === 'running' || a.status === 'restarting';
+  const reopen = (d) => setTimeout(() => appSheet && appSheet.n === n && openApp(n, appSheet.tab), d);
+  $('#aRun', b).onclick = (e) => act(e.currentTarget, () => api('POST', `${u}/${on ? 'stop' : 'start'}`)).then(() => reopen(150));
   $('#aRetry', b) && ($('#aRetry', b).onclick = (e) => act(e.currentTarget, () => api('POST', u + '/reinstall'), 'Installation réussie').then(async () => { apps = await api('GET', '/api/apps').catch(() => apps); openApp(n, 'logs'); }));
   $('#aDiag', b) && ($('#aDiag', b).onclick = () => openDiag(n));
   $('#aNet', b) && ($('#aNet', b).onclick = () => openApp(n, 'settings'));
-  b.querySelectorAll('.svc [data-share]').forEach((x) => { x.onclick = (e) => act(e.currentTarget, () => api('POST', '/api/network/shares', { app: n, appPort: Number(x.dataset.share) }), 'Accessible sur le Wi-Fi').then(() => setTimeout(() => openApp(n, cur), 300)); });
+  b.querySelectorAll('.svc [data-share]').forEach((x) => { x.onclick = (e) => act(e.currentTarget, () => api('POST', '/api/network/shares', { app: n, appPort: Number(x.dataset.share) }), 'Accessible sur le Wi-Fi').then(() => reopen(300)); });
   b.querySelectorAll('.svc [data-cp]').forEach((x) => { x.onclick = () => x.dataset.cp && copy(x.dataset.cp, 'Adresse Wi-Fi copiée'); });
   $('#aRestart', b).onclick = (e) => act(e.currentTarget, () => api('POST', u + '/restart'), 'Redémarrée');
   if ($('#aPull', b)) $('#aPull', b).onclick = async (e) => {
     const btn = e.currentTarget;
     const msg = (r) => r.updated ? `Mise à jour ${(r.from || '—').slice(0, 7)} → ${r.to.slice(0, 7)}` : 'Déjà à jour';
-    if (a.container) { act(btn, () => api('POST', u + '/update'), msg).then(() => setTimeout(() => openApp(n, cur), 200)); return; }
-    try { btn.disabled = true; toast(msg(await api('POST', u + '/update'))); refresh(); }
+    if (a.container) { act(btn, () => api('POST', u + '/update'), msg).then(() => reopen(200)); return; }
+    try { btn.disabled = true; toast(msg(await api('POST', u + '/update'))); }
     catch (err) {
       // fichiers modifiés sur le téléphone : on propose de les garder (mise de côté, puis reprise)
       if (/modifiés localement/.test(err.message) && confirm(`${err.message}\n\nGarder vos modifications et mettre à jour quand même ?`)) await act(btn, () => api('POST', u + '/update', { keepLocal: true }), msg);
       else toast(err.message, true);
-    } finally { btn.disabled = false; }
+    } finally { if (btn.isConnected) btn.disabled = false; refresh(); }
   };
   if ($('#aSrc', b)) $('#aSrc', b).onclick = async (e) => {
     const btn = e.currentTarget; let upload;
     if (a.source.type === 'archive') { const f = await pickArchive().catch((x) => { toast(x.message, true); return null; }); if (!f) return; upload = f.id; }
-    act(btn, () => api('POST', u + '/update', upload ? { upload } : { force: a.source.type === 'local' }), (r) => r.updated ? `Mise à jour${r.version ? ' : ' + r.version : ''}${r.files != null ? ` (${r.files} fichier(s))` : ''}` : 'Déjà à jour').then(() => setTimeout(() => openApp(n, cur), 200));
+    act(btn, () => api('POST', u + '/update', upload ? { upload } : { force: a.source.type === 'local' }), (r) => r.updated ? `Mise à jour${r.version ? ' : ' + r.version : ''}${r.files != null ? ` (${r.files} fichier(s))` : ''}` : 'Déjà à jour').then(() => reopen(200));
   };
   if ($('#aNative', b)) drawNative(n, $('#aNative', b));
-  let cur = tab;
+}
+
+/** Après chaque rafraîchissement : la fiche ouverte reprend l'état réel (statut, pastille, boutons, ports). */
+function syncAppSheet() {
+  if (!appSheet || !dlg.open) return;
+  const a = apps.find((x) => x.name === appSheet.n);
+  const top = $('#aTop', $('#dlgB'));
+  if (!a || !top) return;
+  const sub = appSub(a); if ($('#dlgS').textContent !== sub) $('#dlgS').textContent = sub;
+  const icon = avatar(a); if (appSheet.icon !== icon) { $('#dlgI').innerHTML = icon; appSheet.icon = icon; }
+  const html = appTop(a);
+  // redessiné seulement si quelque chose a changé : un bouton en cours d'action garde son spinner
+  if (appSheet.top !== html) { top.innerHTML = html; appSheet.top = html; wireAppTop(appSheet.n, a, top); }
+}
+
+// ---------- détail d'une app ----------
+function openApp(n, tab = 'logs') {
+  const a = apps.find((x) => x.name === n); if (!a) return;
+  const top = appTop(a); const icon = avatar(a);
+  const b = sheet(n, `
+    <div id="aTop">${top}</div>
+    <div class="tabs"><button data-t="logs">Logs</button><button data-t="act">Activité</button>${a.container ? '<button data-t="ct">Conteneur</button>' : '<button data-t="git">Git</button>'}<button data-t="files">Fichiers</button>${(a.database && a.database.enabled) || (a.sqlite || []).length ? '<button data-t="db">Base</button>' : ''}<button data-t="term">Terminal</button><button data-t="tasks">Tâches${a.tasks ? ` <span class="badge">${a.tasks}</span>` : ''}</button><button data-t="settings">Réglages</button></div>
+    <div id="pane"></div>`, { icon, sub: appSub(a) });
+  appSheet = { n, tab, top, icon };
+  wireAppTop(n, a, $('#aTop', b));
   const show = (t) => {
-    cur = t; clearInterval(dlgTimer); closeStream();
+    if (appSheet && appSheet.n === n) appSheet.tab = t;
+    clearInterval(dlgTimer); closeStream();
     const pane = $('#pane', b); pane.style.animation = 'none'; void pane.offsetHeight; pane.style.animation = '';
     b.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x.dataset.t === t));
     const tb = b.querySelector('.tabs'); const on = tb.querySelector('.on'); // onglet actif toujours visible (petits écrans)
@@ -1610,6 +1646,7 @@ function paneSettings(n, el) {
   const a = apps.find((x) => x.name === n); const u = '/api/apps/' + enc(n); const ct = a.container;
   el.innerHTML = `<form id="fSet">${ct ? ctSettingsForm(a) : `
     <label class="f">Commande de lancement</label><input name="script" value="${esc(a.script)}">
+    <label class="f">Dossier du projet</label><input name="root" placeholder="racine du dépôt" value="${esc(a.root || '')}">
     <div class="row"><div class="grow"><label class="f">Port</label><input name="port" type="number" inputmode="numeric" placeholder="auto" value="${esc(a.port || '')}"></div>
       <div class="grow"><label class="f">Vérif. ${a.repo ? 'Git' : 'mises à jour'} (min)</label><input name="autoUpdate" type="number" min="0" inputmode="numeric" value="${a.autoUpdate || 0}"></div></div>
     ${a.source && a.source.type === 'local' ? `<label class="f">Synchro auto avec ${esc(a.source.path)} (secondes, 0 = à la main)</label><input name="autoSync" type="number" min="0" inputmode="numeric" value="${a.autoSync || 0}">
@@ -1725,7 +1762,7 @@ function paneSettings(n, el) {
         autoUpdate: f.get('autoUpdate'), autostart: !!f.get('autostart'), autorestart: !!f.get('autorestart'), healthPath: f.get('healthPath').trim(), healthInterval: f.get('healthInterval') }),
       f.get('ref').trim() !== ct.ref ? 'Enregistré · « Mettre à jour l’image » pour passer à la nouvelle image' : 'Enregistré · redémarrez pour appliquer').then(() => refresh());
     }
-    await act(e.submitter, () => api('PATCH', u, { script: f.get('script'), build: f.get('build') || null, port: f.get('port'), env,
+    await act(e.submitter, () => api('PATCH', u, { script: f.get('script'), ...(f.has('root') && f.get('root').trim() !== (a.root || '') ? { root: f.get('root').trim() } : {}), build: f.get('build') || null, port: f.get('port'), env,
       autoUpdate: f.get('autoUpdate'), autostart: !!f.get('autostart'), autorestart: !!f.get('autorestart'),
       ...(f.has('autoSync') ? { autoSync: f.get('autoSync') } : {}),
       healthPath: f.get('healthPath').trim(), healthInterval: f.get('healthInterval') }), 'Enregistré · redémarrez pour appliquer');
@@ -1734,7 +1771,7 @@ function paneSettings(n, el) {
   $('#sRecreate', el) && ($('#sRecreate', el).onclick = (e) => recreateContainer(e.currentTarget, n));
   $('#sDel', el).onclick = async (e) => {
     if (!confirm(`Supprimer « ${n} » ?`)) return;
-    const files = a.dir.includes('/.droidnode/apps/') && confirm(ct ? 'Effacer aussi ses fichiers et ses données (volumes) ?\n\nAnnuler : les volumes restent dans le dossier de StackDroid.' : 'Effacer aussi les fichiers clonés ?');
+    const files = a.dir.includes('/.droidnode/apps/') && confirm(ct ? 'Effacer aussi ses fichiers et ses données (volumes) ?\n\nAnnuler : les volumes sont gardés et repris par un nouveau conteneur du même nom.' : 'Effacer aussi les fichiers clonés ?\n\nAnnuler : ils sont gardés dans ~/.droidnode/deleted. Le nom est libre dans les deux cas.');
     if (await act(e.currentTarget, () => api('DELETE', u + (files ? '?files=1' : '')), 'Supprimée')) dlg.close();
   };
 }
@@ -3645,7 +3682,8 @@ api('GET', '/api/info').then((i) => {
 window.dnBack = () => { if (!$('#term').hidden) { if (!$('#xPop').hidden) $('#xPop').hidden = true; else xHide(); return true; } if (dlg.open) { dlg.close(); return true; } if (nav.classList.contains('open')) { navOpen(false); return true; } return false; };
 refresh(); loadGit(); live();
 // filet de sécurité : le flux en direct déclenche les rafraîchissements ; sans lui, toutes les 3 s
-setInterval(() => { if (!dlg.open && !document.hidden && (!liveOk || Date.now() - lastRefresh > 15000)) refresh(); }, 3000);
+setInterval(() => { if (!document.hidden && (!liveOk || Date.now() - lastRefresh > 15000)) refresh(); }, 3000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); }); // retour au premier plan : état à jour tout de suite
 </script>
 </body>
 </html>

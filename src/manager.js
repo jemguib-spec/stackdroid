@@ -21,6 +21,7 @@ const listening = require('./listening');
 const { APPS_DIR, LOGS_DIR, DB_FILE, HOME, ROOT, ensureDirs, isAndroid } = require('./paths');
 
 const PRELOAD = path.join(__dirname, 'preload.js');
+const STATIC_SERVE = path.join(__dirname, 'static-serve.js');
 const RUN_DIR = path.join(HOME, 'run');
 // adaptations Android (ports < 1024 déplacés, dossiers parents créés) ; forçables pour les tests
 const COMPAT = isAndroid || process.env.DROIDNODE_COMPAT === '1';
@@ -33,8 +34,10 @@ const MAX_LOG = 5 * 1024 * 1024; // rotation à 5 Mo
 // bases embarquées : un seul processus peut les ouvrir à la fois
 const EMBEDDED_DB = ['@electric-sql/pglite', 'better-sqlite3', 'sqlite3', 'sql.js', 'lowdb', 'nedb', '@seald-io/nedb', 'level', 'classic-level'];
 const MAX_JOB_OUT = 1024 * 1024; // sortie gardée par commande du terminal
-const EDITABLE = ['container', 'script', 'build', 'port', 'env', 'secrets', 'autostart', 'autorestart', 'autoUpdate', 'branch', 'database', 'healthPath', 'healthInterval', 'autoSync', 'power', 'inspect'];
+const EDITABLE = ['container', 'root', 'script', 'build', 'port', 'env', 'secrets', 'autostart', 'autorestart', 'autoUpdate', 'branch', 'database', 'healthPath', 'healthInterval', 'autoSync', 'power', 'inspect'];
 const UPLOADS_DIR = path.join(HOME, 'uploads');
+// fichiers gardés d'une app supprimée « sans effacer ses fichiers » : hors de APPS_DIR, le nom redevient libre
+const DELETED_DIR = path.join(HOME, 'deleted');
 const UPLOAD_RE = /^[a-f0-9]{16}\.(zip|tgz|tar\.gz|tar)$/;
 const SOURCE_TYPES = ['archive', 'url', 'npm', 'local'];
 /** Dossier lisible par StackDroid (dossier du téléphone monté dans un conteneur : autorisation Android). */
@@ -56,6 +59,7 @@ class Manager {
     this.apps = {};     // config persistée
     this.rt = {};       // état d'exécution (non persisté)
     this.timers = {};   // timers d'auto-update
+    this.cleanups = {}; // nom → ménage en cours d'une app supprimée (attendu avant de recréer ce nom)
     this.stats = new Stats();
     this.load();
   }
@@ -93,12 +97,12 @@ class Manager {
     return {
       ...conf, ...pub, ports, database,
       secrets: Object.fromEntries(Object.keys(secrets || {}).map((k) => [k, MASK])),
-      dotenv: Object.keys(dotenv.load(app.dir)),
+      dotenv: Object.keys(dotenv.load(this.cwd(app))),
       webhook: webhook ? { enabled: !!webhook.enabled, url: webhook.url || null, hookId: webhook.hookId || null, error: webhook.error || null, lastDelivery: webhook.lastDelivery || null } : { enabled: false },
       stats: rt.status === 'running' ? this.stats.get(name) : null,
       canRollback: !app.container && !!((app.previousHead && app.git) || (app.source && this.snapshots && this.snapshots[name])),
       container: app.container ? this.containerView(app) : null,
-      lang: app.container ? 'container' : app.lang || tc.detect(app.dir) || (pyrt.isProject(app.dir) ? 'python' : 'node'),
+      lang: app.container ? 'container' : app.lang || tc.detect(this.cwd(app)) || (pyrt.isProject(this.cwd(app)) ? 'python' : 'node'),
       source: app.source ? { type: app.source.type, url: app.source.url || null, npm: app.source.npm || null, version: app.source.version || null, path: app.source.path || null, file: app.source.file || null, updatedAt: app.source.updatedAt || null } : null,
       autoSync: app.autoSync || 0,
       tasks: (app.tasks || []).length,
@@ -179,7 +183,51 @@ class Manager {
     if (rt.busy) throw Object.assign(new Error(`Opération déjà en cours : ${rt.busy}`), { status: 409 });
     rt.busy = label;
     bus.changed(name);
-    try { return await fn(); } finally { rt.busy = null; bus.changed(name); }
+    // gardée pour que remove() attende la fin de l'opération avant d'effacer le dossier
+    const p = (async () => { try { return await fn(); } finally { rt.busy = null; rt.pending = null; bus.changed(name); } })();
+    rt.pending = p;
+    return p;
+  }
+
+  /**
+   * Libère <APPS_DIR>/<name> avant d'y créer une app : un dossier laissé par une app supprimée
+   * (ou par une ancienne version) ne doit pas bloquer le nom. Rien n'est perdu : un dossier de
+   * conteneur garde ses volumes (réutilisés, comme les volumes nommés de Docker), le reste est
+   * déplacé dans ~/.droidnode/deleted. Refus seulement si une app enregistrée utilise ce dossier.
+   */
+  async freeAppDir(name, target, { container = false } = {}) {
+    if (this.cleanups[name]) await this.cleanups[name].catch(() => {});
+    if (!fs.existsSync(target)) return;
+    const inside = (a, b) => a === b || a.startsWith(b + path.sep);
+    const user = Object.values(this.apps).find((a) => a.dir && (inside(a.dir, target) || inside(target, a.dir)));
+    if (user) throw Object.assign(new Error(`Le dossier ${target} est utilisé par l'app « ${user.name} »`), { status: 409 });
+    const entries = fs.readdirSync(target);
+    if (container && (entries.includes('rootfs') || entries.every((x) => ['volumes', '.droidnode', 'src'].includes(x)))) {
+      this.clearContainerDir(target);
+      if (entries.some((x) => x !== 'volumes')) logger.info(name, `Restes d'un ancien conteneur « ${name} » effacés (volumes gardés)`);
+      return;
+    }
+    if (!entries.length) { fs.rmSync(target, { recursive: true, force: true }); return; }
+    const kept = this.stashDir(name, target);
+    logger.warn(name, `Ancien dossier ${target} déplacé dans ${kept}`);
+  }
+  /** Déplace un dossier dans ~/.droidnode/deleted/<nom>-<date> et retourne le nouveau chemin. */
+  stashDir(name, dir) {
+    fs.mkdirSync(DELETED_DIR, { recursive: true });
+    let dest = path.join(DELETED_DIR, `${name}-${new Date().toISOString().replace(/[:.]/g, '-')}`);
+    for (let i = 2; fs.existsSync(dest); i++) dest = dest.replace(/(~\d+)?$/, `~${i}`);
+    try { fs.renameSync(dir, dest); } catch (e) {
+      if (e.code !== 'EXDEV') throw e;
+      fs.cpSync(dir, dest, { recursive: true }); containers.rmrf(dir);
+    }
+    return dest;
+  }
+  /** Dossier d'un conteneur : tout est effacé sauf volumes/ (le rootfs se recrée depuis l'image). */
+  clearContainerDir(dir) {
+    if (!fs.existsSync(dir)) return;
+    for (const x of fs.readdirSync(dir)) if (x !== 'volumes') containers.rmrf(path.join(dir, x));
+    const vol = path.join(dir, 'volumes');
+    if (!fs.existsSync(vol) || !fs.readdirSync(vol).length) containers.rmrf(dir);
   }
 
   // ---------- ajout / suppression ----------
@@ -195,15 +243,44 @@ class Manager {
     const lang = tc.detect(dir);
     if (lang) return tc.LANGS[lang].script(dir);
     if (pyrt.isProject(dir)) return pyrt.detectScript(dir);
+    let scripts = {};
     try {
       const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
-      if (pkg.scripts && pkg.scripts.start) return 'npm start';
-      if (pkg.main) return `node ${pkg.main}`;
+      scripts = pkg.scripts || {};
+      if (scripts.start) return 'npm start';
+      if (pkg.main && fs.existsSync(path.join(dir, pkg.main))) return `node ${pkg.main}`;
     } catch (_) { /* pas de package.json */ }
-    for (const f of ['server.js', 'index.js', 'app.js', 'main.js']) {
+    for (const f of ['server.js', 'index.js', 'app.js', 'main.js', 'server.mjs', 'index.mjs']) {
       if (fs.existsSync(path.join(dir, f))) return `node ${f}`;
     }
-    return 'npm start';
+    // pas de script start : ce que le projet prévoit pour servir son résultat, sinon pour se lancer
+    for (const s of ['preview', 'serve', 'dev']) if (scripts[s]) return `npm run ${s}`;
+    // site sans serveur (vite build sans preview, dossier HTML) : servi par StackDroid
+    return `node ${JSON.stringify(STATIC_SERVE)}`;
+  }
+
+  /** Dossier où l'app est installée et lancée : celui de l'app, ou le sous-dossier de son projet. */
+  cwd(app) { return app.root ? path.join(app.dir, app.root) : app.dir; }
+  /**
+   * Projet hors de la racine du dépôt (package.json dans web/, app/, server/…) : rien de reconnaissable
+   * à la racine, un seul sous-dossier qui l'est (ou un seul qui a un script start). '' = la racine.
+   */
+  detectRoot(dir) {
+    const known = (d) => fs.existsSync(path.join(d, 'package.json')) || !!tc.detect(d) || pyrt.isProject(d);
+    if (!fs.existsSync(dir) || known(dir)) return '';
+    let subs = [];
+    try {
+      subs = fs.readdirSync(dir, { withFileTypes: true })
+        .filter((e) => e.isDirectory() && !e.name.startsWith('.') && !['node_modules', 'docs', 'test', 'tests', 'examples'].includes(e.name) && known(path.join(dir, e.name)))
+        .map((e) => e.name);
+    } catch (_) { return ''; }
+    if (subs.length === 1) return subs[0];
+    const startable = subs.filter((d) => { try { return !!(JSON.parse(fs.readFileSync(path.join(dir, d, 'package.json'), 'utf8')).scripts || {}).start; } catch (_) { return false; } });
+    return startable.length === 1 ? startable[0] : '';
+  }
+  detectRootOf(app) {
+    app.root = this.detectRoot(app.dir);
+    if (app.root) this.sys(app.name, `Projet trouvé dans le sous-dossier ${app.root}/ : installé et lancé depuis là`);
   }
 
   /** Modèles d'app prêts à l'emploi (dossier templates/ : template.json + fichiers). */
@@ -243,24 +320,24 @@ class Manager {
     let target;
     if (source) {
       target = path.join(APPS_DIR, name);
-      if (fs.existsSync(target)) throw Object.assign(new Error(`Le dossier ${target} existe déjà`), { status: 409 });
+      await this.freeAppDir(name, target);
     } else if (opts.template && !repo && !dir) {
       target = path.join(APPS_DIR, name);
-      if (fs.existsSync(target)) throw Object.assign(new Error(`Le dossier ${target} existe déjà`), { status: 409 });
+      await this.freeAppDir(name, target);
       const t = this.createFromTemplate(opts.template, name, target);
       if (t.env && !opts.env) opts.env = { ...t.env };
       if (t.healthPath && opts.healthPath === undefined) opts.healthPath = t.healthPath;
       if (t.secrets) opts.requiredSecrets = t.secrets;
     } else if (repo) {
       target = path.join(APPS_DIR, name);
-      if (fs.existsSync(target)) throw Object.assign(new Error(`Le dossier ${target} existe déjà`), { status: 409 });
+      await this.freeAppDir(name, target);
     } else {
       target = path.resolve(dir);
       if (!fs.existsSync(target)) throw Object.assign(new Error(`Dossier introuvable : ${target}`), { status: 400 });
     }
 
     // enregistrement immédiat pour que l'UI voie l'opération en cours
-    this.apps[name] = {
+    const record = this.apps[name] = {
       name, dir: target, repo: repo || null, branch: branch || null,
       script: opts.script || null, build: opts.build || null,
       port: opts.port ? Number(opts.port) : null, env: opts.env || {},
@@ -278,6 +355,7 @@ class Manager {
     // En cas d'échec, l'app reste dans la liste avec ses logs et l'erreur : on peut voir
     // ce qui s'est passé, corriger les réglages et réessayer (ou la supprimer).
     await this.withBusy(name, 'installation', () => this.setup(name, opts.install !== false));
+    if (this.apps[name] !== record) throw Object.assign(new Error(`L'app « ${name} » a été supprimée pendant son installation`), { status: 409 });
     this.scheduleAutoUpdate(name);
     this.scheduleSync(name);
     if (opts.start && !this.missingSecrets(this.apps[name]).length) await this.start(name);
@@ -305,13 +383,16 @@ class Manager {
       }
       // langage de l'app : Python si pas de package.json et des fichiers Python (requirements.txt, *.py…)
       // Rust, Go, PHP, Ruby, Java (langages installés à la demande), sinon Python ou Node.js
-      app.lang = tc.detect(app.dir) || (pyrt.isProject(app.dir) ? 'python' : 'node');
-      if (!app.script) app.script = this.detectScript(app.dir);
+      // projet rangé dans un sous-dossier (package.json dans web/, app/…) : installé et lancé depuis là
+      if (app.root == null) this.detectRootOf(app);
+      const wd = this.cwd(app);
+      app.lang = tc.detect(wd) || (pyrt.isProject(wd) ? 'python' : 'node');
+      if (!app.script) app.script = this.detectScript(wd);
       // comme sur un ordinateur : npm run build s'il existe (null = automatique, '' = aucun build)
-      if (app.build == null) app.build = this.detectBuild(app.dir);
+      if (app.build == null) app.build = this.detectBuild(wd);
       this.save();
       if (install) await this.installDeps(name, true);
-      if (app.build) await this.exec(name, app.build, app.dir, this.appEnv(app));
+      if (app.build) await this.exec(name, app.build, this.cwd(app), this.appEnv(app));
       if (app.installError) { delete app.installError; this.save(); }
       this.sys(name, 'Installation terminée');
     } catch (err) {
@@ -330,16 +411,17 @@ class Manager {
   needsInstall(app) {
     if (app.installError) return true;
     if (app.container) return !containers.ready(app);
-    const lang = tc.detect(app.dir);
-    if (lang) return !tc.installed(lang) || (!!app.build && !tc.LANGS[lang].built(app.dir));
-    if (pyrt.isProject(app.dir)) return pyrt.needsInstall(app.dir);
     if ((app.repo || app.source) && !fs.existsSync(app.dir)) return true;
-    const pkgFile = path.join(app.dir, 'package.json');
+    const wd = this.cwd(app);
+    const lang = tc.detect(wd);
+    if (lang) return !tc.installed(lang) || (!!app.build && !tc.LANGS[lang].built(wd));
+    if (pyrt.isProject(wd)) return pyrt.needsInstall(wd);
+    const pkgFile = path.join(wd, 'package.json');
     if (!fs.existsSync(pkgFile)) return false;
     try {
       const pkg = JSON.parse(fs.readFileSync(pkgFile, 'utf8'));
       const deps = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies });
-      return deps.length > 0 && !fs.existsSync(path.join(app.dir, 'node_modules'));
+      return deps.length > 0 && !fs.existsSync(path.join(wd, 'node_modules'));
     } catch (_) { return false; }
   }
 
@@ -351,32 +433,41 @@ class Manager {
   async installDeps(name, inner = false) {
     const app = this.get(name);
     const run = async () => {
-      const lang = tc.detect(app.dir);
+      const wd = this.cwd(app);
+      const lang = tc.detect(wd);
       if (lang) {
         // Rust, Go… : langage téléchargé une seule fois (paquets Termux), puis ses dépendances
         await tc.ensure(lang, (m) => this.sys(name, m));
-        const cmd = tc.LANGS[lang].install(app.dir);
-        if (cmd) await this.exec(name, cmd, app.dir, this.appEnv(app));
+        const cmd = tc.LANGS[lang].install(wd);
+        if (cmd) await this.exec(name, cmd, wd, this.appEnv(app));
         else this.sys(name, `${tc.LANGS[lang].label} prêt`);
         return;
       }
-      if (pyrt.isProject(app.dir)) {
+      if (pyrt.isProject(wd)) {
         // Python : environnement virtuel propre à l'app (.venv) + pip install
         if (!pyrt.available()) throw new Error('Python est introuvable sur cet appareil');
-        const cmd = pyrt.installCommand(app.dir);
+        const cmd = pyrt.installCommand(wd);
         if (!cmd) { this.sys(name, 'Pas de dépendances Python à installer'); return; }
-        await this.exec(name, cmd, app.dir, pyrt.env(app.dir, process.env));
+        await this.exec(name, cmd, wd, pyrt.env(wd, process.env));
         return;
       }
-      if (!fs.existsSync(path.join(app.dir, 'package.json'))) { this.sys(name, 'Pas de package.json, rien à installer'); return; }
-      const cmd = fs.existsSync(path.join(app.dir, 'package-lock.json')) ? 'npm ci || npm install' : 'npm install --no-package-lock';
-      await this.exec(name, cmd, app.dir);
+      if (!fs.existsSync(path.join(wd, 'package.json'))) { this.sys(name, 'Pas de package.json, rien à installer'); return; }
+      const cmd = fs.existsSync(path.join(wd, 'package-lock.json')) ? 'npm ci || npm install' : 'npm install --no-package-lock';
+      await this.exec(name, cmd, wd);
     };
     return inner ? run() : this.withBusy(name, 'npm install', run);
   }
 
+  /**
+   * Supprime une app et tout ce qui porte son nom, pour qu'une nouvelle app puisse le reprendre :
+   * processus, minuteurs, logs, fichiers des ports, dossier dans APPS_DIR. Sans deleteFiles, rien
+   * n'est perdu mais le nom est libéré : un conteneur garde ses volumes (réutilisés par un nouveau
+   * conteneur du même nom), les fichiers d'une autre app sont déplacés dans ~/.droidnode/deleted.
+   * Si une opération (installation, mise à jour…) est en cours, le ménage se fait à sa fin.
+   */
   async remove(name, deleteFiles = false) {
     const app = this.get(name);
+    const pending = this.rt[name] && this.rt[name].pending;
     await this.stop(name).catch(() => {});
     clearInterval(this.timers[name]);
     clearInterval(this.syncTimers && this.syncTimers[name]);
@@ -386,14 +477,27 @@ class Manager {
     delete this.apps[name];
     delete this.rt[name];
     this.save();
-    // on ne supprime les fichiers que s'ils ont été clonés par StackDroid
-    if (deleteFiles && app.dir.startsWith(APPS_DIR + path.sep)) containers.rmrf(app.dir);
-    // couches d'image qui ne servent plus à aucun conteneur
-    if (app.container) { const r = containers.prune(this.apps); if (r.removed) logger.info(name, `Cache des images : ${containers.fmt(r.freed)} libérés`); }
-    // « supprimer avec les fichiers » efface aussi sa base PostgreSQL
-    if (deleteFiles && app.database && app.database.db) await postgres.dropAppDb(app).catch((e) => logger.warn(name, `Base non supprimée : ${e.message}`));
-    try { fs.rmSync(this.logFile(name), { force: true }); } catch (_) { /* ignore */ }
     bus.changed(name);
+    const cleanup = (async () => {
+      if (pending) await pending.catch(() => {});
+      // seuls les dossiers créés par StackDroid (dans APPS_DIR) sont effacés ou déplacés
+      if (app.dir.startsWith(APPS_DIR + path.sep) && fs.existsSync(app.dir)) {
+        if (deleteFiles) containers.rmrf(app.dir);
+        else if (app.container) this.clearContainerDir(app.dir);
+        else logger.info(name, `Fichiers de « ${name} » gardés dans ${this.stashDir(name, app.dir)}`);
+      }
+      // couches d'image qui ne servent plus à aucun conteneur
+      if (app.container) { const r = containers.prune(this.apps); if (r.removed) logger.info(name, `Cache des images : ${containers.fmt(r.freed)} libérés`); }
+      // « supprimer avec les fichiers » efface aussi sa base PostgreSQL
+      if (deleteFiles && app.database && app.database.db) await postgres.dropAppDb(app).catch((e) => logger.warn(name, `Base non supprimée : ${e.message}`));
+      // une app recréée sous ce nom repart avec des logs et des ports vierges (sauf si elle existe déjà)
+      if (!this.apps[name]) for (const f of [this.logFile(name), this.portsFile(name)]) { try { fs.rmSync(f, { force: true }); } catch (_) { /* ignore */ } }
+    })();
+    const done = cleanup.finally(() => { if (this.cleanups[name] === done) delete this.cleanups[name]; });
+    this.cleanups[name] = done;
+    // pendant une opération en cours, on répond tout de suite : add() attendra la fin du ménage
+    if (pending) { done.catch((e) => logger.warn(name, `Nettoyage incomplet : ${e.message}`)); return; }
+    await done;
   }
 
   update_config(name, patch) {
@@ -418,6 +522,12 @@ class Manager {
         if (patch.secretsReplace) for (const sk of Object.keys(cur)) if (!(sk in v)) delete cur[sk];
         app.secrets = cur;
         continue;
+      }
+      if (k === 'root') {
+        // sous-dossier du projet : chemin relatif, jamais en dehors du dossier de l'app
+        v = String(v || '').trim().replace(/\\/g, '/').replace(/^\.?\/+|\/+$/g, '');
+        if (v.split('/').some((x) => x === '..')) throw Object.assign(new Error('Dossier du projet invalide'), { status: 400 });
+        if (v && !fs.existsSync(path.join(app.dir, v))) throw Object.assign(new Error(`Dossier introuvable : ${v}`), { status: 400 });
       }
       if (k === 'healthPath') { v = String(v || '').trim(); if (v && !v.startsWith('/')) v = '/' + v; }
       if (k === 'healthInterval') v = Math.max(5, Number(v) || 30);
@@ -447,10 +557,11 @@ class Manager {
   /** Lance une commande (npm run admin -- …, npx …) ; sortie lue par morceaux avec jobOutput. */
   /** L'app utilise un pilote PostgreSQL (pg, postgres, Prisma…) ? */
   wantsPostgres(app) {
-    if (tc.detect(app.dir)) return tc.wantsPostgres(app.dir);
-    if (pyrt.isProject(app.dir)) return pyrt.wantsPostgres(app.dir);
+    const wd = this.cwd(app);
+    if (tc.detect(wd)) return tc.wantsPostgres(wd);
+    if (pyrt.isProject(wd)) return pyrt.wantsPostgres(wd);
     try {
-      const pkg = JSON.parse(fs.readFileSync(path.join(app.dir, 'package.json'), 'utf8'));
+      const pkg = JSON.parse(fs.readFileSync(path.join(wd, 'package.json'), 'utf8'));
       return Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).some((d) => PG_DRIVERS.includes(d));
     } catch (_) { return false; }
   }
@@ -469,13 +580,13 @@ class Manager {
   }
   usesPostgres(app) { return !!(app.database && app.database.enabled && app.database.user && !this.userEnv(app).DATABASE_URL); }
   /** Variables choisies par l'utilisateur : fichier .env du projet < réglages de l'app < secrets. */
-  userEnv(app) { return { ...dotenv.load(app.dir), ...(app.env || {}), ...(app.secrets || {}) }; }
+  userEnv(app) { return { ...dotenv.load(this.cwd(app)), ...(app.env || {}), ...(app.secrets || {}) }; }
 
   /** Base de données embarquée (un seul processus à la fois) : PGlite, SQLite… */
   embeddedDb(app) {
     if (this.usesPostgres(app)) return null; // la base de l'app est le PostgreSQL de StackDroid
     try {
-      const pkg = JSON.parse(fs.readFileSync(path.join(app.dir, 'package.json'), 'utf8'));
+      const pkg = JSON.parse(fs.readFileSync(path.join(this.cwd(app), 'package.json'), 'utf8'));
       const deps = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies, ...pkg.optionalDependencies });
       return deps.find((d) => EMBEDDED_DB.includes(d)) || null;
     } catch (_) { return null; }
@@ -511,7 +622,7 @@ class Manager {
       // terminal d'un conteneur : la commande tourne DANS le conteneur (apk add, apt install…)
       const l = containers.launch(app, { ...this.containerEnv(app), FORCE_COLOR: '0' }, ['/bin/sh', '-c', command]);
       p = spawn(l.cmd, l.args, { cwd: l.cwd, env: l.env, detached: true });
-    } else p = spawn(SHELL, ['-c', command], { cwd: app.dir, env: { ...this.appEnv(app), FORCE_COLOR: '0' }, detached: true });
+    } else p = spawn(SHELL, ['-c', command], { cwd: this.cwd(app), env: { ...this.appEnv(app), FORCE_COLOR: '0' }, detached: true });
     job.child = p;
     p.stdout.on('data', add);
     p.stderr.on('data', add);
@@ -537,7 +648,7 @@ class Manager {
   terminalInfo(name) {
     const app = this.get(name);
     let scripts = {};
-    try { scripts = JSON.parse(fs.readFileSync(path.join(app.dir, 'package.json'), 'utf8')).scripts || {}; } catch (_) { /* pas de package.json */ }
+    try { scripts = JSON.parse(fs.readFileSync(path.join(this.cwd(app), 'package.json'), 'utf8')).scripts || {}; } catch (_) { /* pas de package.json */ }
     const running = Object.values(this.jobs || {}).filter((j) => j.app === name)
       .map((j) => ({ id: j.id, command: j.command, done: j.done, code: j.code, startedAt: j.startedAt }));
     const db = this.embeddedDb(app);
@@ -574,8 +685,9 @@ class Manager {
     const env = { ...process.env, ...(this.usesPostgres(app) ? postgres.appEnv(app) : {}), ...this.userEnv(app) };
     if (app.port) env.PORT = String(app.port);
     // Python : .venv d'abord dans le PATH, sorties immédiates, ports relevés par sitecustomize.py
-    if (pyrt.isProject(app.dir)) Object.assign(env, pyrt.env(app.dir, env));
-    const lang = app.dir && tc.detect(app.dir);
+    const wd = app.dir && this.cwd(app);
+    if (wd && pyrt.isProject(wd)) Object.assign(env, pyrt.env(wd, env));
+    const lang = wd && tc.detect(wd);
     if (lang) Object.assign(env, tc.envFor(lang));
     // préchargé dans chaque processus node de l'app : ports détectés (et déplacés si < 1024 sur Android)
     const pre = `--require ${JSON.stringify(PRELOAD)}`;
@@ -599,7 +711,7 @@ class Manager {
   ports(name) {
     const app = this.apps[name]; const rt = this.rt[name] || {};
     let list;
-    if (app && (app.container || (app.dir && tc.detect(app.dir)))) list = (rt.cports || []).map((p) => ({ ...p }));
+    if (app && (app.container || (app.dir && tc.detect(this.cwd(app))))) list = (rt.cports || []).map((p) => ({ ...p }));
     else { try { list = JSON.parse(fs.readFileSync(this.portsFile(name), 'utf8')).sort((a, b) => a.port - b.port); } catch (_) { return []; } }
     // ce qu'on sait de chaque port : interface web (titre de la page), https
     const web = rt.web || {};
@@ -658,6 +770,8 @@ class Manager {
     if (rt.child) return this.view(name);
     const missing = this.missingSecrets(app);
     if (missing.length) throw Object.assign(new Error(`Secret à fournir avant de démarrer : ${missing.join(', ')} (Réglages → Secrets)`), { status: 400 });
+    // app ajoutée avant la détection des sous-dossiers : son dossier de projet est cherché une fois
+    if (!app.container && app.root === undefined && fs.existsSync(app.dir)) { this.detectRootOf(app); this.save(); }
     // dépendances d'abord : installation précédente ratée, ou node_modules absent
     if (this.needsInstall(app)) {
       this.sys(name, 'Dépendances manquantes : installation avant le démarrage');
@@ -665,10 +779,10 @@ class Manager {
       if (rt.child) return this.view(name);
     } else if (!app.container && app.build == null && fs.existsSync(app.dir)) {
       // installée sans build connu : comme sur un ordinateur, on construit une fois avant de lancer
-      app.build = this.detectBuild(app.dir);
+      app.build = this.detectBuild(this.cwd(app));
       this.save();
       if (app.build) {
-        await this.withBusy(name, 'build', () => this.exec(name, app.build, app.dir, this.appEnv(app))).catch((err) => {
+        await this.withBusy(name, 'build', () => this.exec(name, app.build, this.cwd(app), this.appEnv(app))).catch((err) => {
           this.sys(name, `ÉCHEC du build : ${err.message}`);
           app.installError = err.message; this.save(); throw err;
         });
@@ -706,7 +820,7 @@ class Manager {
       this.sys(name, `Démarrage : ${app.script}${app.port ? ` (PORT=${app.port})` : ''}`);
       // detached => groupe de processus propre, pour tuer aussi les sous-processus (npm -> node)
       child = spawn(SHELL, ['-c', app.script], {
-        cwd: app.dir, env: { ...this.appEnv(app), ...mark }, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
+        cwd: this.cwd(app), env: { ...this.appEnv(app), ...mark }, detached: true, stdio: ['ignore', 'pipe', 'pipe'],
       });
     }
     rt.child = child;
@@ -899,7 +1013,7 @@ class Manager {
         if (force || files.some((f) => /(^|\/)(package(-lock)?\.json|npm-shrinkwrap\.json)$/.test(f))) {
           await this.installDeps(name, true);
         }
-        if (app.build) await this.exec(name, app.build, app.dir, this.appEnv(app));
+        if (app.build) await this.exec(name, app.build, this.cwd(app), this.appEnv(app));
         if (wasRunning) { await this.restart(name); await this.verifyStart(name); }
       } catch (err) {
         if (before === after) throw err; // réinstallation forcée : rien à annuler
@@ -926,7 +1040,7 @@ class Manager {
       await git.resetTo(app.dir, target);
       const files = await git.changedFiles(app.dir, target, from).catch(() => []);
       if (files.some((f) => /(^|\/)(package(-lock)?\.json|npm-shrinkwrap\.json)$/.test(f))) await this.installDeps(name, true);
-      if (app.build) await this.exec(name, app.build, app.dir, this.appEnv(app));
+      if (app.build) await this.exec(name, app.build, this.cwd(app), this.appEnv(app));
       if (restart) { this.runtime(name).restarts = 0; await this.start(name); }
     } catch (e) {
       this.sys(name, `ÉCHEC du retour arrière : ${e.message}`);
@@ -1186,7 +1300,7 @@ class Manager {
       try {
         ({ changed } = await this.fetchSource(name, app.dir, { keep: sources.KEEP_ON_UPDATE, upload, prefetched }));
         if (force || changed.some((f) => DEPS_RE.test(f))) await this.installDeps(name, true);
-        if (app.build) await this.exec(name, app.build, app.dir, this.appEnv(app));
+        if (app.build) await this.exec(name, app.build, this.cwd(app), this.appEnv(app));
         if (wasRunning) { await this.restart(name); await this.verifyStart(name); }
       } catch (err) {
         this.sys(name, `ÉCHEC de la mise à jour : ${err.message} — retour à la version d'avant`);
@@ -1219,7 +1333,7 @@ class Manager {
       await this.stop(name);
       this.restoreSnapshot(app.dir, snap);
       this.snapshots[name] = current;
-      if (app.build) await this.exec(name, app.build, app.dir, this.appEnv(app)).catch(() => {});
+      if (app.build) await this.exec(name, app.build, this.cwd(app), this.appEnv(app)).catch(() => {});
       if (wasRunning) await this.start(name);
       if (app.source && app.source.type === 'local') delete app.source.signature; // pour pouvoir resynchroniser
       app.lastUpdate = { at: new Date().toISOString(), ok: false, rolledBack: true, subject: 'version précédente' };
@@ -1301,7 +1415,7 @@ class Manager {
       if (!r.alreadyMerged) {
         const files = await git.changedFiles(app.dir, before, r.oid).catch(() => []);
         if (files.some((f) => DEPS_RE.test(f))) await this.installDeps(name, true);
-        if (app.build) await this.exec(name, app.build, app.dir, this.appEnv(app));
+        if (app.build) await this.exec(name, app.build, this.cwd(app), this.appEnv(app));
         if (this.runtime(name).child) await this.restart(name);
       }
       return r;
@@ -1386,8 +1500,8 @@ class Manager {
     const build = opts.containerBuild ? this.normalizeBuild(opts.containerBuild) : null;
     const ref = build ? { name: build.repo ? `git:${build.repo.replace(/^https:\/\//, '').replace(/\.git$/, '')}${build.branch ? '#' + build.branch : ''}` : `build:${path.basename(build.dir)}` } : containers.parseRef(opts.image);
     const target = path.join(APPS_DIR, name);
-    // un dossier qui ne contient que des volumes (restauration d'une sauvegarde) est réutilisé
-    if (fs.existsSync(target) && fs.readdirSync(target).some((x) => x !== 'volumes')) throw Object.assign(new Error(`Le dossier ${target} existe déjà`), { status: 409 });
+    // volumes d'une sauvegarde restaurée ou d'un conteneur supprimé du même nom : réutilisés
+    await this.freeAppDir(name, target, { container: true });
     const lines = (v) => (Array.isArray(v) ? v : String(v || '').split('\n')).map((x) => String(x).trim()).filter(Boolean);
     this.apps[name] = {
       name, dir: target, kind: 'container', repo: null, branch: null, script: null, build: '', port: null,
