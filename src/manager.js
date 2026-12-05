@@ -18,6 +18,7 @@ const dockerfileMod = require('./dockerfile');
 const pyrt = require('./python');
 const tc = require('./toolchains');
 const listening = require('./listening');
+const { runCommand } = require('./runcmd');
 const { APPS_DIR, LOGS_DIR, DB_FILE, HOME, ROOT, ensureDirs, isAndroid } = require('./paths');
 
 const PRELOAD = path.join(__dirname, 'preload.js');
@@ -60,6 +61,8 @@ class Manager {
     this.rt = {};       // état d'exécution (non persisté)
     this.timers = {};   // timers d'auto-update
     this.cleanups = {}; // nom → ménage en cours d'une app supprimée (attendu avant de recréer ce nom)
+    // délais de détection d'une commande finie qui ne rend pas la main (raccourcis par les tests)
+    this.execTimings = process.env.DROIDNODE_EXEC_IDLE_MS ? { idleMs: Number(process.env.DROIDNODE_EXEC_IDLE_MS), tickMs: 200 } : {};
     this.stats = new Stats();
     this.load();
   }
@@ -165,16 +168,18 @@ class Manager {
     try { fs.writeFileSync(this.logFile(name), ''); } catch (_) { /* ignore */ }
   }
 
-  /** Lance une commande en streamant sa sortie dans le log de l'app. */
+  /**
+   * Lance une commande d'installation / de build en streamant sa sortie dans le log de l'app.
+   * Fin détectée de façon robuste (src/runcmd.js) : un sous-processus qui garde la sortie ouverte
+   * ou un build qui ne rend pas la main après avoir réussi ne bloquent plus l'installation.
+   */
   exec(name, command, cwd, extraEnv = {}) {
     this.sys(name, `$ ${command}`);
-    return new Promise((resolve, reject) => {
-      const p = spawn(SHELL, ['-c', command], { cwd, env: { ...process.env, ...extraEnv } });
-      const out = (d) => this.log(name, d.toString());
-      p.stdout.on('data', out);
-      p.stderr.on('data', out);
-      p.on('error', reject);
-      p.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`« ${command} » a échoué (code ${code}) — voir les logs`))));
+    return runCommand(command, {
+      cwd, env: { ...process.env, ...extraEnv }, shell: SHELL,
+      onData: (s) => this.log(name, s),
+      onNote: (s) => this.sys(name, s),
+      ...this.execTimings,
     });
   }
 

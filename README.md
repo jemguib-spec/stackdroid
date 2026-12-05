@@ -119,7 +119,12 @@ Un dépôt n'a pas besoin d'être préparé pour StackDroid. Il s'en sort aussi 
   que la commande ne fixe pas `--port`, Vite écoute quand même dessus ;
 - **le serveur écoute sur `localhost`**, qui peut n'ouvrir que l'IPv6 `::1` : il écoute sur `127.0.0.1`, et
   reste joignable par les liens « Ouvrir », le partage Wi-Fi et les tunnels ;
-- **il n'y a pas de `package-lock.json`**, ou `npm ci` échoue : `npm install` prend le relais.
+- **il n'y a pas de `package-lock.json`**, ou `npm ci` échoue : `npm install` prend le relais ;
+- **le build ne rend pas la main** après avoir réussi (« ✓ built in … » puis plus rien, à cause d'un plugin qui
+  garde un timer ou un worker ouvert), ou laisse un processus en arrière-plan : quand plus rien ne bouge
+  (ni sortie, ni travail du processeur) après un message de réussite, l'étape est considérée comme finie, ce
+  qui traîne est arrêté et l'app démarre. Une commande totalement inactive pendant 10 minutes est arrêtée et
+  signalée comme bloquée.
 
 Pour que tout soit le plus rapide et le plus fiable, une app peut quand même suivre ces bonnes pratiques :
 scripts `build` et `start` dans le `package.json`, un `start` qui sert le résultat sans tout reconstruire,

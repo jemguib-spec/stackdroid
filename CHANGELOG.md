@@ -3,6 +3,10 @@
 Les nouveautés de chaque version de StackDroid. L'app les affiche une fois après une mise à jour
 (menu **Système → Quoi de neuf**).
 
+## 1.9.3 — 2026-12-05
+
+- **L'installation ne reste plus bloquée sur « Build »** : un build qui réussit mais ne rend pas la main (par exemple Vite 8 avec un plugin qui garde quelque chose ouvert, « ✓ built in … » puis plus rien), ou qui laisse un processus en arrière-plan, n'empêche plus l'installation de se terminer. L'app démarre alors toute seule et la fiche ne reste plus sur « installation… » avec les boutons grisés. Ce qui traînait est arrêté et noté dans les logs. Un build vraiment en échec reste une erreur, et une commande totalement inactive pendant 10 minutes est arrêtée avec un message clair au lieu de bloquer pour toujours.
+
 ## 1.9.2 — 2026-12-05
 
 - **Le nom d'une app supprimée peut être réutilisé** : « Supprimer » libère toujours le nom, même sans effacer les fichiers (ils sont mis de côté dans ~/.droidnode/deleted) et même pendant une installation en cours. Recréer une app ou un conteneur du même nom ne bloque plus sur « Le dossier … existe déjà ». Un conteneur recréé sous le même nom reprend ses volumes.
