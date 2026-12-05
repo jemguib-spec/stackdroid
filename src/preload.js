@@ -34,14 +34,33 @@ function forget(port) {
 }
 
 const remap = (p) => (COMPAT && Number.isInteger(p) && p > 0 && p < 1024 ? p + 8000 : p);
+
+// Vite (vite, vite preview, et les outils construits dessus) ignore la variable PORT : quand StackDroid
+// en donne une et que la commande ne fixe pas --port, le serveur de Vite écoute sur PORT.
+const ARGV = process.argv.slice(2);
+const IS_VITE = /[\\/]vite[\\/]bin[\\/]vite\.js$|[\\/]\.bin[\\/]vite$/.test(process.argv[1] || '');
+const ENV_PORT = Number(process.env.PORT) || 0;
+let forcePort = IS_VITE && ENV_PORT > 0 && !ARGV.some((x) => x === '--port' || x.startsWith('--port='))
+  && !(process.env.npm_lifecycle_script && /--port\b/.test(process.env.npm_lifecycle_script)) ? ENV_PORT : 0;
+
+// « localhost » peut n'ouvrir que l'IPv6 (::1) selon la résolution DNS : StackDroid (détection de
+// l'interface web, liens « Ouvrir », partage Wi-Fi, tunnels) passe par 127.0.0.1. L'app reste locale.
+const LOOPBACK = new Set(['localhost', '::1', '[::1]']);
+const loopback = (h) => (typeof h === 'string' && LOOPBACK.has(h.toLowerCase()) ? '127.0.0.1' : h);
+
 const origListen = net.Server.prototype.listen;
 net.Server.prototype.listen = function listen(...args) {
   let requested = null;
   const a0 = args[0];
   if (typeof a0 === 'number' || (typeof a0 === 'string' && /^\d+$/.test(a0))) {
-    requested = Number(a0); args[0] = remap(requested);
+    requested = Number(a0);
+    if (forcePort && requested !== 0) { requested = forcePort; forcePort = 0; }
+    args[0] = remap(requested);
+    if (typeof args[1] === 'string') args[1] = loopback(args[1]);
   } else if (a0 && typeof a0 === 'object' && !Array.isArray(a0) && a0.port != null && /^\d+$/.test(String(a0.port))) {
-    requested = Number(a0.port); args[0] = { ...a0, port: remap(requested) };
+    requested = Number(a0.port);
+    if (forcePort && requested !== 0) { requested = forcePort; forcePort = 0; }
+    args[0] = { ...a0, port: remap(requested), ...(a0.host ? { host: loopback(a0.host) } : {}) };
   }
   if (requested !== null && remap(requested) !== requested) {
     process.emitWarning(`[StackDroid] port ${requested} interdit sur Android sans root : utilisation du port ${remap(requested)}`);
