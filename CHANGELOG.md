@@ -3,6 +3,10 @@
 Les nouveautés de chaque version de StackDroid. L'app les affiche une fois après une mise à jour
 (menu **Système → Quoi de neuf**).
 
+## 1.9.2 — 2026-12-05
+
+- **Le nom d'une app supprimée peut être réutilisé** : « Supprimer » libère toujours le nom, même sans effacer les fichiers (ils sont mis de côté dans ~/.droidnode/deleted) et même pendant une installation en cours. Recréer une app ou un conteneur du même nom ne bloque plus sur « Le dossier … existe déjà ». Un conteneur recréé sous le même nom reprend ses volumes.
+
 ## 1.9.1 — 2026-12-05
 
 - **Statut toujours juste dans la fiche d'une app** : l'état sous le nom (« en ligne », « mise à jour… », « installation… »), la pastille, les boutons et les services se mettent à jour en direct. Avant, la fiche gardait l'état du moment où elle avait été ouverte, par exemple « mise à jour… » alors que l'app tournait déjà. Pendant une opération, Démarrer, Redémarrer et Mettre à jour sont grisés.
