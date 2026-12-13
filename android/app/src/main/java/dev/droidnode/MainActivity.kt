@@ -36,6 +36,8 @@ class MainActivity : Activity() {
     private var pendingExport: File? = null
     /** Réponse attendue par un <input type="file"> de l'interface (archive .zip à envoyer…). */
     private var fileCallback: ValueCallback<Array<Uri>>? = null
+    /** App demandée par un raccourci de l'écran d'accueil : l'interface la démarre puis l'ouvre. */
+    @Volatile private var pendingLaunch: String? = null
 
     companion object {
         private const val REQ_EXPORT = 41
@@ -96,8 +98,17 @@ class MainActivity : Activity() {
         // auto-test de la CI : accepté uniquement sur émulateur, pour qu'une autre app ne puisse pas l'activer
         val emulator = Build.HARDWARE in setOf("ranchu", "goldfish") || Build.FINGERPRINT.startsWith("generic")
         if (emulator && intent?.getBooleanExtra("selftest", false) == true) NodeService.selftest = true
+        pendingLaunch = AppShortcuts.appOf(intent)
         NodeService.start(this)
         waitForServer()
+    }
+
+    /** Raccourci touché alors que StackDroid était déjà ouvert. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val app = AppShortcuts.appOf(intent) ?: return
+        pendingLaunch = app
+        if (!waiting) web.evaluateJavascript("window.dnCheckLaunch && window.dnCheckLaunch()", null)
     }
 
     override fun onResume() {
@@ -247,6 +258,22 @@ class MainActivity : Activity() {
             checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
         @JavascriptInterface fun requestStorage() = runOnUiThread {
             requestPermissions(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE), REQ_STORAGE)
+        }
+        /** Épingle un raccourci de l'app sur l'écran d'accueil ("ok", "updated" ou "unsupported"). */
+        @JavascriptInterface fun pinShortcut(name: String, color: String): String =
+            runCatching { AppShortcuts.pin(this@MainActivity, name, color) }.getOrDefault("unsupported")
+        /** App demandée par un raccourci (vide s'il n'y en a pas) ; la demande n'est rendue qu'une fois. */
+        @JavascriptInterface fun takeLaunch(): String { val a = pendingLaunch ?: ""; pendingLaunch = null; return a }
+        /** Liste des apps existantes (JSON) : grise les raccourcis des apps supprimées. */
+        @JavascriptInterface fun syncShortcuts(namesJson: String) {
+            runCatching {
+                val arr = org.json.JSONArray(namesJson)
+                AppShortcuts.sync(this@MainActivity, (0 until arr.length()).map { arr.getString(it) }.toSet())
+            }
+        }
+        /** Ouvre une adresse dans le navigateur d'Android (interface web d'une app). */
+        @JavascriptInterface fun openUrl(url: String) = runOnUiThread {
+            runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
         }
         @JavascriptInterface fun appVersion(): String = packageManager.getPackageInfo(packageName, 0).versionName ?: ""
         @JavascriptInterface fun stdoutLog(): String =

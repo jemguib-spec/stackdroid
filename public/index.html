@@ -417,6 +417,7 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol>
   <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
   <symbol id="i-restart" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
   <symbol id="i-pull" viewBox="0 0 24 24"><path d="M12 4v12M6 10l6 6 6-6M5 20h14"/></symbol>
@@ -612,6 +613,62 @@ function toast(msg, err) {
   const t = $('#toast'); t.textContent = msg; t.className = 'toast show' + (err ? ' err' : '');
   clearTimeout(toast.t); toast.t = setTimeout(() => (t.className = 'toast' + (err ? ' err' : '')), err ? 5000 : 2200);
 }
+// ---------- raccourcis sur l'écran d'accueil d'Android ----------
+const bridgeHas = (f) => { try { return !!(window.DroidNodeApp && window.DroidNodeApp[f]); } catch (_) { return false; } };
+const canPin = () => bridgeHas('pinShortcut');
+const KIND_COLOR = { node: '#3f8f3a', py: '#b7791f', ct: '#2563eb' };
+function pinShortcut(a) {
+  const r = window.DroidNodeApp.pinShortcut(a.name, KIND_COLOR[kindOf(a)] || KIND_COLOR.ct);
+  if (r === 'updated') toast('Le raccourci est déjà sur l’écran d’accueil (mis à jour)');
+  else if (r === 'ok') toast('Confirmez l’ajout sur l’écran d’accueil');
+  else toast('Votre écran d’accueil ne permet pas d’ajouter de raccourci', true);
+}
+let lastShortcutSync = '';
+function syncShortcuts() {
+  if (!bridgeHas('syncShortcuts')) return;
+  const names = JSON.stringify(apps.map((a) => a.name).sort());
+  if (names !== lastShortcutSync) { lastShortcutSync = names; try { window.DroidNodeApp.syncShortcuts(names); } catch (_) {} }
+}
+function checkLaunch() {
+  if (!bridgeHas('takeLaunch')) return;
+  let n = ''; try { n = window.DroidNodeApp.takeLaunch(); } catch (_) {}
+  if (n) launchApp(n);
+}
+window.dnCheckLaunch = checkLaunch;
+const webPortOf = (a) => (a.ports || []).find((p) => p.web);
+/** Raccourci touché : démarre l'app si besoin, attend son interface web, puis l'ouvre. */
+async function launchApp(n) {
+  if (launchApp.busy === n) return;
+  let a = apps.find((x) => x.name === n);
+  if (!a) { toast(`L’app « ${n} » n’existe plus`, true); return; }
+  launchApp.busy = n;
+  try {
+    if (a.status !== 'running' && a.status !== 'restarting') {
+      toast(`Démarrage de ${n}…`);
+      try { await api('POST', `/api/apps/${enc(n)}/start`); } catch (e) { toast(e.message, true); openApp(n, 'logs'); return; }
+    }
+    const t0 = Date.now(); let said = 0;
+    while (Date.now() - t0 < 300000) { // une grosse app (conteneur) peut mettre quelques minutes
+      try { a = await api('GET', '/api/apps/' + enc(n)); } catch (_) {}
+      if (a.installError || a.status === 'crashed' || (a.status === 'stopped' && Date.now() - t0 > 5000)) {
+        toast(`${n} n’a pas démarré : voir les logs`, true); openApp(n, 'logs'); return;
+      }
+      const p = webPortOf(a);
+      // interface web prête (ou 20 s écoulées) : visionneuse VNC native si l'app en a une, sinon le navigateur
+      if (a.status === 'running' && (p || Date.now() - t0 > 20000)) {
+        if (window.dnOpenViewer && window.dnOpenViewer(a)) return;
+        if (p) { if (bridgeHas('openUrl')) window.DroidNodeApp.openUrl(portUrl(p)); else window.open(portUrl(p), '_blank'); return; }
+      }
+      // en ligne mais sans interface web après 30 s : on montre sa fiche
+      if (a.status === 'running' && Date.now() - t0 > 30000 && !(a.ports || []).length) { openApp(n, 'logs'); return; }
+      const s = Math.round((Date.now() - t0) / 1000);
+      if (s - said >= 5) { said = s; toast(`Démarrage de ${n}… ${s} s`); }
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+    toast(`${n} met du temps à démarrer : voir les logs`, true); openApp(n, 'logs');
+  } finally { launchApp.busy = null; }
+}
+
 /** Exécute une action avec un spinner sur le bouton, toast de résultat, puis rafraîchit. */
 async function act(btn, fn, ok) {
   const html = btn && btn.innerHTML;
@@ -746,6 +803,7 @@ async function refresh() {
   lastRefresh = Date.now();
   try { [apps, netState, tunState] = await Promise.all([api('GET', '/api/apps'), api('GET', '/api/network'), api('GET', '/api/tunnels').catch(() => tunState)]); $('#login').hidden = true; } catch (_) { return; }
   syncAppSheet();
+  syncShortcuts(); checkLaunch();
   const el = $('#apps');
   const running = apps.filter((a) => a.status === 'running').length;
   $('#navApps').textContent = apps.length ? `${running}/${apps.length}` : '';
@@ -864,6 +922,7 @@ function appTop(a) {
       ${a.status === 'running' && vncOf(a) ? `<button class="btn primary" id="aVnc">${ic('ext')}Bureau</button>` : ''}
       ${port && a.ports[0] && a.ports[0].web ? `<a class="btn" href="${portUrl(a.ports[0])}" target="_blank" rel="noopener">${ic('ext')}${vncOf(a) ? 'Navigateur' : 'Ouvrir'}</a>` : ''}
       <button class="btn" id="aRestart"${dis}>${ic('restart')}Redémarrer</button>
+      ${canPin() ? `<button class="btn" id="aPin">${ic('home')}Écran d’accueil</button>` : ''}
       ${a.repo || a.container ? `<button class="btn" id="aPull"${dis}>${ic('pull')}${a.container ? 'Mettre à jour l’image' : 'Mettre à jour'}</button>` : ''}
       ${!a.repo && a.source ? `<button class="btn" id="aSrc"${dis}>${ic(a.source.type === 'archive' ? 'upload' : 'pull')}${{ archive: 'Nouvelle archive', url: 'Mettre à jour', npm: 'Mettre à jour', local: 'Synchroniser' }[a.source.type]}</button>` : ''}
     </div>
@@ -874,6 +933,7 @@ function appTop(a) {
 function wireAppTop(n, a, b) {
   const u = '/api/apps/' + enc(n); const on = a.status === 'running' || a.status === 'restarting';
   const reopen = (d) => setTimeout(() => appSheet && appSheet.n === n && openApp(n, appSheet.tab), d);
+  const pin = $('#aPin', b); if (pin) pin.onclick = () => pinShortcut(a);
   $('#aRun', b).onclick = (e) => act(e.currentTarget, () => api('POST', `${u}/${on ? 'stop' : 'start'}`)).then(() => reopen(150));
   $('#aRetry', b) && ($('#aRetry', b).onclick = (e) => act(e.currentTarget, () => api('POST', u + '/reinstall'), 'Installation réussie').then(async () => { apps = await api('GET', '/api/apps').catch(() => apps); openApp(n, 'logs'); }));
   $('#aVnc', b) && ($('#aVnc', b).onclick = () => window.dnOpenViewer(a));
