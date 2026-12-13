@@ -4,7 +4,7 @@
 # Réglages (variables d'environnement de l'app) :
 #   PORT            port de la page web (6080)
 #   RESOLUTION      taille de l'écran virtuel (1280x800 ; noVNC adapte ensuite à la fenêtre)
-#   VNC_PASSWORD    mot de passe demandé par la page (généré à l'installation, dans les Secrets)
+#   VNC_PASSWORD    mot de passe demandé par la page (généré à l'installation, 8 caractères utiles)
 #   DISPLAY_NUM     numéro d'écran X (1) : à changer seulement pour lancer deux Antigravity
 set -u
 PORT="${PORT:-6080}"
@@ -39,7 +39,7 @@ for _ in $(seq 1 50); do [ -e "/tmp/.X11-unix/X$N" ] && break; sleep 0.2; done
 openbox >/tmp/openbox.log 2>&1 &
 pids+=($!)
 
-echo "[antigravity] Page web : http://127.0.0.1:$PORT (mot de passe : secret VNC_PASSWORD)"
+echo "[antigravity] Page web : http://127.0.0.1:$PORT (mot de passe : variable VNC_PASSWORD, onglet Réglages de l'app)"
 websockify --web /usr/share/novnc "0.0.0.0:$PORT" "127.0.0.1:$VNC_PORT" >/tmp/websockify.log 2>&1 &
 pids+=($!)
 

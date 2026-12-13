@@ -275,7 +275,8 @@ code IA), affichée dans le navigateur du téléphone. Google ne publie pas d'im
 construit le conteneur sur le téléphone (Debian) et y télécharge l'archive officielle pour Linux arm64
 (`storage.googleapis.com/antigravity-public`, dernière version donnée par le service de mise à jour de
 Google). Un bureau virtuel (TigerVNC + Openbox) l'affiche, et noVNC le montre dans le navigateur :
-ouvrez l'adresse de l'app (port **6080**), entrez le mot de passe `VNC_PASSWORD` (Réglages → Secrets),
+ouvrez l'adresse de l'app (port **6080**), entrez le mot de passe : variable `VNC_PASSWORD` dans l'onglet Réglages de l'app
+(Variables d'environnement, 8 caractères générés, modifiable),
 puis **Continue with Google** (la connexion s'ouvre dans Firefox, dans le même bureau). Projets dans
 `/workspace`, connexion et réglages dans `/root` (volumes gardés). **Recréer** installe la dernière
 version ; la variable `RESOLUTION` (par défaut `1280x800`) règle la taille de l'écran. Téléphones 64 bits

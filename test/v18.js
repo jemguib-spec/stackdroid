@@ -102,7 +102,7 @@ volumes: { uploads: {}, dbdata: {} }
   }
   const ag = catalog.plan('antigravity', { name: 'agy' });
   assert.strictEqual(ag.name, 'agy');
-  assert.ok(ag.secrets.VNC_PASSWORD && ag.secrets.VNC_PASSWORD.length >= 20 && !ag.env.VNC_PASSWORD && ag.port === 6080);
+  assert.ok(/^[a-z2-9]{8}$/.test(ag.env.VNC_PASSWORD) && !ag.secrets.VNC_PASSWORD && ag.port === 6080 && catalog.plan('antigravity').env.VNC_PASSWORD !== ag.env.VNC_PASSWORD);
   assert.ok(fs.readFileSync(path.join(ag.containerBuild.dir, 'Dockerfile'), 'utf8').includes('storage.googleapis.com/antigravity-public/antigravity-hub/'));
   assert.ok(list.find((x) => x.id === 'antigravity').built && !list.find((x) => x.id === 'antigravity').build);
   const vw = catalog.plan('vaultwarden');
