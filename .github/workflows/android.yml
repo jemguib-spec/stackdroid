@@ -1,8 +1,11 @@
 name: APK Android
 
+# Les pushes sur main sont compilés par « APK Android (mon runner) » (apk-runner.yml) sur votre machine.
+# Celui-ci (machines GitHub, avec test dans l'émulateur) reste disponible à la demande :
+# onglet Actions → APK Android → Run workflow.
 on:
   push:
-    branches: [main, 'ccr-*']
+    branches: ['ccr-*']
     paths-ignore: ['**.md']
   workflow_dispatch:
 

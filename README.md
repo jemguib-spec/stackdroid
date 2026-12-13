@@ -29,7 +29,7 @@ vos serveurs Node.js — directement sur le téléphone, **sans Termux ni rien d
 - **Conteneurs** : n'importe quelle image Docker (EJBCA, Nginx, Redis, MariaDB, n8n, Alpine, Debian…)
   lancée sur le téléphone **sans root ni machine virtuelle**, supervisée comme une app
 - **Modèles** prêts à l'emploi : serveur Node.js, API Express, site statique, API + PostgreSQL, bots Telegram et Discord
-- **Catalogue d'apps en un geste** (Uptime Kuma, n8n, Vaultwarden, Gitea, Home Assistant…) et **stacks
+- **Catalogue d'apps en un geste** (Uptime Kuma, n8n, Vaultwarden, Gitea, Home Assistant, **Google Antigravity**…) et **stacks
   docker-compose** : plusieurs services ensemble, qui se joignent par leur nom
 - **Sauvegardes en ligne chiffrées** (Nextcloud/WebDAV, S3, R2, B2…), **historique sur 30 jours** et
   **page d'état publique**, **pause automatique sur batterie faible**
@@ -269,6 +269,17 @@ Assistant, File Browser, Adminer, Redis, MariaDB, Mosquitto, Nginx, WordPress (a
 entrée est déjà réglée pour le téléphone : image publiée pour ARM, port ≥ 1024 (Vaultwarden sur 8000,
 File Browser sur 8081…), dossiers de données gardés, mots de passe générés et rangés dans les
 **Secrets**. En ligne de commande : `stackdroid catalog`, puis `stackdroid install uptime-kuma`.
+
+**Google Antigravity** (catégorie Développement) : la vraie application graphique de Google (agents de
+code IA), affichée dans le navigateur du téléphone. Google ne publie pas d'image Docker : StackDroid
+construit le conteneur sur le téléphone (Debian) et y télécharge l'archive officielle pour Linux arm64
+(`storage.googleapis.com/antigravity-public`, dernière version donnée par le service de mise à jour de
+Google). Un bureau virtuel (TigerVNC + Openbox) l'affiche, et noVNC le montre dans le navigateur :
+ouvrez l'adresse de l'app (port **6080**), entrez le mot de passe `VNC_PASSWORD` (Réglages → Secrets),
+puis **Continue with Google** (la connexion s'ouvre dans Firefox, dans le même bureau). Projets dans
+`/workspace`, connexion et réglages dans `/root` (volumes gardés). **Recréer** installe la dernière
+version ; la variable `RESOLUTION` (par défaut `1280x800`) règle la taille de l'écran. Téléphones 64 bits
+seulement, environ 1,2 Go une fois installé.
 
 ## Stacks (docker-compose)
 

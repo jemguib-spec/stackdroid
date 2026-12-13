@@ -87,7 +87,24 @@ volumes: { uploads: {}, dbdata: {} }
   const catalog = require(path.join(SRC, 'catalog'));
   const list = catalog.list();
   assert.ok(list.length >= 10 && list.every((x) => x.id && x.title && x.description));
-  for (const x of catalog.CATALOG.filter((c) => !c.compose)) assert.ok(x.port >= 1024 || x.port === 80, `${x.id} : port ${x.port}`);
+  for (const x of catalog.CATALOG.filter((c) => !c.compose && !c.build)) assert.ok(x.port >= 1024 || x.port === 80, `${x.id} : port ${x.port}`);
+  // apps construites sur le téléphone (Antigravity) : Dockerfile livré, lisible, installeur officiel
+  const dfm = require(path.join(SRC, 'dockerfile'));
+  for (const x of catalog.CATALOG.filter((c) => c.build)) {
+    const p = catalog.plan(x.id);
+    assert.ok(!p.image && p.containerBuild && p.containerBuild.dockerfile === 'Dockerfile' && p.port >= 1024, x.id);
+    const text = fs.readFileSync(path.join(p.containerBuild.dir, 'Dockerfile'), 'utf8');
+    const df = dfm.parse(text);
+    assert.strictEqual(df.stages.length, 1);
+    assert.ok(df.stages[0].steps.some((s) => s.cmd === 'CMD'), `${x.id} : CMD`);
+    // fichiers copiés par le Dockerfile : présents à côté
+    for (const st of df.stages[0].steps.filter((s) => s.cmd === 'COPY')) assert.ok(fs.existsSync(path.join(p.containerBuild.dir, st.args.split(/\s+/)[0])), `${x.id} : ${st.args}`);
+  }
+  const ag = catalog.plan('antigravity', { name: 'agy' });
+  assert.strictEqual(ag.name, 'agy');
+  assert.ok(ag.secrets.VNC_PASSWORD && ag.secrets.VNC_PASSWORD.length >= 20 && !ag.env.VNC_PASSWORD && ag.port === 6080);
+  assert.ok(fs.readFileSync(path.join(ag.containerBuild.dir, 'Dockerfile'), 'utf8').includes('storage.googleapis.com/antigravity-public/antigravity-hub/'));
+  assert.ok(list.find((x) => x.id === 'antigravity').built && !list.find((x) => x.id === 'antigravity').build);
   const vw = catalog.plan('vaultwarden');
   assert.strictEqual(vw.image, 'vaultwarden/server');
   assert.ok(vw.secrets.ADMIN_TOKEN && vw.secrets.ADMIN_TOKEN.length >= 20 && !vw.env.ADMIN_TOKEN);

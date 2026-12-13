@@ -3,6 +3,11 @@
 Les nouveautés de chaque version de StackDroid. L'app les affiche une fois après une mise à jour
 (menu **Système → Quoi de neuf**).
 
+## 1.9.4 — 2026-12-13
+
+- **Google Antigravity dans le catalogue** : la vraie application graphique de Google (agents de code IA) s'installe en un geste (Catalogue → Développement) et s'affiche dans le navigateur du téléphone. StackDroid construit son conteneur sur le téléphone avec l'archive officielle de Google pour arm64, et un bureau virtuel l'affiche (port 6080, mot de passe dans les Secrets). Connectez-vous avec « Continue with Google ». Vos projets et votre connexion sont gardés, « Recréer » installe la dernière version.
+- **APK compilé sur votre propre machine** : nouveau workflow « APK Android (mon runner) », lancé à chaque push sur main sur votre runner GitHub auto-hébergé.
+
 ## 1.9.3 — 2026-12-05
 
 - **L'installation ne reste plus bloquée sur « Build »** : un build qui réussit mais ne rend pas la main (par exemple Vite 8 avec un plugin qui garde quelque chose ouvert, « ✓ built in … » puis plus rien), ou qui laisse un processus en arrière-plan, n'empêche plus l'installation de se terminer. L'app démarre alors toute seule et la fiche ne reste plus sur « installation… » avec les boutons grisés. Ce qui traînait est arrêté et noté dans les logs. Un build vraiment en échec reste une erreur, et une commande totalement inactive pendant 10 minutes est arrêtée avec un message clair au lieu de bloquer pour toujours.
