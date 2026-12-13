@@ -6,6 +6,7 @@ Les nouveautés de chaque version de StackDroid. L'app les affiche une fois apr�
 ## 1.9.7 — 2026-12-13
 
 - **Bureau d'Antigravity : la fenêtre remplit tout l'écran**. Elle ne reste plus dans un coin quand le bureau prend la taille de la tablette, et se réajuste après une rotation. Sa barre de titre en double disparaît. À faire une fois : **Recréer** l'app Antigravity.
+- **Serveur MCP GitHub d'Antigravity** : il ne s'arrête plus sur « docker is not installed ». Un vrai Docker est impossible sans root sur Android, alors la commande `docker run … ghcr.io/github/github-mcp-server` lance le même serveur, installé directement dans le conteneur (dernière version), avec votre jeton GitHub.
 
 ## 1.9.6 — 2026-12-13
 

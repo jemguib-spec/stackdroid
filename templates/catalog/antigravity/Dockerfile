@@ -47,6 +47,17 @@ RUN chmod +x /usr/local/bin/browser \
  && mkdir -p /etc/firefox-esr && cp /usr/lib/firefox-esr/defaults/pref/stackdroid.js /etc/firefox-esr/stackdroid.js
 ENV BROWSER=/usr/local/bin/browser
 
+# Pas de vrai Docker possible sans root sur Android : « docker run … ghcr.io/github/github-mcp-server »
+# (serveur MCP GitHub d'Antigravity) lance le même programme installé ici (docker.sh)
+RUN set -e; \
+    case "$(dpkg --print-architecture)" in arm64) a=arm64 ;; amd64) a=x86_64 ;; *) a="" ;; esac; \
+    if [ -n "$a" ] && curl -fsSL --retry 3 "https://github.com/github/github-mcp-server/releases/latest/download/github-mcp-server_Linux_$a.tar.gz" \
+         | tar -xz -C /usr/local/bin github-mcp-server; then \
+      chmod +x /usr/local/bin/github-mcp-server; \
+    else echo "github-mcp-server non installé (téléchargement impossible)"; fi
+COPY docker.sh /usr/local/bin/docker
+RUN chmod +x /usr/local/bin/docker
+
 COPY start.sh /usr/local/bin/antigravity-desktop
 RUN chmod +x /usr/local/bin/antigravity-desktop
 

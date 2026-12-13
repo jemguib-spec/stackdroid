@@ -113,6 +113,9 @@ volumes: { uploads: {}, dbdata: {} }
   assert.ok(fs.readFileSync(path.join(agDir, 'Dockerfile'), 'utf8').includes('COPY novnc.html /usr/share/novnc/stackdroid.html'));
   const agPage = fs.readFileSync(path.join(agDir, 'novnc.html'), 'utf8');
   assert.ok(agPage.includes('__SCALE__') && agPage.includes('resize=remote'));
+  // « docker run … github-mcp-server » (MCP GitHub d'Antigravity) sans vrai Docker
+  assert.ok(fs.readFileSync(path.join(agDir, 'Dockerfile'), 'utf8').includes('COPY docker.sh /usr/local/bin/docker'));
+  assert.ok(fs.readFileSync(path.join(agDir, 'docker.sh'), 'utf8').includes('github-mcp-server'));
   const vw = catalog.plan('vaultwarden');
   assert.strictEqual(vw.image, 'vaultwarden/server');
   assert.ok(vw.secrets.ADMIN_TOKEN && vw.secrets.ADMIN_TOKEN.length >= 20 && !vw.env.ADMIN_TOKEN);
