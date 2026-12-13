@@ -118,7 +118,9 @@ async function daemonStart(quiet) {
   const out = fs.openSync(DAEMON_LOG, 'a');
   const child = spawn(process.execPath, [path.join(__dirname, 'server.js')], { detached: true, stdio: ['ignore', out, out] });
   child.unref();
-  for (let i = 0; i < 50; i++) {
+  // jusqu'à 30 s : une machine chargée (runner, vieux téléphone) peut mettre plus de 5 s à démarrer
+  for (let i = 0; i < 300; i++) {
+    if (child.exitCode !== null) break; // planté : inutile d'attendre
     await sleep(100);
     if (await alive()) { if (!quiet) console.log(`${C.g}●${C.x} Démon démarré (pid ${child.pid}) — http://${cfg.host}:${cfg.port}`); return; }
   }
