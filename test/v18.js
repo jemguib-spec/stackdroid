@@ -116,6 +116,23 @@ volumes: { uploads: {}, dbdata: {} }
   // « docker run … github-mcp-server » (MCP GitHub d'Antigravity) sans vrai Docker
   assert.ok(fs.readFileSync(path.join(agDir, 'Dockerfile'), 'utf8').includes('COPY docker.sh /usr/local/bin/docker'));
   assert.ok(fs.readFileSync(path.join(agDir, 'docker.sh'), 'utf8').includes('github-mcp-server'));
+  // logo fourni par l'image du conteneur (/usr/share/pixmaps/stackdroid-icon.png), jamais hors du rootfs
+  {
+    const { Manager } = require('../src/manager');
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'dn-icon-'));
+    const pix = path.join(d, 'rootfs', 'usr', 'share', 'pixmaps');
+    fs.mkdirSync(pix, { recursive: true });
+    const fake = { container: { image: 'x' }, dir: d };
+    assert.strictEqual(Manager.prototype.iconFile.call({}, fake), null);
+    fs.writeFileSync(path.join(pix, 'stackdroid-icon.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    assert.ok(Manager.prototype.iconFile.call({}, fake).endsWith('stackdroid-icon.png'));
+    fs.rmSync(path.join(pix, 'stackdroid-icon.png'));
+    fs.writeFileSync(path.join(d, 'secret.png'), 'x');
+    fs.symlinkSync(path.join(d, 'secret.png'), path.join(pix, 'stackdroid-icon.png'));
+    assert.strictEqual(Manager.prototype.iconFile.call({}, fake), null, 'lien hors du conteneur refusé');
+    assert.strictEqual(Manager.prototype.iconFile.call({}, { dir: d }), null, 'pas un conteneur');
+    fs.rmSync(d, { recursive: true, force: true });
+  }
   const vw = catalog.plan('vaultwarden');
   assert.strictEqual(vw.image, 'vaultwarden/server');
   assert.ok(vw.secrets.ADMIN_TOKEN && vw.secrets.ADMIN_TOKEN.length >= 20 && !vw.env.ADMIN_TOKEN);

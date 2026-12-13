@@ -15,6 +15,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.PointerIcon
 import android.view.View
+import android.view.VelocityTracker
 import android.view.ViewConfiguration
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
@@ -26,8 +27,8 @@ import kotlin.math.roundToInt
 /**
  * Affiche le bureau VNC et lui transmet les gestes, la souris et le clavier.
  *
- * - Doigt : toucher = clic gauche, appui long = clic droit, glisser = glisser-déposer (bouton
- *   gauche tenu), deux doigts = molette.
+ * - Doigt : toucher = clic, glisser = défiler (avec élan), appui long = clic droit, appui long
+ *   puis glisser = sélection / glisser-déposer, deux doigts : toucher = clic droit, pincer = loupe.
  * - Souris (Bluetooth / USB) : position, trois boutons et molette, avec la forme du curseur du bureau.
  * - Clavier physique : toutes les touches (Échap, Tab, flèches, F1…F12, Ctrl, Alt, Super), AltGr et
  *   accents (AZERTY compris) ; clavier de l'écran pour taper sans clavier physique.
@@ -151,20 +152,39 @@ class VncView(context: Context) : View(context) {
         canvas.restore()
     }
 
-    /** Échelle et position : le bureau entier, centré ; clavier de l'écran ouvert : le bas reste visible. */
+    /** Échelle et position : le bureau entier, centré ; clavier de l'écran ouvert : le bas reste visible.
+     *  Loupe (pincer à deux doigts) : [magnify] et [panX]/[panY] s'appliquent par-dessus. */
     private fun place(fw: Int, fh: Int) {
         val vw = width.toFloat(); val vh = height.toFloat()
+        var s = baseScale
+        var ox: Float; var oy: Float
         if (imeOpen) {
             // même échelle qu'avant l'ouverture du clavier : on montre le bas (zone de saisie)
-            offX = ((vw - fw * scale) / 2f).roundToInt().toFloat()
-            offY = if (fh * scale > vh) (vh - fh * scale).roundToInt().toFloat() else ((vh - fh * scale) / 2f).roundToInt().toFloat()
-            return
+            ox = ((vw - fw * s) / 2f).roundToInt().toFloat()
+            oy = if (fh * s > vh) (vh - fh * s).roundToInt().toFloat() else ((vh - fh * s) / 2f).roundToInt().toFloat()
+        } else {
+            s = min(vw / fw, vh / fh)
+            if (abs(s - 1f) < 0.01f) s = 1f // pixel pour pixel : net
+            baseScale = s
+            ox = ((vw - fw * s) / 2f).roundToInt().toFloat()
+            oy = ((vh - fh * s) / 2f).roundToInt().toFloat()
         }
-        var s = min(vw / fw, vh / fh)
-        if (abs(s - 1f) < 0.01f) s = 1f // pixel pour pixel : net
-        scale = s
-        offX = ((vw - fw * s) / 2f).roundToInt().toFloat()
-        offY = ((vh - fh * s) / 2f).roundToInt().toFloat()
+        clampPan()
+        scale = s * magnify
+        offX = ox * magnify + panX
+        offY = oy * magnify + panY
+    }
+
+    private var baseScale = 1f
+    /** Loupe locale (1 = tout le bureau), pas de changement de taille du bureau. */
+    private var magnify = 1f
+    private var panX = 0f
+    private var panY = 0f
+
+    private fun clampPan() {
+        if (magnify <= 1f) { magnify = 1f; panX = 0f; panY = 0f; return }
+        panX = panX.coerceIn(width * (1f - magnify), 0f)
+        panY = panY.coerceIn(height * (1f - magnify), 0f)
     }
 
     private fun rx(x: Float) = ((x - offX) / scale).toInt()
@@ -205,79 +225,173 @@ class VncView(context: Context) : View(context) {
     }
 
     // ---------- doigt ----------
+    //
+    // Pensé pour la tablette : un doigt fait défiler (avec élan), un toucher clique, un appui long
+    // puis glisser sélectionne (bouton gauche tenu), un appui long sans bouger fait un clic droit,
+    // deux doigts : toucher = clic droit, pincer = loupe, glisser = déplacer la loupe.
 
-    private enum class Mode { NONE, PENDING, DRAG, SCROLL, DONE }
+    private enum class Mode { NONE, PENDING, SCROLL, HELD, SELECT, TWO, DONE }
     private var mode = Mode.NONE
     private var downX = 0f; private var downY = 0f
     private var lastX = 0f; private var lastY = 0f
-    private var scrollAcc = 0f
+    private var accX = 0f; private var accY = 0f
+    private var axis = 0 // 1 vertical, 2 horizontal (fixé au début du glissement)
+    private var twoMoved = false
+    private var twoDownAt = 0L
+    private var pinchDist = 0f
+    private var focusX = 0f; private var focusY = 0f
+    private var velocity: VelocityTracker? = null
     private val slop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
-    private val scrollStep = 28f * resources.displayMetrics.density
+    private val minFling = ViewConfiguration.get(context).scaledMinimumFlingVelocity.toFloat()
+
+    /** Échelle de l'interface du bureau (variable SCALE) : règle la distance d'un cran de molette. */
+    var remoteScale = 2f
+
+    /** Distance à l'écran d'un cran de molette (≈ 50 pixels d'interface dans Chromium / Electron). */
+    private fun wheelStep() = (50f * remoteScale * scale).coerceAtLeast(24f * resources.displayMetrics.density)
 
     private val longPress = Runnable {
-        val c = client ?: return@Runnable
         if (mode != Mode.PENDING) return@Runnable
-        mode = Mode.DONE
+        mode = Mode.HELD
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-        val x = rx(downX); val y = ry(downY)
-        c.pointer(x, y, 4); c.pointer(x, y, 0)
     }
+
+    /** Défilement : le contenu suit le doigt (doigt vers le haut = molette vers le bas). */
+    private fun scrollBy(c: RfbClient, dx: Float, dy: Float) {
+        val step = wheelStep()
+        val x = rx(downX); val y = ry(downY)
+        if (axis != 2) {
+            accY += dy
+            while (accY <= -step) { c.wheel(x, y, 5); accY += step }
+            while (accY >= step) { c.wheel(x, y, 4); accY -= step }
+        }
+        if (axis != 1) {
+            accX += dx
+            while (accX <= -step) { c.wheel(x, y, 7); accX += step }
+            while (accX >= step) { c.wheel(x, y, 6); accX -= step }
+        }
+    }
+
+    // élan après un glissement rapide, comme dans les apps du téléphone
+    private var flingVx = 0f; private var flingVy = 0f; private var flingLast = 0L
+    private val flingTask = object : Runnable {
+        override fun run() {
+            val c = client ?: return
+            val now = System.nanoTime()
+            val dt = ((now - flingLast) / 1e9f).coerceIn(0.001f, 0.05f)
+            flingLast = now
+            scrollBy(c, flingVx * dt, flingVy * dt)
+            val k = Math.pow(0.04, dt.toDouble()).toFloat() // ralentit vite (≈ 0,7 s)
+            flingVx *= k; flingVy *= k
+            if (abs(flingVx) + abs(flingVy) > 60f * resources.displayMetrics.density) postOnAnimation(this)
+        }
+    }
+    private fun stopFling() { removeCallbacks(flingTask); flingVx = 0f; flingVy = 0f }
+
+    private fun dist(e: MotionEvent): Float {
+        if (e.pointerCount < 2) return 0f
+        val dx = e.getX(0) - e.getX(1); val dy = e.getY(0) - e.getY(1)
+        return kotlin.math.sqrt(dx * dx + dy * dy)
+    }
+    private fun midX(e: MotionEvent): Float { var s = 0f; for (i in 0 until e.pointerCount) s += e.getX(i); return s / e.pointerCount }
+    private fun midY(e: MotionEvent): Float { var s = 0f; for (i in 0 until e.pointerCount) s += e.getY(i); return s / e.pointerCount }
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
         val c = client ?: return true
         if (isMouse(e)) { c.pointer(rx(e.x), ry(e.y), mouseMask(e)); return true }
+        if (e.actionMasked == MotionEvent.ACTION_DOWN) { velocity?.recycle(); velocity = VelocityTracker.obtain() }
+        velocity?.addMovement(e)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                stopFling()
                 if (!hasFocus()) requestFocus()
                 downX = e.x; downY = e.y; lastX = e.x; lastY = e.y
+                accX = 0f; accY = 0f; axis = 0
                 mode = Mode.PENDING
-                c.pointer(rx(e.x), ry(e.y), 0)
+                c.pointer(rx(e.x), ry(e.y), 0) // survol : menus et bulles d'aide réagissent
                 postDelayed(longPress, ViewConfiguration.getLongPressTimeout().toLong())
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
                 removeCallbacks(longPress)
-                if (mode == Mode.DRAG) c.pointer(rx(lastX), ry(lastY), 0)
-                mode = Mode.SCROLL; scrollAcc = 0f
-                lastY = avgY(e)
+                if (mode == Mode.SELECT) c.pointer(rx(lastX), ry(lastY), 0)
+                if (mode == Mode.PENDING || mode == Mode.SCROLL || mode == Mode.HELD) { twoMoved = false; twoDownAt = e.eventTime }
+                mode = Mode.TWO
+                pinchDist = dist(e); focusX = midX(e); focusY = midY(e)
             }
             MotionEvent.ACTION_MOVE -> when (mode) {
                 Mode.PENDING -> if (abs(e.x - downX) > slop || abs(e.y - downY) > slop) {
                     removeCallbacks(longPress)
-                    mode = Mode.DRAG
+                    mode = Mode.SCROLL
+                    axis = if (abs(e.y - downY) >= abs(e.x - downX)) 1 else 2
+                    scrollBy(c, e.x - lastX, e.y - lastY); lastX = e.x; lastY = e.y
+                }
+                Mode.SCROLL -> { scrollBy(c, e.x - lastX, e.y - lastY); lastX = e.x; lastY = e.y }
+                Mode.HELD -> if (abs(e.x - downX) > slop || abs(e.y - downY) > slop) {
+                    // appui long puis glisser : sélection (texte, fichiers) ou déplacement d'une fenêtre
+                    mode = Mode.SELECT
                     c.pointer(rx(downX), ry(downY), 1)
                     c.pointer(rx(e.x), ry(e.y), 1)
                     lastX = e.x; lastY = e.y
                 }
-                Mode.DRAG -> { c.pointer(rx(e.x), ry(e.y), 1); lastX = e.x; lastY = e.y }
-                Mode.SCROLL -> {
-                    val y = avgY(e)
-                    scrollAcc += y - lastY; lastY = y
-                    // le doigt monte : le contenu monte (molette vers le bas), comme sur le téléphone
-                    while (scrollAcc <= -scrollStep) { c.wheel(rx(downX), ry(downY), 5); scrollAcc += scrollStep }
-                    while (scrollAcc >= scrollStep) { c.wheel(rx(downX), ry(downY), 4); scrollAcc -= scrollStep }
+                Mode.SELECT -> { c.pointer(rx(e.x), ry(e.y), 1); lastX = e.x; lastY = e.y }
+                Mode.TWO -> if (e.pointerCount >= 2) {
+                    val d = dist(e); val fx = midX(e); val fy = midY(e)
+                    if (abs(d - pinchDist) > slop || abs(fx - focusX) > slop || abs(fy - focusY) > slop) twoMoved = true
+                    if (twoMoved && pinchDist > 0f) {
+                        val z1 = magnify
+                        val z2 = (magnify * d / pinchDist).coerceIn(1f, 4f)
+                        // le point sous les doigts reste sous les doigts
+                        panX = fx - (focusX - panX) * (z2 / z1)
+                        panY = fy - (focusY - panY) * (z2 / z1)
+                        magnify = z2
+                        clampPan()
+                        pinchDist = d; focusX = fx; focusY = fy
+                        invalidate()
+                    }
                 }
                 else -> {}
+            }
+            MotionEvent.ACTION_POINTER_UP -> if (mode == Mode.TWO && e.pointerCount == 2) {
+                // deux doigts posés puis levés sans bouger : clic droit (menu contextuel)
+                if (!twoMoved && e.eventTime - twoDownAt < 400) {
+                    val x = rx(midX(e)); val y = ry(midY(e))
+                    c.pointer(x, y, 0); c.pointer(x, y, 4); c.pointer(x, y, 0)
+                }
+                mode = Mode.DONE
             }
             MotionEvent.ACTION_UP -> {
                 removeCallbacks(longPress)
                 when (mode) {
                     Mode.PENDING -> { val x = rx(downX); val y = ry(downY); c.pointer(x, y, 1); c.pointer(x, y, 0) }
-                    Mode.DRAG -> c.pointer(rx(e.x), ry(e.y), 0)
+                    Mode.HELD -> { val x = rx(downX); val y = ry(downY); c.pointer(x, y, 4); c.pointer(x, y, 0) }
+                    Mode.SELECT -> c.pointer(rx(e.x), ry(e.y), 0)
+                    Mode.SCROLL -> velocity?.let { v ->
+                        v.computeCurrentVelocity(1000)
+                        val vx = if (axis == 2) v.xVelocity else 0f
+                        val vy = if (axis == 1) v.yVelocity else 0f
+                        if (abs(vx) > minFling * 4 || abs(vy) > minFling * 4) {
+                            flingVx = vx; flingVy = vy; flingLast = System.nanoTime()
+                            postOnAnimation(flingTask)
+                        }
+                    }
                     else -> {}
                 }
                 mode = Mode.NONE
+                velocity?.recycle(); velocity = null
             }
             MotionEvent.ACTION_CANCEL -> {
                 removeCallbacks(longPress)
-                if (mode == Mode.DRAG) c.pointer(rx(lastX), ry(lastY), 0)
+                if (mode == Mode.SELECT) c.pointer(rx(lastX), ry(lastY), 0)
                 mode = Mode.NONE
+                velocity?.recycle(); velocity = null
             }
         }
         return true
     }
 
-    private fun avgY(e: MotionEvent): Float { var s = 0f; for (i in 0 until e.pointerCount) s += e.getY(i); return s / e.pointerCount }
+    /** Revenir au bureau entier (loupe annulée). */
+    fun resetMagnify() { magnify = 1f; panX = 0f; panY = 0f; invalidate() }
 
     // ---------- clavier ----------
 

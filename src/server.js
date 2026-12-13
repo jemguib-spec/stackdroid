@@ -339,6 +339,7 @@ const routes = [
     return r;
   }],
   ['POST', /^\/api\/apps\/([^/]+)\/rollback$/, async (m) => manager.rollback(m[1])],
+  ['GET', /^\/api\/apps\/([^/]+)\/icon$/, async (m) => manager.icon(m[1])],
   ['POST', /^\/api\/apps\/([^/]+)\/health$/, async (m) => { manager.get(m[1]); return manager.probeHealth(m[1]); }],
   ['GET', /^\/api\/apps\/([^/]+)\/webhook$/, async (m) => webhooks.info(m[1])],
   ['POST', /^\/api\/apps\/([^/]+)\/webhook$/, async (m) => webhooks.enable(m[1])],

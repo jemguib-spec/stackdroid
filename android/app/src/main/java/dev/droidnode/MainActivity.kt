@@ -262,6 +262,11 @@ class MainActivity : Activity() {
         /** Épingle un raccourci de l'app sur l'écran d'accueil ("ok", "updated" ou "unsupported"). */
         @JavascriptInterface fun pinShortcut(name: String, color: String): String =
             runCatching { AppShortcuts.pin(this@MainActivity, name, color) }.getOrDefault("unsupported")
+        /** Même chose avec le logo de l'app (PNG en base64), fourni par l'image de son conteneur. */
+        @JavascriptInterface fun pinShortcutIcon(name: String, color: String, pngBase64: String): String = runCatching {
+            val bytes = android.util.Base64.decode(pngBase64, android.util.Base64.DEFAULT)
+            AppShortcuts.pin(this@MainActivity, name, color, android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+        }.getOrDefault("unsupported")
         /** App demandée par un raccourci (vide s'il n'y en a pas) ; la demande n'est rendue qu'une fois. */
         @JavascriptInterface fun takeLaunch(): String { val a = pendingLaunch ?: ""; pendingLaunch = null; return a }
         /** Liste des apps existantes (JSON) : grise les raccourcis des apps supprimées. */

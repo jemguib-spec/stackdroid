@@ -59,6 +59,7 @@ class VncActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         view = VncView(this)
+        view.remoteScale = remoteScale
         view.zoom = zoomFor(prefs.getFloat(prefKey, 1f))
         view.onStickyUsed = { runOnUiThread { paintSticky() } }
 
@@ -79,6 +80,7 @@ class VncActivity : Activity() {
         altBtn = btn("Alt", "Alt pour la prochaine touche") { view.stickyAlt = !view.stickyAlt; paintSticky() }
         btn("Coller", "Envoyer le presse-papiers au bureau") { pasteToDesktop() }
         btn("Taille", "Taille de l'interface") { chooseSize() }
+        btn("Vue entière", "Annuler la loupe (pincer pour zoomer)") { view.resetMagnify() }
         if (!web.isNullOrEmpty()) btn("Navigateur", "Ouvrir dans le navigateur (noVNC)") {
             runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(web))) }
         }

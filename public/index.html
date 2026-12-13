@@ -91,6 +91,9 @@ button:focus:not(:focus-visible){outline:none}
 .toggle.go{border-color:transparent;background:transparent;color:var(--mut)}
 .av{position:relative;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:none;background:var(--hover);color:var(--mut);transition:background .2s}
 .av svg{width:20px;height:20px}
+.av.logo{background:#fff}
+.av.logo img{width:30px;height:30px;object-fit:contain}
+.av.logo img:not([hidden])+svg{display:none}
 .av.node{background:color-mix(in srgb,var(--node) 13%,transparent);color:var(--node)}
 .av.ct{background:color-mix(in srgb,var(--ct) 13%,transparent);color:var(--ct)}
 .av.py{background:color-mix(in srgb,var(--py) 15%,transparent);color:var(--py)}
@@ -618,7 +621,10 @@ const bridgeHas = (f) => { try { return !!(window.DroidNodeApp && window.DroidNo
 const canPin = () => bridgeHas('pinShortcut');
 const KIND_COLOR = { node: '#3f8f3a', py: '#b7791f', ct: '#2563eb' };
 function pinShortcut(a) {
-  const r = window.DroidNodeApp.pinShortcut(a.name, KIND_COLOR[kindOf(a)] || KIND_COLOR.ct);
+  const color = KIND_COLOR[kindOf(a)] || KIND_COLOR.ct;
+  // logo de l'app (Antigravity…) sur le raccourci, sinon ses initiales sur la couleur de son type
+  const png = a.icon && iconCache[a.name] ? iconCache[a.name].replace(/^data:[^,]*,/, '') : '';
+  const r = png && bridgeHas('pinShortcutIcon') ? window.DroidNodeApp.pinShortcutIcon(a.name, color, png) : window.DroidNodeApp.pinShortcut(a.name, color);
   if (r === 'updated') toast('Le raccourci est déjà sur l’écran d’accueil (mis à jour)');
   else if (r === 'ok') toast('Confirmez l’ajout sur l’écran d’accueil');
   else toast('Votre écran d’accueil ne permet pas d’ajouter de raccourci', true);
@@ -752,7 +758,22 @@ const KIND_ICON = { node: 'code', py: 'py', ct: 'layers' };
 const KIND_NAME = { node: 'Node.js', py: 'Python', ct: 'Conteneur' };
 const statusClass = (a) => (a.busy ? 'busy' : a.installError || (a.health && a.health.ok === false) ? 'crashed' : a.status);
 /** Icône du type d'app (Node.js ou conteneur), avec son état en pastille. */
-const avatar = (a, dot = true) => `<span class="av ${kindOf(a)}">${ic(KIND_ICON[kindOf(a)])}${dot && a ? `<span class="dot ${esc(statusClass(a))}"></span>` : ''}</span>`;
+/** Logos fournis par les images des conteneurs (Antigravity…), chargés une fois : data: URL par app. */
+const iconCache = {};
+function loadIcon(n) {
+  if (n in iconCache) return;
+  iconCache[n] = '';
+  api('GET', `/api/apps/${enc(n)}/icon`).then((r) => {
+    if (!r || !r.data) return;
+    iconCache[n] = `data:${r.type};base64,${r.data}`;
+    document.querySelectorAll('img[data-icon]').forEach((x) => { if (x.dataset.icon === n) { x.src = iconCache[n]; x.hidden = false; } });
+  }).catch(() => { delete iconCache[n]; });
+}
+const avatar = (a, dot = true) => {
+  const logo = a && a.icon;
+  if (logo) loadIcon(a.name);
+  return `<span class="av ${kindOf(a)}${logo ? ' logo' : ''}">${logo ? `<img data-icon="${esc(a.name)}" alt="" ${iconCache[a.name] ? `src="${iconCache[a.name]}"` : 'hidden'}>` : ''}${logo && iconCache[a.name] ? '' : ic(KIND_ICON[kindOf(a)])}${dot && a ? `<span class="dot ${esc(statusClass(a))}"></span>` : ''}</span>`;
+};
 const kindAvatar = (k) => `<span class="av ${k}">${ic(KIND_ICON[k] || 'code')}</span>`;
 /** D'où vient l'app : image, dépôt, archive, paquet, dossier… */
 const origin = (a) => (a.container ? a.container.ref

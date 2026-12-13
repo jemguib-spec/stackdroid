@@ -27,7 +27,7 @@ object AppShortcuts {
         intent?.takeIf { it.action == ACTION_LAUNCH }?.getStringExtra(EXTRA_APP)?.takeIf { it.isNotBlank() }
 
     /** Demande au lanceur d'épingler le raccourci. Retourne "ok", "updated" ou "unsupported". */
-    fun pin(ctx: Context, name: String, color: String): String {
+    fun pin(ctx: Context, name: String, color: String, logo: Bitmap? = null): String {
         val sm = ctx.getSystemService(ShortcutManager::class.java) ?: return "unsupported"
         val intent = Intent(ACTION_LAUNCH).setClass(ctx, MainActivity::class.java)
             .putExtra(EXTRA_APP, name)
@@ -35,7 +35,7 @@ object AppShortcuts {
         val info = ShortcutInfo.Builder(ctx, id(name))
             .setShortLabel(name.take(24))
             .setLongLabel("Ouvrir $name")
-            .setIcon(Icon.createWithAdaptiveBitmap(icon(name, color)))
+            .setIcon(Icon.createWithAdaptiveBitmap(if (logo != null) logoIcon(logo) else icon(name, color)))
             .setIntent(intent)
             .build()
         // déjà épinglé : on met à jour son icône et son nom plutôt que d'en demander un deuxième
@@ -56,6 +56,20 @@ object AppShortcuts {
         if (gone.isNotEmpty()) sm.disableShortcuts(gone, "Cette app n'existe plus dans StackDroid")
         val back = pinned.filter { it.id.removePrefix("app:") in names && !it.isEnabled }.map { it.id }
         if (back.isNotEmpty()) sm.enableShortcuts(back)
+    }
+
+    /** Icône adaptative avec le logo de l'app, centré sur fond blanc dans la zone toujours visible. */
+    private fun logoIcon(logo: Bitmap): Bitmap {
+        val size = 432
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(Color.WHITE)
+        val box = size * 0.5f // le logo dans le cercle central (72 dp sur 108)
+        val s = box / maxOf(logo.width, logo.height)
+        val w = logo.width * s; val h = logo.height * s
+        val dst = android.graphics.RectF((size - w) / 2f, (size - h) / 2f, (size + w) / 2f, (size + h) / 2f)
+        c.drawBitmap(logo, null, dst, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        return bmp
     }
 
     /** Icône adaptative : initiales de l'app en blanc sur la couleur de son type (Node, Python, conteneur). */

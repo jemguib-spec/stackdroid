@@ -112,9 +112,28 @@ class Manager {
       uptime: rt.startedAt && rt.status === 'running' ? Date.now() - rt.startedAt : 0,
       inspector: app.inspect ? this.inspectorInfo(name) : null,
       sqlite: this.sqliteFiles(app),
+      icon: !!this.iconFile(app),
     };
   }
   list() { return Object.keys(this.apps).sort().map((n) => this.view(n)); }
+
+  /** Logo fourni par l'image d'un conteneur (/usr/share/pixmaps/stackdroid-icon.png), sinon null. */
+  iconFile(app) {
+    if (!app || !app.container) return null;
+    try {
+      const root = fs.realpathSync(containers.rootfsOf(app));
+      const f = fs.realpathSync(path.join(root, 'usr/share/pixmaps/stackdroid-icon.png'));
+      if (!f.startsWith(root + path.sep)) return null; // lien qui sortirait du conteneur
+      const st = fs.statSync(f);
+      return st.isFile() && st.size > 0 && st.size < 2 * 1024 * 1024 ? f : null;
+    } catch (_) { return null; }
+  }
+
+  /** Logo de l'app en base64 (liste, fiche, raccourci de l'écran d'accueil). */
+  icon(name) {
+    const f = this.iconFile(this.get(name));
+    return f ? { type: 'image/png', data: fs.readFileSync(f).toString('base64') } : { type: null, data: null };
+  }
   /** Bases SQLite de l'app (et des volumes d'un conteneur), relues au plus toutes les 30 s. */
   sqliteFiles(app) {
     this.sqliteCache = this.sqliteCache || {};

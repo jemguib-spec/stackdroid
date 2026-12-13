@@ -32,6 +32,9 @@ RUN set -e; \
       | tar -xz -C /opt/antigravity --strip-components=1; \
     test -x /opt/antigravity/antigravity; \
     echo "$rel" > /opt/antigravity/version; \
+    icon="$(find /opt/antigravity/resources -maxdepth 4 -type f -name '*.png' \( -path '*/linux/*' -o -name 'antigravity.png' -o -name 'code.png' \) 2>/dev/null | head -1)"; \
+    mkdir -p /usr/share/pixmaps; \
+    if [ -n "$icon" ]; then cp "$icon" /usr/share/pixmaps/stackdroid-icon.png; echo "Logo : $icon"; fi; \
     ln -sf /opt/antigravity/antigravity /usr/local/bin/antigravity
 
 # page d'accueil : connexion directe, bureau à la taille de l'écran en pixels réels (net sur tablette) ;
