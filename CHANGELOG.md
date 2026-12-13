@@ -3,6 +3,10 @@
 Les nouveautés de chaque version de StackDroid. L'app les affiche une fois après une mise à jour
 (menu **Système → Quoi de neuf**).
 
+## 1.9.7 — 2026-12-13
+
+- **Bureau d'Antigravity : la fenêtre remplit tout l'écran**. Elle ne reste plus dans un coin quand le bureau prend la taille de la tablette, et se réajuste après une rotation. Sa barre de titre en double disparaît. À faire une fois : **Recréer** l'app Antigravity.
+
 ## 1.9.6 — 2026-12-13
 
 - **Raccourcis d'apps sur l'écran d'accueil** : dans la fiche d'une app, le bouton « Écran d'accueil » pose une icône de cette app sur l'écran d'accueil d'Android (seulement pour les apps que vous choisissez). Un appui sur l'icône démarre l'app si elle est arrêtée, attend qu'elle soit prête, puis l'ouvre (son interface web, ou la visionneuse VNC intégrée quand l'app en a une, comme Antigravity). Si l'app ne démarre pas, sa fiche s'ouvre sur les logs. Le raccourci d'une app supprimée est grisé.

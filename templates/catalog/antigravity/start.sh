@@ -53,6 +53,12 @@ if [ -w "$web" ] && [ -f "$web/stackdroid.html" ]; then
   sed "s/__SCALE__/$SCALE/" "$web/stackdroid.html" > "$web/index.html" 2>/dev/null || true
 fi
 
+# Openbox : Antigravity sans barre de titre (il a la sienne) et toujours en plein écran
+if [ -f /etc/xdg/openbox/rc.xml ]; then
+  mkdir -p "$HOME/.config/openbox"
+  sed 's#</applications>#<application class="*ntigravity*"><decor>no</decor><maximized>yes</maximized></application>\n</applications>#' \
+    /etc/xdg/openbox/rc.xml > "$HOME/.config/openbox/rc.xml" 2>/dev/null || true
+fi
 openbox >/tmp/openbox.log 2>&1 &
 pids+=($!)
 
@@ -66,6 +72,26 @@ pids+=($!)
 tail -n 0 -F /tmp/antigravity-links.log 2>/dev/null | while IFS= read -r l; do
   echo "[antigravity] Lien à ouvrir (connexion Google) : $l"
 done &
+
+# la fenêtre d'Antigravity remplit l'écran, aussi quand sa taille change (rotation, autre appareil) :
+# l'application peut se rouvrir à son ancienne taille, on la remaximise
+(
+  last=""; again=0
+  while sleep 2; do
+    size="$(xrandr --current 2>/dev/null | sed -n 's/.*current \([0-9]*\) x \([0-9]*\).*/\1x\2/p')"
+    wins="$(wmctrl -lx 2>/dev/null | awk 'tolower($3) ~ /antigravity/ {print $1}')"
+    # nouvelle fenêtre ou nouvel écran : remaximisée pendant 10 s (l'app peut remettre sa taille après)
+    if [ "$size $wins" != "$last" ]; then last="$size $wins"; again=5; fi
+    [ "$again" -gt 0 ] || continue
+    again=$((again - 1))
+    for w in $wins; do
+      # déjà à la taille de l'écran : rien à faire (pas de clignotement)
+      [ "$(wmctrl -lG 2>/dev/null | awk -v w="$w" '$1 == w {print $5 "x" $6}')" = "$size" ] && continue
+      wmctrl -i -r "$w" -b remove,maximized_vert,maximized_horz 2>/dev/null
+      wmctrl -i -r "$w" -b add,maximized_vert,maximized_horz 2>/dev/null
+    done
+  done
+) &
 
 # Antigravity relancé s'il est fermé (la fenêtre ne doit pas disparaître pour de bon)
 (
