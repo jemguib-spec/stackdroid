@@ -3,6 +3,10 @@
 Les nouveautés de chaque version de StackDroid. L'app les affiche une fois après une mise à jour
 (menu **Système → Quoi de neuf**).
 
+## 1.9.5 — 2026-12-13
+
+- **Raccourcis d'apps sur l'écran d'accueil** : dans la fiche d'une app, le bouton « Écran d'accueil » pose une icône de cette app sur l'écran d'accueil d'Android (seulement pour les apps que vous choisissez). Un appui sur l'icône démarre l'app si elle est arrêtée, attend qu'elle soit prête, puis l'ouvre (son interface web, ou la visionneuse VNC intégrée quand l'app en a une, comme Antigravity). Si l'app ne démarre pas, sa fiche s'ouvre sur les logs. Le raccourci d'une app supprimée est grisé.
+
 ## 1.9.4 — 2026-12-13
 
 - **Google Antigravity dans le catalogue** : la vraie application graphique de Google (agents de code IA) s'installe en un geste (Catalogue → Développement) et s'affiche dans le navigateur du téléphone. StackDroid construit son conteneur sur le téléphone avec l'archive officielle de Google pour arm64, et un bureau virtuel l'affiche (port 6080, mot de passe dans la variable VNC_PASSWORD de l'onglet Réglages de l'app). Connectez-vous avec « Continue with Google ». Vos projets et votre connexion sont gardés, « Recréer » installe la dernière version.
