@@ -170,7 +170,15 @@ const routes = [
   // --- catalogue d'apps en un geste ---
   ['GET', /^\/api\/catalog$/, async () => catalog.list()],
   ['POST', /^\/api\/catalog\/([\w-]+)\/install$/, async (m, b) => {
-    const plan = catalog.plan(m[1], { name: b.name ? String(b.name).trim() : catalog.get(m[1]).id });
+    // bureaux déjà installés : écran X et ports pris (un nouveau bureau en reçoit d'autres)
+    const taken = { ports: [], displays: [] };
+    for (const a of Object.values(manager.apps)) {
+      const e = a.env || {};
+      if (a.container && a.container.mainPort) taken.ports.push(a.container.mainPort);
+      if ('VNC_PASSWORD' in e) taken.displays.push(Number(e.DISPLAY_NUM) || 1);
+      if (e.AUDIO_PORT) taken.ports.push(Number(e.AUDIO_PORT), Number(e.AUDIO_PORT) + 1);
+    }
+    const plan = catalog.plan(m[1], { name: b.name ? String(b.name).trim() : catalog.get(m[1]).id, taken, env: b.env && typeof b.env === 'object' ? b.env : {} });
     if (plan.kind === 'stack') return { kind: 'stack', stack: await stacks.create({ name: plan.name, compose: plan.compose, variables: plan.variables, start: true, catalog: m[1] }) };
     return background(manager.add(plan), () => ({ kind: 'container', app: manager.view(plan.name) }));
   }],

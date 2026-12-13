@@ -2,6 +2,8 @@
 # Construit sur le téléphone, sans Docker ni root. L'archive officielle de Google pour Linux arm64
 # (ou x86_64) est téléchargée à chaque construction : « Recréer » installe donc la dernière version.
 # Antigravity est affiché dans l'app StackDroid (bureau VNC natif), ou dans le navigateur par noVNC.
+# Contexte de construction : templates/catalog (bureau commun dans desktop/, comme les autres apps
+# « bureau » du catalogue).
 FROM debian:bookworm-slim
 
 ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=Europe/Paris
@@ -37,15 +39,13 @@ RUN set -e; \
     if [ -n "$icon" ]; then cp "$icon" /usr/share/pixmaps/stackdroid-icon.png; echo "Logo : $icon"; fi; \
     ln -sf /opt/antigravity/antigravity /usr/local/bin/antigravity
 
-# page d'accueil : connexion directe, bureau à la taille de l'écran en pixels réels (net sur tablette) ;
-# start.sh y reporte l'échelle choisie (variable SCALE)
-COPY novnc.html /usr/share/novnc/stackdroid.html
+# bureau commun (desktop/) : page noVNC, Firefox sans bac à sable (impossible sans root) pour la
+# connexion Google ouverte par Antigravity ; le lien est aussi donné dans les logs de l'app
+COPY desktop/novnc.html /usr/share/novnc/stackdroid.html
 RUN sed 's/__SCALE__/2/' /usr/share/novnc/stackdroid.html > /usr/share/novnc/index.html \
  && (update-alternatives --set x-www-browser /usr/bin/firefox-esr 2>/dev/null || true)
-# Firefox sans bac à sable (impossible sans root) pour la connexion Google ouverte par Antigravity ;
-# le lien est aussi donné dans les logs de l'app (à ouvrir dans le navigateur du téléphone)
-COPY firefox.js /usr/lib/firefox-esr/defaults/pref/stackdroid.js
-COPY browser.sh /usr/local/bin/browser
+COPY desktop/firefox.js /usr/lib/firefox-esr/defaults/pref/stackdroid.js
+COPY desktop/browser.sh /usr/local/bin/browser
 RUN chmod +x /usr/local/bin/browser \
  && mkdir -p /etc/firefox-esr && cp /usr/lib/firefox-esr/defaults/pref/stackdroid.js /etc/firefox-esr/stackdroid.js
 ENV BROWSER=/usr/local/bin/browser
@@ -58,11 +58,15 @@ RUN set -e; \
          | tar -xz -C /usr/local/bin github-mcp-server; then \
       chmod +x /usr/local/bin/github-mcp-server; \
     else echo "github-mcp-server non installé (téléchargement impossible)"; fi
-COPY docker.sh /usr/local/bin/docker
+COPY antigravity/docker.sh /usr/local/bin/docker
 RUN chmod +x /usr/local/bin/docker
 
-COPY start.sh /usr/local/bin/antigravity-desktop
-RUN chmod +x /usr/local/bin/antigravity-desktop
+# bureau commun, Antigravity en plein écran (relancé s'il est fermé)
+COPY desktop/desktop.sh /usr/local/bin/stackdroid-desktop
+RUN chmod +x /usr/local/bin/stackdroid-desktop
+COPY antigravity/app.sh /usr/local/bin/antigravity-app
+RUN chmod +x /usr/local/bin/antigravity-app
+ENV DESKTOP_APP=/usr/local/bin/antigravity-app DESKTOP_WINDOW=antigravity DESKTOP_TAG=antigravity
 
 WORKDIR /workspace
 VOLUME ["/root", "/workspace"]
@@ -72,4 +76,4 @@ LABEL org.opencontainers.image.title="Google Antigravity" \
       org.opencontainers.image.description="Antigravity (application graphique de Google), affiché dans le navigateur" \
       org.opencontainers.image.url="https://antigravity.google"
 
-CMD ["/usr/local/bin/antigravity-desktop"]
+CMD ["/usr/local/bin/stackdroid-desktop"]

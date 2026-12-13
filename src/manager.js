@@ -15,6 +15,7 @@ const native = require('./native');
 const credentials = require('./credentials');
 const containers = require('./containers');
 const dockerfileMod = require('./dockerfile');
+const catalog = require('./catalog');
 const pyrt = require('./python');
 const tc = require('./toolchains');
 const listening = require('./listening');
@@ -1522,7 +1523,7 @@ class Manager {
     const { name } = opts;
     if (!containers.available()) throw Object.assign(new Error('Conteneurs indisponibles sur cet appareil (proot introuvable)'), { status: 503 });
     const build = opts.containerBuild ? this.normalizeBuild(opts.containerBuild) : null;
-    const ref = build ? { name: build.repo ? `git:${build.repo.replace(/^https:\/\//, '').replace(/\.git$/, '')}${build.branch ? '#' + build.branch : ''}` : `build:${path.basename(build.dir)}` } : containers.parseRef(opts.image);
+    const ref = build ? { name: build.repo ? `git:${build.repo.replace(/^https:\/\//, '').replace(/\.git$/, '')}${build.branch ? '#' + build.branch : ''}` : `build:${path.basename(build.dockerfile.includes('/') ? path.dirname(build.dockerfile) : build.dir)}` } : containers.parseRef(opts.image);
     const target = path.join(APPS_DIR, name);
     // volumes d'une sauvegarde restaurée ou d'un conteneur supprimé du même nom : réutilisés
     await this.freeAppDir(name, target, { container: true });
@@ -1565,6 +1566,10 @@ class Manager {
       let info = null; let built = null;
       const tmp = path.join(app.dir, 'rootfs.new');
       if (c.build) {
+        // app du catalogue construite avec StackDroid : Dockerfile et fichiers de la version installée
+        // (« Recréer » après une mise à jour de StackDroid prend le nouveau bureau commun)
+        const fresh = app.catalog && c.build.dir ? catalog.buildFor(app.catalog) : null;
+        if (fresh) { c.build = this.normalizeBuild(fresh); this.save(); }
         built = await this.buildImage(name, tmp, { pull: refresh });
       } else if (!c.image || refresh) {
         this.sys(name, `Image ${c.ref} : lecture du registre`);

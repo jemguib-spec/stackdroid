@@ -92,30 +92,53 @@ volumes: { uploads: {}, dbdata: {} }
   const dfm = require(path.join(SRC, 'dockerfile'));
   for (const x of catalog.CATALOG.filter((c) => c.build)) {
     const p = catalog.plan(x.id);
-    assert.ok(!p.image && p.containerBuild && p.containerBuild.dockerfile === 'Dockerfile' && p.port >= 1024, x.id);
-    const text = fs.readFileSync(path.join(p.containerBuild.dir, 'Dockerfile'), 'utf8');
+    // contexte commun templates/catalog : chaque Dockerfile copie le bureau commun (desktop/)
+    assert.ok(!p.image && p.containerBuild && p.containerBuild.dir === catalog.BUILDS && p.containerBuild.context === '.' && p.containerBuild.dockerfile === `${x.build}/Dockerfile` && p.port >= 1024, x.id);
+    const text = fs.readFileSync(path.join(p.containerBuild.dir, p.containerBuild.dockerfile), 'utf8');
     const df = dfm.parse(text);
     assert.strictEqual(df.stages.length, 1);
     assert.ok(df.stages[0].steps.some((s) => s.cmd === 'CMD'), `${x.id} : CMD`);
-    // fichiers copiés par le Dockerfile : présents à côté
+    // fichiers copiés par le Dockerfile : présents dans le contexte
     for (const st of df.stages[0].steps.filter((s) => s.cmd === 'COPY')) assert.ok(fs.existsSync(path.join(p.containerBuild.dir, st.args.split(/\s+/)[0])), `${x.id} : ${st.args}`);
+    assert.ok(text.includes('COPY desktop/desktop.sh /usr/local/bin/stackdroid-desktop'), `${x.id} : bureau commun`);
+    // bouton « Bureau » de l'app : variable VNC_PASSWORD générée
+    assert.ok(x.desktop && /^[a-z2-9]{8}$/.test(p.env.VNC_PASSWORD), `${x.id} : bureau`);
+    assert.deepStrictEqual(catalog.buildFor(x.id), p.containerBuild);
   }
+  assert.strictEqual(catalog.buildFor('redis'), null);
   const ag = catalog.plan('antigravity', { name: 'agy' });
   assert.strictEqual(ag.name, 'agy');
   assert.ok(/^[a-z2-9]{8}$/.test(ag.env.VNC_PASSWORD) && !ag.secrets.VNC_PASSWORD && ag.port === 6080 && catalog.plan('antigravity').env.VNC_PASSWORD !== ag.env.VNC_PASSWORD);
-  assert.ok(fs.readFileSync(path.join(ag.containerBuild.dir, 'Dockerfile'), 'utf8').includes('storage.googleapis.com/antigravity-public/antigravity-hub/'));
-  assert.ok(list.find((x) => x.id === 'antigravity').built && !list.find((x) => x.id === 'antigravity').build);
+  const agDf = fs.readFileSync(path.join(catalog.BUILDS, 'antigravity', 'Dockerfile'), 'utf8');
+  assert.ok(agDf.includes('storage.googleapis.com/antigravity-public/antigravity-hub/'));
+  assert.ok(list.find((x) => x.id === 'antigravity').built && !list.find((x) => x.id === 'antigravity').build && !list.some((x) => x.buildArgs));
   // bureau à la taille de l'écran (app ou noVNC), interface à l'échelle SCALE, page noVNC nette
   assert.strictEqual(ag.env.SCALE, '2');
-  const agDir = ag.containerBuild.dir;
-  const agStart = fs.readFileSync(path.join(agDir, 'start.sh'), 'utf8');
-  assert.ok(agStart.includes('-AcceptSetDesktopSize') && agStart.includes('--force-device-scale-factor="$SCALE"') && agStart.includes('Xft.dpi'));
-  assert.ok(fs.readFileSync(path.join(agDir, 'Dockerfile'), 'utf8').includes('COPY novnc.html /usr/share/novnc/stackdroid.html'));
-  const agPage = fs.readFileSync(path.join(agDir, 'novnc.html'), 'utf8');
+  const deskDir = path.join(catalog.BUILDS, 'desktop');
+  const agDir = path.join(catalog.BUILDS, 'antigravity');
+  const desk = fs.readFileSync(path.join(deskDir, 'desktop.sh'), 'utf8');
+  assert.ok(desk.includes('-AcceptSetDesktopSize') && desk.includes('Xft.dpi') && desk.includes('DESKTOP_APP') && desk.includes('PACKAGES') && desk.includes('startxfce4'));
+  assert.ok(fs.readFileSync(path.join(agDir, 'app.sh'), 'utf8').includes('--force-device-scale-factor="${SCALE:-2}"'));
+  assert.ok(agDf.includes('DESKTOP_APP=/usr/local/bin/antigravity-app') && agDf.includes('COPY desktop/novnc.html /usr/share/novnc/stackdroid.html'));
+  const agPage = fs.readFileSync(path.join(deskDir, 'novnc.html'), 'utf8');
   assert.ok(agPage.includes('__SCALE__') && agPage.includes('resize=remote'));
   // « docker run … github-mcp-server » (MCP GitHub d'Antigravity) sans vrai Docker
-  assert.ok(fs.readFileSync(path.join(agDir, 'Dockerfile'), 'utf8').includes('COPY docker.sh /usr/local/bin/docker'));
+  assert.ok(agDf.includes('COPY antigravity/docker.sh /usr/local/bin/docker'));
   assert.ok(fs.readFileSync(path.join(agDir, 'docker.sh'), 'utf8').includes('github-mcp-server'));
+  // apps « bureau » : Debian complet et programmes en plein écran, personnalisables, plusieurs à la fois
+  {
+    const desks = catalog.CATALOG.filter((c) => c.build === 'desktop').map((c) => c.id);
+    assert.ok(['debian-desktop', 'firefox', 'libreoffice', 'gimp'].every((id) => desks.includes(id)), desks.join(','));
+    const deb = catalog.plan('debian-desktop', { env: { PACKAGES: 'vlc, gnome-calculator; -rf $(x)', DESKTOP_APP: 'vlc', OTHER: 'x' } });
+    assert.strictEqual(deb.env.PACKAGES, 'vlc gnome-calculator');
+    assert.ok(deb.env.DESKTOP_APP === 'vlc' && !('OTHER' in deb.env) && deb.port === 6080 && !deb.env.DISPLAY_NUM);
+    assert.strictEqual(catalog.plan('debian-desktop').env.DESKTOP_APP, '');
+    assert.ok(catalog.plan('gimp').containerBuild.args.PACKAGES === 'gimp' && catalog.plan('gimp').env.DESKTOP_APP === 'gimp');
+    const g2 = catalog.plan('gimp', { taken: { displays: [1], ports: [6080, 4713, 4714] } });
+    assert.ok(g2.port === 6081 && g2.env.PORT === '6081' && g2.env.DISPLAY_NUM === '2' && g2.env.AUDIO_PORT === '4715');
+    // personnalisation réservée aux bureaux
+    assert.ok(!('PACKAGES' in catalog.plan('redis', { env: { PACKAGES: 'x' } }).env));
+  }
   // logo fourni par l'image du conteneur (/usr/share/pixmaps/stackdroid-icon.png), jamais hors du rootfs
   {
     const { Manager } = require('../src/manager');

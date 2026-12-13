@@ -2506,7 +2506,7 @@ async function runInstall(body, kind, btn) {
 /** Premier choix, pour ne pas mélanger : une app Node.js, ou un conteneur. */
 function openAdd() {
   const b = sheet('Ajouter', `${kindCards()}<div class="kind" id="addMore" style="margin-top:10px">
-    <button class="tpl ct" data-m="catalog" ${info.containers === false ? 'disabled' : ''}><span class="av ct">${ic('star')}</span><div class="grow"><b>Catalogue</b><span>Uptime Kuma, n8n, Vaultwarden, Gitea, Home Assistant… déjà réglés, en un geste.</span></div></button>
+    <button class="tpl ct" data-m="catalog" ${info.containers === false ? 'disabled' : ''}><span class="av ct">${ic('star')}</span><div class="grow"><b>Catalogue</b><span>Uptime Kuma, n8n, Vaultwarden, Gitea, Home Assistant, et des bureaux Debian (Firefox, LibreOffice, GIMP…) déjà réglés, en un geste.</span></div></button>
     <button class="tpl ct" data-m="stack" ${info.containers === false ? 'disabled' : ''}><span class="av ct">${ic('layers')}</span><div class="grow"><b>Stack</b><span>Plusieurs services ensemble à partir d’un fichier docker-compose.yml.</span></div></button></div>`);
   b.querySelector('.kind').onclick = pickKind;
   $('#addMore', b).onclick = (e) => { const x = e.target.closest('[data-m]'); if (!x || x.disabled) return; if (x.dataset.m === 'catalog') openCatalog(); else openAddStack(); };
@@ -3192,7 +3192,7 @@ async function openCatalog() {
       const have = x.kind === 'stack' ? false : apps.some((a) => a.catalog === x.id);
       return `<button class="tpl" data-id="${esc(x.id)}" ${info.containers === false ? 'disabled' : ''}><small>${esc(x.category)}${x.kind === 'stack' ? ` · ${x.services} services` : ''}</small><b>${esc(x.title)}${have ? ' <span class="badge">installée</span>' : ''}</b><span>${esc(x.description)}</span></button>`;
     }).join('')}</div>
-    <p class="hint">Une app absente ? <b>Créer → Conteneur</b> accepte n’importe quelle image Docker, et <b>Stack</b> un fichier docker-compose.</p></div>`;
+    <p class="hint">Un logiciel graphique absent ? <b>Bureau Debian</b> accepte n’importe quel paquet Debian, en plein écran ou dans un bureau complet. Un service absent ? <b>Créer → Conteneur</b> accepte n’importe quelle image Docker, et <b>Stack</b> un fichier docker-compose.</p></div>`;
   $('#catBox', b).onclick = (e) => {
     const t = e.target.closest('[data-id]'); if (!t || t.disabled) return;
     const x = list.find((y) => y.id === t.dataset.id);
@@ -3202,10 +3202,14 @@ async function openCatalog() {
         ${(x.secrets || x.variables || []).length ? `<dt>Mots de passe</dt><dd>générés (${(x.secrets || x.variables).map(esc).join(', ')})</dd>` : ''}</dl>
       ${x.notes ? `<div class="card warnbox"><p class="hint" style="margin:0">${esc(x.notes)}</p></div>` : ''}
       <label class="f">Nom</label><input id="cName" value="${esc(name)}" autocapitalize="off" spellcheck="false">
+      ${x.desktop && x.id !== 'antigravity' ? `<label class="f">Logiciels Debian en plus <small>(facultatif)</small></label><input id="cPkgs" placeholder="ex. vlc gnome-calculator" autocapitalize="off" spellcheck="false">
+        <p class="hint" style="margin:4px 0 0">Noms de paquets Debian séparés par des espaces, installés au premier démarrage (à changer ensuite : variable PACKAGES des Réglages).</p>
+        ${x.env && x.env.DESKTOP_APP === '' ? `<label class="f">Programme en plein écran <small>(facultatif)</small></label><input id="cApp" placeholder="vide : bureau complet ; ex. vlc" autocapitalize="off" spellcheck="false">
+        <p class="hint" style="margin:4px 0 0">Commande lancée en plein écran à la place du bureau complet, relancée si elle est fermée (variable DESKTOP_APP).</p>` : ''}` : ''}
       <button class="btn primary block" id="cGo" style="margin-top:14px">${ic('pull')}Installer</button>
       <button class="btn ghost block" id="cBack" style="margin-top:6px">${ic('back')}Catalogue</button>`, { icon: `<span class="av ct">${ic('star')}</span>`, sub: x.category });
     $('#cBack', d).onclick = openCatalog;
-    $('#cGo', d).onclick = (ev) => act(ev.currentTarget, () => api('POST', `/api/catalog/${enc(x.id)}/install`, { name: $('#cName', d).value.trim() }), 'Installation lancée')
+    $('#cGo', d).onclick = (ev) => act(ev.currentTarget, () => api('POST', `/api/catalog/${enc(x.id)}/install`, { name: $('#cName', d).value.trim(), env: { PACKAGES: $('#cPkgs', d) ? $('#cPkgs', d).value.trim() : '', DESKTOP_APP: $('#cApp', d) ? $('#cApp', d).value.trim() : '' } }), 'Installation lancée')
       .then(async (r) => { if (!r) return; apps = await api('GET', '/api/apps').catch(() => apps); if (r.kind === 'stack') openStack(r.stack.name); else openApp(r.app.name, 'logs'); });
   };
 }
