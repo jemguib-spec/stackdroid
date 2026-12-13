@@ -15,7 +15,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       ca-certificates curl python3 procps less nano sudo \
       tigervnc-standalone-server tigervnc-tools x11-xserver-utils wmctrl openbox xterm novnc python3-websockify \
-      xdg-utils xclip dbus-x11 fonts-dejavu-core fonts-noto-color-emoji adwaita-icon-theme \
+      pulseaudio pulseaudio-utils libasound2-plugins xdg-utils xclip dbus-x11 fonts-dejavu-core fonts-noto-color-emoji adwaita-icon-theme \
       $PACKAGES \
  && rm -rf /var/lib/apt/lists/*
 
@@ -37,6 +37,12 @@ RUN chmod +x /usr/local/bin/browser \
       && cp /etc/firefox-esr/stackdroid.js /usr/lib/firefox-esr/defaults/pref/stackdroid.js \
       && (update-alternatives --set x-www-browser /usr/bin/firefox-esr 2>/dev/null || true); fi
 ENV BROWSER=/usr/local/bin/browser
+
+# son : haut-parleurs et micro de l'appareil par l'app StackDroid (audio.sh), ALSA renvoyé vers PulseAudio
+COPY desktop/audio.sh /usr/local/bin/stackdroid-audio
+RUN chmod +x /usr/local/bin/stackdroid-audio \
+ && printf 'pcm.!default { type pulse }\nctl.!default { type pulse }\n' > /etc/asound.conf
+ENV PULSE_SERVER=unix:/tmp/pulse/native
 
 COPY desktop/desktop.sh /usr/local/bin/stackdroid-desktop
 RUN chmod +x /usr/local/bin/stackdroid-desktop && mkdir -p /workspace

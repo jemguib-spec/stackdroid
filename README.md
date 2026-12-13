@@ -29,7 +29,7 @@ vos serveurs Node.js — directement sur le téléphone, **sans Termux ni rien d
 - **Conteneurs** : n'importe quelle image Docker (EJBCA, Nginx, Redis, MariaDB, n8n, Alpine, Debian…)
   lancée sur le téléphone **sans root ni machine virtuelle**, supervisée comme une app
 - **Modèles** prêts à l'emploi : serveur Node.js, API Express, site statique, API + PostgreSQL, bots Telegram et Discord
-- **Catalogue d'apps en un geste** (Uptime Kuma, n8n, Vaultwarden, Gitea, Home Assistant, **Google Antigravity**…) et **stacks
+- **Catalogue d'apps en un geste** (Uptime Kuma, n8n, Vaultwarden, Gitea, Home Assistant, **Google Antigravity**, bureaux Debian : Firefox, LibreOffice, GIMP…) et **stacks
   docker-compose** : plusieurs services ensemble, qui se joignent par leur nom
 - **Sauvegardes en ligne chiffrées** (Nextcloud/WebDAV, S3, R2, B2…), **historique sur 30 jours** et
   **page d'état publique**, **pause automatique sur batterie faible**
@@ -269,6 +269,16 @@ Assistant, File Browser, Adminer, Redis, MariaDB, Mosquitto, Nginx, WordPress (a
 entrée est déjà réglée pour le téléphone : image publiée pour ARM, port ≥ 1024 (Vaultwarden sur 8000,
 File Browser sur 8081…), dossiers de données gardés, mots de passe générés et rangés dans les
 **Secrets**. En ligne de commande : `stackdroid catalog`, puis `stackdroid install uptime-kuma`.
+
+**Bureaux graphiques Debian** (catégorie Bureau) : **Bureau Debian** (un ordinateur Debian complet,
+bureau XFCE, terminal, Firefox), **Firefox**, **LibreOffice**, **GIMP**, **Inkscape**, **Audacity**.
+Tous partagent le même bureau (`templates/catalog/desktop` : TigerVNC, Openbox ou XFCE, noVNC, son et
+micro par PulseAudio) que Google Antigravity, et s'ouvrent pareil (bouton **Bureau**, ou **Navigateur**).
+Personnalisation : à l'installation (ou ensuite dans les Réglages de l'app), `PACKAGES` ajoute des
+paquets Debian (installés au démarrage, réinstallés après **Recréer**) et `DESKTOP_APP` choisit le
+programme affiché en plein écran (vide : bureau complet). Ex. Bureau Debian avec `PACKAGES=vlc` et
+`DESKTOP_APP=vlc` : VLC seul, en plein écran. Plusieurs bureaux peuvent tourner ensemble : chacun reçoit
+son écran X, son port web (6080, 6081…) et ses ports de son.
 
 **Google Antigravity** (catégorie Développement) : la vraie application graphique de Google (agents de
 code IA), affichée **dans StackDroid** (bouton **Bureau**) ou dans le navigateur. Google ne publie pas d'image Docker : StackDroid
@@ -733,7 +743,7 @@ npm test                  # bout en bout : apps, Git, réseau, santé, retour ar
 | POST | `/api/backups/upload`, `/api/backups/:fichier/restore` | envoi d'un fichier (corps brut), restauration `{overwriteDatabases}` |
 | GET | `/api/templates`, `/api/summary`, `/api/events?after=`, `/api/changelog` | modèles, résumé, événements, notes de version |
 | GET | `/api/stream`, `/api/apps/:nom/logs/stream` | flux en direct (Server-Sent Events ; `?token=` accepté) |
-| GET, POST | `/api/catalog`, `/api/catalog/:id/install` | catalogue d'apps / installer `{name}` |
+| GET, POST | `/api/catalog`, `/api/catalog/:id/install` | catalogue d'apps / installer `{name, env}` (bureaux : `env.PACKAGES`, `env.DESKTOP_APP`) |
 | GET/POST, POST | `/api/stacks`, `/api/stacks/parse` | stacks / créer `{name, compose \| url, variables, start}` / aperçu sans rien créer |
 | GET/DELETE, POST | `/api/stacks/:nom` (`?files=1`), `/api/stacks/:nom/start\|stop\|restart\|update` | détail, suppression, actions |
 | GET/PUT/DELETE, POST | `/api/cloud`, `/api/cloud/test` | stockage en ligne `{type: webdav\|s3, url, user, password, endpoint, bucket, region, accessKey, secretKey, passphrase, auto, keep}`, test |

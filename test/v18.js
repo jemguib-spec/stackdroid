@@ -139,6 +139,14 @@ volumes: { uploads: {}, dbdata: {} }
     // personnalisation réservée aux bureaux
     assert.ok(!('PACKAGES' in catalog.plan('redis', { env: { PACKAGES: 'x' } }).env));
   }
+  // son : PulseAudio et ses deux ports (sortie AUDIO_PORT, micro AUDIO_PORT + 1) pour l'app, dans tous les bureaux
+  const agAudio = fs.readFileSync(path.join(deskDir, 'audio.sh'), 'utf8');
+  assert.ok(agAudio.includes('module-simple-protocol-tcp') && agAudio.includes('M=$((P + 1))'));
+  assert.ok(desk.includes('stackdroid-audio &'));
+  for (const d of ['desktop', 'antigravity']) {
+    const t = fs.readFileSync(path.join(catalog.BUILDS, d, 'Dockerfile'), 'utf8');
+    assert.ok(t.includes('COPY desktop/audio.sh /usr/local/bin/stackdroid-audio') && t.includes('pulseaudio') && t.includes('PULSE_SERVER'), d);
+  }
   // logo fourni par l'image du conteneur (/usr/share/pixmaps/stackdroid-icon.png), jamais hors du rootfs
   {
     const { Manager } = require('../src/manager');

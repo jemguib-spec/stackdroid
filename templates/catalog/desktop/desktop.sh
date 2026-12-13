@@ -17,6 +17,7 @@
 #                   la tablette, net sur leurs écrans haute densité ; 1 pour un écran d'ordinateur
 #   VNC_PASSWORD    mot de passe demandé par la page (généré à l'installation, 8 caractères utiles)
 #   DISPLAY_NUM     numéro d'écran X (1) : à changer seulement pour lancer deux bureaux en même temps
+#   AUDIO_PORT      son vers l'app StackDroid (4713 : sortie, 4714 : micro ; audio.sh)
 # Arguments : ajoutés à la commande DESKTOP_APP.
 set -u
 T="${DESKTOP_TAG:-bureau}"
@@ -57,7 +58,7 @@ if [ -n "${PACKAGES:-}" ]; then
 fi
 
 pids=()
-cleanup() { kill "${pids[@]}" 2>/dev/null; wait 2>/dev/null; exit 0; }
+cleanup() { kill "${pids[@]}" ${audio_pid:-} 2>/dev/null; pkill -x pulseaudio 2>/dev/null; wait 2>/dev/null; exit 0; }
 trap cleanup TERM INT
 
 auth=(-SecurityTypes None)
@@ -91,6 +92,14 @@ WIN="${DESKTOP_WINDOW:-}"
 if [ -z "$WIN" ] && [ -n "$APP_CMD" ]; then WIN="$(basename "${APP_CMD%% *}")"; fi
 WIN="$(printf '%s' "$WIN" | tr -cd 'a-zA-Z0-9._-')"
 
+# son (haut-parleurs et micro de l'appareil) : PulseAudio et ses deux ports pour l'app StackDroid,
+# démarré avant la session pour que les programmes le trouvent
+if command -v stackdroid-audio >/dev/null; then
+  export PULSE_SERVER="unix:/tmp/pulse/native"
+  stackdroid-audio &
+  audio_pid=$!
+fi
+
 # session : XFCE (bureau complet) si aucun programme n'est choisi et qu'il est installé, sinon Openbox
 if [ -z "$APP_CMD" ] && command -v startxfce4 >/dev/null 2>&1; then
   say "Bureau XFCE"
@@ -120,9 +129,6 @@ fi
 say "Page web : http://127.0.0.1:$PORT (mot de passe : variable VNC_PASSWORD, onglet Réglages de l'app)"
 websockify --web /usr/share/novnc "0.0.0.0:$PORT" "127.0.0.1:$VNC_PORT" >/tmp/websockify.log 2>&1 &
 pids+=($!)
-
-# son et micro (pulseaudio…) : script facultatif de l'image, lancé s'il est présent
-if [ -x /usr/local/bin/stackdroid-audio ]; then /usr/local/bin/stackdroid-audio & fi
 
 # liens ouverts par les programmes (connexion à un compte…) : recopiés dans les logs de l'app, à toucher
 # pour les ouvrir dans le navigateur du téléphone (voir browser.sh)

@@ -284,11 +284,15 @@ class MainActivity : Activity() {
         @JavascriptInterface fun stdoutLog(): String =
             runCatching { File(NodeRuntime.stdoutLog(this@MainActivity).path).readText().takeLast(20000) }.getOrDefault("")
         /** Bureau d'une app (VNC du conteneur, ex. Antigravity) affiché dans StackDroid, sans navigateur. */
-        @JavascriptInterface fun openVnc(port: Int, password: String, title: String, scale: String, web: String, app: String) = runOnUiThread {
+        @JavascriptInterface fun openVnc(port: Int, password: String, title: String, scale: String, web: String, app: String) =
+            openVncAudio(port, password, title, scale, web, app, 4713)
+        /** Même chose avec le port du son du conteneur (variable AUDIO_PORT). */
+        @JavascriptInterface fun openVncAudio(port: Int, password: String, title: String, scale: String, web: String, app: String, audio: Int) = runOnUiThread {
             if (port !in 1..65535) return@runOnUiThread
             startActivity(Intent(this@MainActivity, dev.droidnode.vnc.VncActivity::class.java)
                 .putExtra("port", port).putExtra("password", password).putExtra("title", title)
-                .putExtra("scale", scale).putExtra("web", web).putExtra("app", app))
+                .putExtra("scale", scale).putExtra("web", web).putExtra("app", app)
+                .putExtra("audio", if (audio in 1..65534) audio else 4713))
         }
     }
 }

@@ -3,9 +3,17 @@
 Les nouveautés de chaque version de StackDroid. L'app les affiche une fois après une mise à jour
 (menu **Système → Quoi de neuf**).
 
+## 1.9.9 — 2026-12-13
+
+- **Des bureaux graphiques pour d'autres apps qu'Antigravity** (catalogue, catégorie **Bureau**) : **Bureau Debian** (un ordinateur Debian complet : bureau XFCE, terminal, fichiers, Firefox), **Firefox**, **LibreOffice**, **GIMP**, **Inkscape** et **Audacity**. Ils s'ouvrent comme Antigravity (bouton **Bureau** dans l'app, ou **Navigateur**), avec le son des haut-parleurs et le micro.
+- **À votre façon** : à l'installation, ajoutez des logiciels Debian (ex. « vlc ») et, pour le Bureau Debian, choisissez un programme à afficher en plein écran au lieu du bureau complet. Modifiable ensuite dans les Réglages de l'app (variables PACKAGES et DESKTOP_APP).
+- Plusieurs bureaux peuvent tourner en même temps : chacun reçoit son propre écran, son port web et ses ports de son.
+- Antigravity utilise maintenant ce bureau commun (touchez **Recréer** pour en profiter).
+
 ## 1.9.8 — 2026-12-13
 
 - **Bureau pensé pour le tactile** : un doigt fait défiler (avec élan, comme sur la tablette), un toucher clique, un appui long fait un clic droit, et **appui long puis glisser** sélectionne du texte ou déplace une fenêtre. Deux doigts : toucher = clic droit, pincer = loupe (bouton « Vue entière » pour revenir). Clavier et souris gardent le même fonctionnement.
+- **Son du bureau : haut-parleurs et micro de la tablette**. Le son d'Antigravity (et de Firefox) sort par l'appareil ; le bouton **Micro** de la barre envoie le micro au bureau (autorisation demandée une fois, coupé dès que le bureau quitte l'écran). **Son** coupe ou remet le son. Après **Recréer**.
 - **Vrai logo des apps** : Antigravity affiche son logo officiel dans la liste, la fiche et le raccourci de l'écran d'accueil (après **Recréer**). Tout conteneur peut fournir le sien dans /usr/share/pixmaps/stackdroid-icon.png.
 
 ## 1.9.7 — 2026-12-13

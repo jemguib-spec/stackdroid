@@ -716,14 +716,15 @@ const APP = window.DroidNodeApp || null; // pont fourni par l'app Android
 const vncOf = (a) => {
   const env = (a && a.env) || {};
   if (!('VNC_PASSWORD' in env) || !APP || !APP.openVnc) return null;
-  return { port: 5900 + (Number(env.DISPLAY_NUM) || 1), password: String(env.VNC_PASSWORD || ''), scale: String(env.SCALE || '2') };
+  return { port: 5900 + (Number(env.DISPLAY_NUM) || 1), password: String(env.VNC_PASSWORD || ''), scale: String(env.SCALE || '2'), audio: Number(env.AUDIO_PORT) || 4713 };
 };
 /** Ouvre le bureau dans l'app (sans navigateur) ; false si l'app n'en a pas ou n'est pas lancée. */
 window.dnOpenViewer = (a) => {
   const v = vncOf(a);
   if (!v || a.status !== 'running') return false;
   const web = a.ports && a.ports.find((p) => p.web);
-  APP.openVnc(v.port, v.password, a.name, v.scale, web ? portUrl(web) : '', a.name);
+  if (APP.openVncAudio) APP.openVncAudio(v.port, v.password, a.name, v.scale, web ? portUrl(web) : '', a.name, v.audio);
+  else APP.openVnc(v.port, v.password, a.name, v.scale, web ? portUrl(web) : '', a.name);
   return true;
 };
 const RELEASES = 'https://github.com/jemguib-spec/npm/releases/latest';
