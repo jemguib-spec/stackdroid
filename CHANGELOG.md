@@ -3,6 +3,13 @@
 Les nouveautés de chaque version de StackDroid. L'app les affiche une fois après une mise à jour
 (menu **Système → Quoi de neuf**).
 
+## 1.9.5 — 2026-12-13
+
+- **Bureau d'Antigravity dans l'app, sans navigateur** : bouton **Bureau** dans la fiche de l'app (et l'icône à droite dans la liste). StackDroid a maintenant son propre visualiseur VNC : plus besoin de passer par noVNC et le navigateur, qui reste disponible en secours (bouton **Navigateur**).
+- **Image nette, à la taille de l'écran** : le bureau prend la taille de l'écran en pixels réels (fini l'image floue et agrandie sur tablette) et suit la rotation. L'interface d'Antigravity, de Firefox et des fenêtres est mise à l'échelle (variable `SCALE`, 2 par défaut) pour garder un texte lisible ; le bouton **Taille** l'agrandit ou la réduit. La page noVNC du navigateur est nette elle aussi.
+- **Clavier et souris Bluetooth** : toutes les touches passent (Échap, Tab, flèches, F1…F12, Ctrl, Alt, AltGr, accents du clavier AZERTY), la souris a ses trois boutons, sa molette et la forme du curseur du bureau. Sans clavier physique : clavier de l'écran, Échap, Tab, Ctrl, Alt et Coller dans la barre du haut ; au doigt, toucher = clic, appui long = clic droit, deux doigts = molette.
+- À faire une fois : **Recréer** l'app Antigravity (onglet Conteneur) pour avoir le nouveau bureau.
+
 ## 1.9.4 — 2026-12-13
 
 - **Google Antigravity dans le catalogue** : la vraie application graphique de Google (agents de code IA) s'installe en un geste (Catalogue → Développement) et s'affiche dans le navigateur du téléphone. StackDroid construit son conteneur sur le téléphone avec l'archive officielle de Google pour arm64, et un bureau virtuel l'affiche (port 6080, mot de passe dans la variable VNC_PASSWORD de l'onglet Réglages de l'app). Connectez-vous avec « Continue with Google ». Vos projets et votre connexion sont gardés, « Recréer » installe la dernière version.

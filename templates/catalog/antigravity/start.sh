@@ -3,12 +3,18 @@
 # gestionnaire de fenêtres léger (Openbox) et noVNC, qui montre cet écran dans le navigateur.
 # Réglages (variables d'environnement de l'app) :
 #   PORT            port de la page web (6080)
-#   RESOLUTION      taille de l'écran virtuel (1280x800 ; noVNC adapte ensuite à la fenêtre)
+#   RESOLUTION      taille de l'écran virtuel au démarrage (1280x800) ; ensuite il prend la taille de
+#                   l'écran qui l'affiche (bureau de l'app StackDroid ou page noVNC)
+#   SCALE           échelle de l'interface (2) : 2 = même taille de texte que les apps du téléphone ou de
+#                   la tablette, net sur leurs écrans haute densité ; 1 pour un écran d'ordinateur
 #   VNC_PASSWORD    mot de passe demandé par la page (généré à l'installation, 8 caractères utiles)
 #   DISPLAY_NUM     numéro d'écran X (1) : à changer seulement pour lancer deux Antigravity
 set -u
 PORT="${PORT:-6080}"
 RESOLUTION="${RESOLUTION:-1280x800}"
+SCALE="${SCALE:-2}"
+case "$SCALE" in ''|*[!0-9.]*|*.*.*) echo "[antigravity] SCALE=$SCALE invalide : 2 utilisé"; SCALE=2 ;; esac
+DPI="$(python3 -c 'import sys; print(max(48, min(384, round(96 * float(sys.argv[1])))))' "$SCALE" 2>/dev/null || echo 192)"
 N="${DISPLAY_NUM:-1}"
 VNC_PORT=$((5900 + N))
 export DISPLAY=":$N" HOME="${HOME:-/root}" NO_AT_BRIDGE=1 XDG_RUNTIME_DIR=/tmp/runtime-root
@@ -29,12 +35,23 @@ else
   echo "[antigravity] Attention : pas de VNC_PASSWORD, la page n'a pas de mot de passe"
 fi
 
-echo "[antigravity] Écran virtuel $RESOLUTION (:$N)"
+echo "[antigravity] Écran virtuel $RESOLUTION (:$N), échelle $SCALE ($DPI dpi), port VNC $VNC_PORT"
+# -AcceptSetDesktopSize : l'écran prend la taille de celui qui l'affiche (rotation comprise)
 Xvnc "$DISPLAY" -geometry "$RESOLUTION" -depth 24 -localhost -rfbport "$VNC_PORT" "${auth[@]}" \
-  -AlwaysShared -AcceptSetDesktopSize -dpi 96 >/tmp/xvnc.log 2>&1 &
+  -AlwaysShared -AcceptSetDesktopSize -dpi "$DPI" >/tmp/xvnc.log 2>&1 &
 pids+=($!)
 for _ in $(seq 1 50); do [ -e "/tmp/.X11-unix/X$N" ] && break; sleep 0.2; done
 [ -e "/tmp/.X11-unix/X$N" ] || { echo "[antigravity] L'écran virtuel n'a pas démarré :"; cat /tmp/xvnc.log; exit 1; }
+
+# textes et fenêtres à l'échelle (GTK, Firefox, Openbox lisent Xft.dpi)
+printf 'Xft.dpi: %s\nXft.antialias: 1\nXft.hinting: 1\nXft.hintstyle: hintslight\nXft.rgba: none\n' "$DPI" \
+  | xrdb -merge 2>/dev/null || true
+
+# page noVNC (secours, dans le navigateur) : bureau à la taille de l'écran en pixels réels, net
+web=/usr/share/novnc
+if [ -w "$web" ] && [ -f "$web/stackdroid.html" ]; then
+  sed "s/__SCALE__/$SCALE/" "$web/stackdroid.html" > "$web/index.html" 2>/dev/null || true
+fi
 
 openbox >/tmp/openbox.log 2>&1 &
 pids+=($!)
@@ -56,7 +73,7 @@ done &
   while true; do
     echo "[antigravity] Lancement d'Antigravity $(cat /opt/antigravity/version 2>/dev/null)"
     /opt/antigravity/antigravity --no-sandbox --disable-gpu --disable-dev-shm-usage --password-store=basic \
-      --start-maximized "$@"
+      --force-device-scale-factor="$SCALE" --start-maximized "$@"
     echo "[antigravity] Antigravity fermé : relance dans 3 s"
     sleep 3
   done

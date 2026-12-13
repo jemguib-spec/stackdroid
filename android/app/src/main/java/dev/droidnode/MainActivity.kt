@@ -251,5 +251,12 @@ class MainActivity : Activity() {
         @JavascriptInterface fun appVersion(): String = packageManager.getPackageInfo(packageName, 0).versionName ?: ""
         @JavascriptInterface fun stdoutLog(): String =
             runCatching { File(NodeRuntime.stdoutLog(this@MainActivity).path).readText().takeLast(20000) }.getOrDefault("")
+        /** Bureau d'une app (VNC du conteneur, ex. Antigravity) affiché dans StackDroid, sans navigateur. */
+        @JavascriptInterface fun openVnc(port: Int, password: String, title: String, scale: String, web: String, app: String) = runOnUiThread {
+            if (port !in 1..65535) return@runOnUiThread
+            startActivity(Intent(this@MainActivity, dev.droidnode.vnc.VncActivity::class.java)
+                .putExtra("port", port).putExtra("password", password).putExtra("title", title)
+                .putExtra("scale", scale).putExtra("web", web).putExtra("app", app))
+        }
     }
 }

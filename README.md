@@ -271,16 +271,25 @@ File Browser sur 8081…), dossiers de données gardés, mots de passe généré
 **Secrets**. En ligne de commande : `stackdroid catalog`, puis `stackdroid install uptime-kuma`.
 
 **Google Antigravity** (catégorie Développement) : la vraie application graphique de Google (agents de
-code IA), affichée dans le navigateur du téléphone. Google ne publie pas d'image Docker : StackDroid
+code IA), affichée **dans StackDroid** (bouton **Bureau**) ou dans le navigateur. Google ne publie pas d'image Docker : StackDroid
 construit le conteneur sur le téléphone (Debian) et y télécharge l'archive officielle pour Linux arm64
 (`storage.googleapis.com/antigravity-public`, dernière version donnée par le service de mise à jour de
-Google). Un bureau virtuel (TigerVNC + Openbox) l'affiche, et noVNC le montre dans le navigateur :
-ouvrez l'adresse de l'app (port **6080**), entrez le mot de passe : variable `VNC_PASSWORD` dans l'onglet Réglages de l'app
-(Variables d'environnement, 8 caractères générés, modifiable),
-puis **Continue with Google** : la connexion s'ouvre dans Firefox (dans le même bureau), et le lien
+Google). Un bureau virtuel (TigerVNC + Openbox) l'affiche :
+
+- **Bureau** (fiche de l'app, ou l'icône à droite dans la liste) : visualiseur VNC intégré à l'app, sans
+  navigateur. Le bureau prend la taille de l'écran en pixels réels (net sur tablette) et la suit à la
+  rotation. Doigt : toucher = clic, appui long = clic droit, glisser = glisser-déposer, deux doigts = molette.
+  **Clavier et souris Bluetooth** : toutes les touches (Échap, Tab, flèches, F1…F12, Ctrl, Alt, AltGr,
+  accents AZERTY), trois boutons, molette et forme du curseur. La barre du haut ouvre le clavier de
+  l'écran, envoie Échap / Tab / Ctrl / Alt, colle le presse-papiers du téléphone et règle la **Taille** de l'interface.
+- **Navigateur** (noVNC, secours) : adresse de l'app (port **6080**), mot de passe : variable `VNC_PASSWORD` dans l'onglet Réglages de l'app
+  (Variables d'environnement, 8 caractères générés, modifiable). La page aussi donne au bureau la taille de l'écran en pixels réels.
+
+Puis **Continue with Google** : la connexion s'ouvre dans Firefox (dans le même bureau), et le lien
 apparaît aussi dans les **logs** de l'app, à toucher pour se connecter avec le navigateur du téléphone. Projets dans
 `/workspace`, connexion et réglages dans `/root` (volumes gardés). **Recréer** installe la dernière
-version ; la variable `RESOLUTION` (par défaut `1280x800`) règle la taille de l'écran. Téléphones 64 bits
+version. La variable `SCALE` (par défaut `2`) règle la taille du texte : `2` pour un téléphone ou une
+tablette, `1` pour un écran d'ordinateur ; `RESOLUTION` n'est plus que la taille au démarrage. Téléphones 64 bits
 seulement, environ 1,2 Go une fois installé.
 
 ## Stacks (docker-compose)

@@ -1,7 +1,7 @@
 # Google Antigravity, l'application graphique (pas seulement la CLI), pour StackDroid.
 # Construit sur le téléphone, sans Docker ni root. L'archive officielle de Google pour Linux arm64
 # (ou x86_64) est téléchargée à chaque construction : « Recréer » installe donc la dernière version.
-# Antigravity est affiché dans le navigateur du téléphone par noVNC (bureau virtuel).
+# Antigravity est affiché dans l'app StackDroid (bureau VNC natif), ou dans le navigateur par noVNC.
 FROM debian:bookworm-slim
 
 ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=Europe/Paris
@@ -11,7 +11,7 @@ ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=Europe/Paris
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       ca-certificates curl python3 tar gzip \
-      tigervnc-standalone-server tigervnc-tools openbox novnc python3-websockify \
+      tigervnc-standalone-server tigervnc-tools x11-xserver-utils openbox novnc python3-websockify \
       libgtk-3-0 libnss3 libatk-bridge2.0-0 libgbm1 libasound2 libxss1 libsecret-1-0 libxkbfile1 \
       libdrm2 libxshmfence1 libxkbcommon0 libx11-xcb1 libxcomposite1 libxdamage1 libxrandr2 libcups2 \
       xdg-utils xclip dbus-x11 fonts-dejavu-core fonts-noto-color-emoji firefox-esr \
@@ -34,11 +34,11 @@ RUN set -e; \
     echo "$rel" > /opt/antigravity/version; \
     ln -sf /opt/antigravity/antigravity /usr/local/bin/antigravity
 
-# page d'accueil : connexion directe, écran adapté à la fenêtre du navigateur
-RUN printf '%s\n' '<!doctype html><meta charset="utf-8"><title>Antigravity</title>' \
-      '<meta http-equiv="refresh" content="0; url=vnc.html?autoconnect=1&resize=remote&reconnect=1&show_dot=1">' \
-      > /usr/share/novnc/index.html \
- && update-alternatives --set x-www-browser /usr/bin/firefox-esr 2>/dev/null || true
+# page d'accueil : connexion directe, bureau à la taille de l'écran en pixels réels (net sur tablette) ;
+# start.sh y reporte l'échelle choisie (variable SCALE)
+COPY novnc.html /usr/share/novnc/stackdroid.html
+RUN sed 's/__SCALE__/2/' /usr/share/novnc/stackdroid.html > /usr/share/novnc/index.html \
+ && (update-alternatives --set x-www-browser /usr/bin/firefox-esr 2>/dev/null || true)
 # Firefox sans bac à sable (impossible sans root) pour la connexion Google ouverte par Antigravity ;
 # le lien est aussi donné dans les logs de l'app (à ouvrir dans le navigateur du téléphone)
 COPY firefox.js /usr/lib/firefox-esr/defaults/pref/stackdroid.js

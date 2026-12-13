@@ -649,6 +649,20 @@ const STATUS = { running: 'en ligne', stopped: 'arrêtée', crashed: 'plantée',
 // ---------- état ----------
 let apps = []; let gitState = { accounts: [] }; let info = {};
 const APP = window.DroidNodeApp || null; // pont fourni par l'app Android
+/** Bureau VNC de l'app (Antigravity…) : variable VNC_PASSWORD ; port VNC 5900 + DISPLAY_NUM. */
+const vncOf = (a) => {
+  const env = (a && a.env) || {};
+  if (!('VNC_PASSWORD' in env) || !APP || !APP.openVnc) return null;
+  return { port: 5900 + (Number(env.DISPLAY_NUM) || 1), password: String(env.VNC_PASSWORD || ''), scale: String(env.SCALE || '2') };
+};
+/** Ouvre le bureau dans l'app (sans navigateur) ; false si l'app n'en a pas ou n'est pas lancée. */
+window.dnOpenViewer = (a) => {
+  const v = vncOf(a);
+  if (!v || a.status !== 'running') return false;
+  const web = a.ports && a.ports.find((p) => p.web);
+  APP.openVnc(v.port, v.password, a.name, v.scale, web ? portUrl(web) : '', a.name);
+  return true;
+};
 const RELEASES = 'https://github.com/jemguib-spec/npm/releases/latest';
 /** Partage un texte (app Android : choix de l'app ; navigateur : partage du système, sinon copie). */
 async function shareText(title, text) {
@@ -767,7 +781,8 @@ async function refresh() {
       ${avatar(a)}
       <div class="grow"><div class="title">${esc(a.name)}</div><div class="sub">${meta}${shareOf(a.name)?.enabled ? ' · wi-fi' : ''}${tunnelOf(a.name)?.url ? ' · internet' : ''}${a.updateAvailable ? ' · <span class="up">maj dispo</span>' : ''}${a.stack ? ` · stack ${esc(a.stack)}` : ''}${a.powerPaused ? ' · <span class="up">pause batterie</span>' : ''}${(a.requiredSecrets || []).some((k2) => !(a.secrets || {})[k2]) ? ' · <span class="up">secret à fournir</span>' : ''}</div>
         <div class="sub k">${esc(origin(a) || '')}</div></div>
-      ${port && a.ports[0] && a.ports[0].web ? `<a class="toggle go" href="${portUrl(a.ports[0])}" target="_blank" rel="noopener" aria-label="Ouvrir ${esc(a.ports[0].title || 'l’interface web')}">${ic('ext')}</a>` : ''}
+      ${a.status === 'running' && vncOf(a) ? `<button class="toggle go" data-vnc aria-label="Ouvrir le bureau">${ic('ext')}</button>`
+        : port && a.ports[0] && a.ports[0].web ? `<a class="toggle go" href="${portUrl(a.ports[0])}" target="_blank" rel="noopener" aria-label="Ouvrir ${esc(a.ports[0].title || 'l’interface web')}">${ic('ext')}</a>` : ''}
       <button class="toggle" data-a="${on ? 'stop' : 'start'}" aria-label="${on ? 'Arrêter' : 'Démarrer'}">${ic(on ? 'stop' : 'play')}</button>
     </div>`;
   }).join('')}</div>`;
@@ -780,6 +795,7 @@ $('#apps').addEventListener('click', (e) => {
   if (e.target.closest('a.toggle')) return; // lien « ouvrir » : laissé au navigateur
   const item = e.target.closest('.item'); if (!item) return;
   const n = item.dataset.n; const t = e.target.closest('.toggle');
+  if (t && t.hasAttribute('data-vnc')) { e.stopPropagation(); window.dnOpenViewer(apps.find((x) => x.name === n)); return; }
   if (t) { e.stopPropagation(); act(t, () => api('POST', `/api/apps/${enc(n)}/${t.dataset.a}`)); }
   else openApp(n);
 });
@@ -845,7 +861,8 @@ function appTop(a) {
       <p class="hint" style="margin:6px 0 0">${esc(a.lastUpdate.to.slice(0, 7))} : ${esc(a.lastUpdate.error)}. L’app est revenue à ${esc(a.lastUpdate.from.slice(0, 7))} et fonctionne.</p></div>` : ''}
     <div class="actions">
       <button class="btn ${on ? '' : 'go'}" id="aRun"${dis}>${ic(on ? 'stop' : 'play')}${on ? 'Arrêter' : 'Démarrer'}</button>
-      ${port && a.ports[0] && a.ports[0].web ? `<a class="btn" href="${portUrl(a.ports[0])}" target="_blank" rel="noopener">${ic('ext')}Ouvrir</a>` : ''}
+      ${a.status === 'running' && vncOf(a) ? `<button class="btn primary" id="aVnc">${ic('ext')}Bureau</button>` : ''}
+      ${port && a.ports[0] && a.ports[0].web ? `<a class="btn" href="${portUrl(a.ports[0])}" target="_blank" rel="noopener">${ic('ext')}${vncOf(a) ? 'Navigateur' : 'Ouvrir'}</a>` : ''}
       <button class="btn" id="aRestart"${dis}>${ic('restart')}Redémarrer</button>
       ${a.repo || a.container ? `<button class="btn" id="aPull"${dis}>${ic('pull')}${a.container ? 'Mettre à jour l’image' : 'Mettre à jour'}</button>` : ''}
       ${!a.repo && a.source ? `<button class="btn" id="aSrc"${dis}>${ic(a.source.type === 'archive' ? 'upload' : 'pull')}${{ archive: 'Nouvelle archive', url: 'Mettre à jour', npm: 'Mettre à jour', local: 'Synchroniser' }[a.source.type]}</button>` : ''}
@@ -859,6 +876,7 @@ function wireAppTop(n, a, b) {
   const reopen = (d) => setTimeout(() => appSheet && appSheet.n === n && openApp(n, appSheet.tab), d);
   $('#aRun', b).onclick = (e) => act(e.currentTarget, () => api('POST', `${u}/${on ? 'stop' : 'start'}`)).then(() => reopen(150));
   $('#aRetry', b) && ($('#aRetry', b).onclick = (e) => act(e.currentTarget, () => api('POST', u + '/reinstall'), 'Installation réussie').then(async () => { apps = await api('GET', '/api/apps').catch(() => apps); openApp(n, 'logs'); }));
+  $('#aVnc', b) && ($('#aVnc', b).onclick = () => window.dnOpenViewer(a));
   $('#aDiag', b) && ($('#aDiag', b).onclick = () => openDiag(n));
   $('#aNet', b) && ($('#aNet', b).onclick = () => openApp(n, 'settings'));
   b.querySelectorAll('.svc [data-share]').forEach((x) => { x.onclick = (e) => act(e.currentTarget, () => api('POST', '/api/network/shares', { app: n, appPort: Number(x.dataset.share) }), 'Accessible sur le Wi-Fi').then(() => reopen(300)); });
