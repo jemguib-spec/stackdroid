@@ -5,7 +5,8 @@ Les nouveautés de chaque version de StackDroid. L'app les affiche une fois apr�
 
 ## 1.9.4 — 2026-12-13
 
-- **Google Antigravity dans le catalogue** : l'agent de code IA de Google (CLI « agy ») s'installe en un geste (Catalogue → Développement). StackDroid construit son conteneur sur le téléphone avec l'installeur officiel de Google, puis vous l'utilisez dans le Terminal de l'app : tapez « agy » et connectez-vous avec votre compte Google. Vos projets et votre connexion sont gardés, « Recréer » installe la dernière version.
+- **Google Antigravity dans le catalogue** : la vraie application graphique de Google (agents de code IA) s'installe en un geste (Catalogue → Développement) et s'affiche dans le navigateur du téléphone. StackDroid construit son conteneur sur le téléphone avec l'archive officielle de Google pour arm64, et un bureau virtuel l'affiche (port 6080, mot de passe dans les Secrets). Connectez-vous avec « Continue with Google ». Vos projets et votre connexion sont gardés, « Recréer » installe la dernière version.
+- **APK compilé sur votre propre machine** : nouveau workflow « APK Android (mon runner) », lancé à chaque push sur main sur votre runner GitHub auto-hébergé.
 
 ## 1.9.3 — 2026-12-05
 

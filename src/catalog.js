@@ -15,7 +15,7 @@ const pw = () => crypto.randomBytes(18).toString('base64url');
  * Chaque entrée : { id, title, category, description, image, port, env, volumes, secrets (générés),
  * healthPath, notes } ou { compose } pour une stack de plusieurs services. build (au lieu de image) :
  * image construite sur le téléphone depuis templates/catalog/<build>/Dockerfile (logiciel sans image
- * Docker officielle, installé par son installeur officiel) ; sans port : outil utilisé par le Terminal.
+ * Docker officielle, téléchargé chez son éditeur à chaque construction).
  * env peut contenir ${secret:NOM} : remplacé par le secret généré du même nom.
  */
 const CATALOG = [
@@ -76,12 +76,13 @@ const CATALOG = [
     description: 'Serveur web / proxy. Le port 80 est décalé en 2080 sur Android.', port: 80, volumes: ['/usr/share/nginx/html'],
   },
   {
-    id: 'antigravity', title: 'Google Antigravity', category: 'Développement', build: 'antigravity',
-    description: 'L’agent de code IA de Google (CLI « agy ») : il écrit, lance et corrige du code dans le Terminal.',
-    notes: 'Installé par l’installeur officiel de Google (première installation : quelques minutes). Ouvrez le Terminal de l’app et tapez « agy » : '
-      + 'la première fois, ouvrez le lien de connexion affiché et connectez-vous avec votre compte Google. Vos projets vont dans /workspace, '
-      + 'la connexion et les réglages dans /root (gardés). « Recréer » installe la dernière version. Seule la version en ligne de commande '
-      + 'existe pour le téléphone : l’éditeur Antigravity IDE est une application d’ordinateur.',
+    id: 'antigravity', title: 'Google Antigravity', category: 'Développement', build: 'antigravity', port: 6080,
+    description: 'L’application Antigravity de Google (agents de code IA), avec son interface graphique, affichée dans le navigateur.',
+    env: { VNC_PASSWORD: '${secret:VNC_PASSWORD}', RESOLUTION: '1280x800' }, secrets: ['VNC_PASSWORD'],
+    notes: 'Construit sur le téléphone avec l’archive officielle de Google pour Linux arm64 (≈ 1,2 Go une fois installé, première installation longue). '
+      + 'Ouvrez ensuite l’adresse de l’app (port 6080) : mot de passe dans Réglages → Secrets (VNC_PASSWORD), puis « Continue with Google ». '
+      + 'Vos projets vont dans /workspace, la connexion et les réglages dans /root (gardés). « Recréer » installe la dernière version. '
+      + 'Téléphones 64 bits seulement. Un écran plus grand se règle avec la variable RESOLUTION (par exemple 1920x1080).',
   },
   {
     id: 'wordpress', title: 'WordPress', category: 'Web', description: 'Site ou blog WordPress avec sa base MariaDB (stack de 2 services).',

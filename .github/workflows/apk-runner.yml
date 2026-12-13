@@ -1,0 +1,185 @@
+name: APK Android (mon runner)
+
+# Même compilation que « APK Android », mais sur votre propre machine (runner auto-hébergé) :
+# à chaque push sur main (hors fichiers .md) ou à la demande (onglet Actions → Run workflow).
+# Publie l'APK dans la release « latest ».
+#
+# Machine attendue : Linux x86_64 (le NDK Android n'existe pas pour Linux ARM), avec bash, curl,
+# python3 et tar. Java 17, Node.js 22, le SDK et le NDK Android sont installés par le workflow s'ils
+# manquent. Si votre runner a des étiquettes en plus (par exemple « linux »), ajoutez-les à runs-on.
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-runner-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NPM_VERSION: 10.9.9
+  NDK_VERSION: 27.2.12479018
+
+jobs:
+  apk:
+    runs-on: self-hosted
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: true
+
+      # restes d'une compilation précédente sur la machine (dossiers ignorés par Git)
+      - name: Nettoyage
+        run: rm -rf node_modules dist android/app/termux android/app/build
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Tests (Node 22, même version majeure que l'app)
+        run: npm ci && npm test
+
+      - name: Dépendances embarquées (isomorphic-git + npm)
+        run: |
+          rm -rf node_modules
+          npm ci --omit=dev
+          # SDK Anthropic (assistant IA) : seul le JavaScript CommonJS sert sur le téléphone
+          if [ -d node_modules/@anthropic-ai/sdk ]; then
+            rm -rf node_modules/@anthropic-ai/sdk/src
+            find node_modules/@anthropic-ai/sdk \( -name '*.d.ts' -o -name '*.d.mts' -o -name '*.mjs' -o -name '*.map' \) -delete
+            du -sh node_modules/@anthropic-ai/sdk
+          fi
+          npm pack "npm@${NPM_VERSION}" --silent
+          mkdir -p node_modules/npm
+          tar -xzf "npm-${NPM_VERSION}.tgz" -C node_modules/npm --strip-components=1
+          rm "npm-${NPM_VERSION}.tgz"
+
+      # Node.js, PostgreSQL, proot, Python et cloudflared compilés pour Android par Termux
+      # (voir scripts/termux-*.py). Termux n'est pas nécessaire sur le téléphone.
+      - name: Moteur Node.js pour Android (paquets Termux)
+        run: |
+          python3 scripts/termux-node.py aarch64 android/app/termux/arm64-v8a
+          python3 scripts/termux-node.py arm     android/app/termux/armeabi-v7a
+          python3 scripts/termux-node.py x86_64  android/app/termux/x86_64
+          python3 scripts/termux-postgres.py aarch64 android/app/termux/arm64-v8a/libpgbundle.so
+          python3 scripts/termux-postgres.py arm     android/app/termux/armeabi-v7a/libpgbundle.so
+          python3 scripts/termux-postgres.py x86_64  android/app/termux/x86_64/libpgbundle.so
+          for a in "aarch64 arm64-v8a" "arm armeabi-v7a" "x86_64 x86_64"; do
+            set -- $a
+            python3 scripts/termux-proot.py "$1" "android/app/termux/$2/libprootbundle.so" \
+              || echo "::warning::proot indisponible pour $2 : APK sans conteneurs"
+          done
+          for a in "aarch64 arm64-v8a" "arm armeabi-v7a" "x86_64 x86_64"; do
+            set -- $a
+            python3 scripts/termux-python.py "$1" "android/app/termux/$2/libpybundle.so" \
+              || echo "::warning::Python indisponible pour $2 : APK sans Python"
+          done
+          for a in "aarch64 arm64-v8a" "arm armeabi-v7a" "x86_64 x86_64"; do
+            set -- $a
+            python3 scripts/termux-cloudflared.py "$1" "android/app/termux/$2/libcloudflared.so" \
+              || echo "::warning::cloudflared indisponible pour $2 : APK sans accès Internet par tunnel"
+          done
+          ls -la android/app/termux/*
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # SDK Android : celui de la machine s'il existe (ANDROID_HOME / ANDROID_SDK_ROOT), sinon téléchargé
+      # (licences acceptées). Le NDK sert à compiler le lanceur « node » (libnodebin.so).
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 ndk;${{ env.NDK_VERSION }}'
+
+      - name: NDK
+        run: |
+          ndk="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/ndk/${NDK_VERSION}"
+          test -d "$ndk" || { echo "::error::NDK introuvable : $ndk"; exit 1; }
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # Clé de signature : secrets ANDROID_KEYSTORE_BASE64 + ANDROID_KEYSTORE_PASSWORD (voir README).
+      # Sans eux, une clé temporaire est créée : l'APK s'installe, mais chaque version a une signature
+      # différente et il faut désinstaller avant de mettre à jour.
+      - name: Clé de signature
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          rm -f "$RUNNER_TEMP/droidnode.keystore"
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/droidnode.keystore"
+            echo "Clé fournie par les secrets du dépôt"
+          else
+            KEYSTORE_PASSWORD=$(openssl rand -hex 16)
+            keytool -genkeypair -keystore "$RUNNER_TEMP/droidnode.keystore" -storepass "$KEYSTORE_PASSWORD" \
+              -keypass "$KEYSTORE_PASSWORD" -alias droidnode -keyalg RSA -keysize 2048 -validity 36500 -dname "CN=StackDroid"
+            echo "::warning::Aucune clé dans les secrets : APK signé avec une clé temporaire (désinstaller avant chaque mise à jour)."
+          fi
+          echo "::add-mask::$KEYSTORE_PASSWORD"
+          echo "DROIDNODE_KEYSTORE=$RUNNER_TEMP/droidnode.keystore" >> "$GITHUB_ENV"
+          echo "DROIDNODE_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+
+      - name: Compilation de l'APK
+        working-directory: android
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleRelease
+
+      - name: Renommage
+        run: |
+          mkdir -p dist
+          for f in android/app/build/outputs/apk/release/*.apk; do
+            abi=$(basename "$f" | sed -E 's/app-(.*)-release\.apk/\1/')
+            cp "$f" "dist/stackdroid-${abi}.apk"
+          done
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stackdroid-apk
+          path: dist/*.apk
+          if-no-files-found: error
+
+      # Release « latest » remplacée (sans dépendre de la commande gh sur la machine)
+      - name: Publication (release « latest »)
+        if: github.ref == 'refs/heads/main'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+            const { owner, repo } = context.repo;
+            try {
+              const old = await github.rest.repos.getReleaseByTag({ owner, repo, tag: 'latest' });
+              await github.rest.repos.deleteRelease({ owner, repo, release_id: old.data.id });
+            } catch (e) { if (e.status !== 404) throw e; }
+            try { await github.rest.git.deleteRef({ owner, repo, ref: 'tags/latest' }); } catch (e) { if (e.status !== 404 && e.status !== 422) throw e; }
+            const version = JSON.parse(fs.readFileSync('package.json', 'utf8')).version;
+            const changelog = fs.readFileSync('CHANGELOG.md', 'utf8').split(/^(?=## )/m).find((s) => s.startsWith('## ')) || '';
+            const body = `${changelog.trim()}\n\n---\nInstallez **stackdroid-arm64-v8a.apk** sur la plupart des téléphones (armeabi-v7a : anciens téléphones 32 bits ; x86_64 : émulateurs). Commit ${context.sha.slice(0, 7)}, compilé sur mon runner.\n`;
+            const rel = await github.rest.repos.createRelease({
+              owner, repo, tag_name: 'latest', target_commitish: context.sha,
+              name: `StackDroid ${version} (dernière version)`, body,
+            });
+            for (const f of fs.readdirSync('dist').filter((x) => x.endsWith('.apk'))) {
+              const data = fs.readFileSync(path.join('dist', f));
+              await github.rest.repos.uploadReleaseAsset({
+                owner, repo, release_id: rel.data.id, name: f, data,
+                headers: { 'content-type': 'application/vnd.android.package-archive', 'content-length': data.length },
+              });
+              core.info(`Publié : ${f} (${(data.length / 1048576).toFixed(1)} Mo)`);
+            }

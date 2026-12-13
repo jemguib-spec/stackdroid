@@ -270,14 +270,16 @@ entrée est déjà réglée pour le téléphone : image publiée pour ARM, port 
 File Browser sur 8081…), dossiers de données gardés, mots de passe générés et rangés dans les
 **Secrets**. En ligne de commande : `stackdroid catalog`, puis `stackdroid install uptime-kuma`.
 
-**Google Antigravity** (catégorie Développement) : l'agent de code IA de Google, en ligne de commande
-(`agy`). Il n'a pas d'image Docker : StackDroid construit le conteneur sur le téléphone (Debian, avec
-Git, Python et Node.js) et y lance l'installeur officiel de Google (`antigravity.google/cli/install.sh`),
-qui choisit le binaire Linux arm64. Ouvrez ensuite le **Terminal** de l'app et tapez `agy` : la première
-fois, ouvrez le lien de connexion affiché et connectez-vous avec votre compte Google. Les projets vont
-dans `/workspace`, la connexion et les réglages dans `/root` (deux volumes gardés). **Recréer** réinstalle
-la dernière version. L'éditeur Antigravity IDE est une application d'ordinateur et ne tourne pas sur le
-téléphone.
+**Google Antigravity** (catégorie Développement) : la vraie application graphique de Google (agents de
+code IA), affichée dans le navigateur du téléphone. Google ne publie pas d'image Docker : StackDroid
+construit le conteneur sur le téléphone (Debian) et y télécharge l'archive officielle pour Linux arm64
+(`storage.googleapis.com/antigravity-public`, dernière version donnée par le service de mise à jour de
+Google). Un bureau virtuel (TigerVNC + Openbox) l'affiche, et noVNC le montre dans le navigateur :
+ouvrez l'adresse de l'app (port **6080**), entrez le mot de passe `VNC_PASSWORD` (Réglages → Secrets),
+puis **Continue with Google** (la connexion s'ouvre dans Firefox, dans le même bureau). Projets dans
+`/workspace`, connexion et réglages dans `/root` (volumes gardés). **Recréer** installe la dernière
+version ; la variable `RESOLUTION` (par défaut `1280x800`) règle la taille de l'écran. Téléphones 64 bits
+seulement, environ 1,2 Go une fois installé.
 
 ## Stacks (docker-compose)
 
