@@ -109,10 +109,12 @@ jobs:
           echo "DROIDNODE_KEYSTORE=$RUNNER_TEMP/droidnode.keystore" >> "$GITHUB_ENV"
           echo "DROIDNODE_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
 
+      # Numéro de version Android toujours croissant (minutes depuis 2024), comme apk-runner.yml
+      - name: Numéro de version
+        run: echo "VERSION_CODE=$(( ($(date +%s) - 1704067200) / 60 ))" >> "$GITHUB_ENV"
+
       - name: Compilation de l'APK
         working-directory: android
-        env:
-          VERSION_CODE: ${{ github.run_number }}
         run: ./gradlew --no-daemon assembleRelease
 
       - name: Renommage

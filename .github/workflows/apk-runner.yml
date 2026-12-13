@@ -110,32 +110,47 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       # Clé de signature : secrets ANDROID_KEYSTORE_BASE64 + ANDROID_KEYSTORE_PASSWORD (voir README).
-      # Sans eux, une clé temporaire est créée : l'APK s'installe, mais chaque version a une signature
-      # différente et il faut désinstaller avant de mettre à jour.
+      # Sans eux, une clé est créée UNE fois et gardée sur la machine du runner
+      # (~/.stackdroid-signing) : toutes les versions compilées ici ont la même signature et
+      # s'installent par-dessus la précédente. Sauvegardez ce dossier : sans lui, il faudra désinstaller.
       - name: Clé de signature
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          rm -f "$RUNNER_TEMP/droidnode.keystore"
           if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/droidnode.keystore"
+            ks="$RUNNER_TEMP/droidnode.keystore"
+            echo "$KEYSTORE_B64" | base64 -d > "$ks"
             echo "Clé fournie par les secrets du dépôt"
           else
-            KEYSTORE_PASSWORD=$(openssl rand -hex 16)
-            keytool -genkeypair -keystore "$RUNNER_TEMP/droidnode.keystore" -storepass "$KEYSTORE_PASSWORD" \
-              -keypass "$KEYSTORE_PASSWORD" -alias droidnode -keyalg RSA -keysize 2048 -validity 36500 -dname "CN=StackDroid"
-            echo "::warning::Aucune clé dans les secrets : APK signé avec une clé temporaire (désinstaller avant chaque mise à jour)."
+            dir="${STACKDROID_SIGNING_DIR:-$HOME/.stackdroid-signing}"
+            ks="$dir/droidnode.keystore"
+            mkdir -p "$dir" && chmod 700 "$dir"
+            if [ ! -s "$ks" ] || [ ! -s "$dir/password" ]; then
+              rm -f "$ks"
+              openssl rand -hex 16 > "$dir/password"
+              keytool -genkeypair -keystore "$ks" -storepass "$(cat "$dir/password")" -keypass "$(cat "$dir/password")" \
+                -alias droidnode -keyalg RSA -keysize 2048 -validity 36500 -dname "CN=StackDroid"
+              chmod 600 "$ks" "$dir/password"
+              echo "::warning::Nouvelle clé de signature créée dans $dir sur le runner : désinstallez une dernière fois l'ancienne app, les versions suivantes s'installeront par-dessus. Sauvegardez ce dossier."
+            else
+              echo "Clé du runner réutilisée ($dir)"
+            fi
+            KEYSTORE_PASSWORD="$(cat "$dir/password")"
           fi
           echo "::add-mask::$KEYSTORE_PASSWORD"
-          echo "DROIDNODE_KEYSTORE=$RUNNER_TEMP/droidnode.keystore" >> "$GITHUB_ENV"
+          echo "DROIDNODE_KEYSTORE=$ks" >> "$GITHUB_ENV"
           echo "DROIDNODE_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+
+      # Numéro de version Android toujours croissant (minutes depuis 2024), quel que soit le workflow :
+      # Android refuse d'installer un numéro plus petit que celui déjà installé (« package non valide »).
+      - name: Numéro de version
+        run: echo "VERSION_CODE=$(( ($(date +%s) - 1704067200) / 60 ))" >> "$GITHUB_ENV"
 
       - name: Compilation de l'APK
         working-directory: android
-        env:
-          VERSION_CODE: ${{ github.run_number }}
         run: |
+          echo "versionCode $VERSION_CODE"
           chmod +x gradlew
           ./gradlew --no-daemon assembleRelease
 
