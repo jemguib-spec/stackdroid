@@ -116,6 +116,10 @@ volumes: { uploads: {}, dbdata: {} }
   // « docker run … github-mcp-server » (MCP GitHub d'Antigravity) sans vrai Docker
   assert.ok(fs.readFileSync(path.join(agDir, 'Dockerfile'), 'utf8').includes('COPY docker.sh /usr/local/bin/docker'));
   assert.ok(fs.readFileSync(path.join(agDir, 'docker.sh'), 'utf8').includes('github-mcp-server'));
+  // son : PulseAudio et ses deux ports (sortie AUDIO_PORT, micro AUDIO_PORT + 1) pour l'app
+  const agAudio = fs.readFileSync(path.join(agDir, 'audio.sh'), 'utf8');
+  assert.ok(agAudio.includes('module-simple-protocol-tcp') && agAudio.includes('M=$((P + 1))'));
+  assert.ok(agStart.includes('stackdroid-audio &'));
   // logo fourni par l'image du conteneur (/usr/share/pixmaps/stackdroid-icon.png), jamais hors du rootfs
   {
     const { Manager } = require('../src/manager');

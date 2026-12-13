@@ -9,6 +9,7 @@
 #                   la tablette, net sur leurs écrans haute densité ; 1 pour un écran d'ordinateur
 #   VNC_PASSWORD    mot de passe demandé par la page (généré à l'installation, 8 caractères utiles)
 #   DISPLAY_NUM     numéro d'écran X (1) : à changer seulement pour lancer deux Antigravity
+#   AUDIO_PORT      son vers l'app StackDroid (4713 : sortie, 4714 : micro)
 set -u
 PORT="${PORT:-6080}"
 RESOLUTION="${RESOLUTION:-1280x800}"
@@ -24,7 +25,7 @@ chmod 1777 /tmp/.X11-unix 2>/dev/null || true
 rm -f "/tmp/.X$N-lock" "/tmp/.X11-unix/X$N"
 
 pids=()
-cleanup() { kill "${pids[@]}" 2>/dev/null; wait 2>/dev/null; exit 0; }
+cleanup() { kill "${pids[@]}" ${audio_pid:-} 2>/dev/null; pkill -x pulseaudio 2>/dev/null; wait 2>/dev/null; exit 0; }
 trap cleanup TERM INT
 
 auth=(-SecurityTypes None)
@@ -59,6 +60,13 @@ if [ -f /etc/xdg/openbox/rc.xml ]; then
   sed 's#</applications>#<application class="*ntigravity*"><decor>no</decor><maximized>yes</maximized></application>\n</applications>#' \
     /etc/xdg/openbox/rc.xml > "$HOME/.config/openbox/rc.xml" 2>/dev/null || true
 fi
+# son (haut-parleurs et micro de l'appareil) : PulseAudio et ses deux ports pour l'app StackDroid
+if command -v stackdroid-audio >/dev/null; then
+  export PULSE_SERVER="unix:/tmp/pulse/native"
+  stackdroid-audio &
+  audio_pid=$!
+fi
+
 openbox >/tmp/openbox.log 2>&1 &
 pids+=($!)
 

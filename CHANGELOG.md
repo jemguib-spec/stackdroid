@@ -6,6 +6,7 @@ Les nouveautés de chaque version de StackDroid. L'app les affiche une fois apr�
 ## 1.9.8 — 2026-12-13
 
 - **Bureau pensé pour le tactile** : un doigt fait défiler (avec élan, comme sur la tablette), un toucher clique, un appui long fait un clic droit, et **appui long puis glisser** sélectionne du texte ou déplace une fenêtre. Deux doigts : toucher = clic droit, pincer = loupe (bouton « Vue entière » pour revenir). Clavier et souris gardent le même fonctionnement.
+- **Son du bureau : haut-parleurs et micro de la tablette**. Le son d'Antigravity (et de Firefox) sort par l'appareil ; le bouton **Micro** de la barre envoie le micro au bureau (autorisation demandée une fois, coupé dès que le bureau quitte l'écran). **Son** coupe ou remet le son. Après **Recréer**.
 - **Vrai logo des apps** : Antigravity affiche son logo officiel dans la liste, la fiche et le raccourci de l'écran d'accueil (après **Recréer**). Tout conteneur peut fournir le sien dans /usr/share/pixmaps/stackdroid-icon.png.
 
 ## 1.9.7 — 2026-12-13

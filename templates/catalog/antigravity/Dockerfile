@@ -11,7 +11,7 @@ ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8 LC_ALL=C.UTF-8 TZ=Europe/Paris
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       ca-certificates curl python3 tar gzip \
-      tigervnc-standalone-server tigervnc-tools x11-xserver-utils wmctrl openbox novnc python3-websockify \
+      tigervnc-standalone-server tigervnc-tools x11-xserver-utils wmctrl openbox pulseaudio pulseaudio-utils libasound2-plugins novnc python3-websockify \
       libgtk-3-0 libnss3 libatk-bridge2.0-0 libgbm1 libasound2 libxss1 libsecret-1-0 libxkbfile1 \
       libdrm2 libxshmfence1 libxkbcommon0 libx11-xcb1 libxcomposite1 libxdamage1 libxrandr2 libcups2 \
       xdg-utils xclip dbus-x11 fonts-dejavu-core fonts-noto-color-emoji firefox-esr \
@@ -58,6 +58,11 @@ RUN set -e; \
          | tar -xz -C /usr/local/bin github-mcp-server; then \
       chmod +x /usr/local/bin/github-mcp-server; \
     else echo "github-mcp-server non installé (téléchargement impossible)"; fi
+# son : haut-parleurs et micro de l'appareil par l'app StackDroid (audio.sh), ALSA renvoyé vers PulseAudio
+COPY audio.sh /usr/local/bin/stackdroid-audio
+RUN chmod +x /usr/local/bin/stackdroid-audio \
+ && printf 'pcm.!default { type pulse }\nctl.!default { type pulse }\n' > /etc/asound.conf
+ENV PULSE_SERVER=unix:/tmp/pulse/native
 COPY docker.sh /usr/local/bin/docker
 RUN chmod +x /usr/local/bin/docker
 

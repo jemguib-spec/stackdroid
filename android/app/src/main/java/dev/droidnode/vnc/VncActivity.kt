@@ -1,11 +1,13 @@
 package dev.droidnode.vnc
 
+import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
@@ -31,7 +33,8 @@ import android.widget.TextView
  * VNC au conteneur sur le téléphone. La taille du bureau suit l'écran (rotation, multi-fenêtre).
  *
  * Extras : port (VNC), password, title, scale (facteur d'échelle de l'interface du conteneur,
- * variable SCALE), web (adresse noVNC, en secours), app (nom, pour retenir la taille choisie).
+ * variable SCALE), web (adresse noVNC, en secours), app (nom, pour retenir la taille choisie),
+ * audio (port du son du conteneur, AUDIO_PORT : sortie, + 1 : micro).
  */
 class VncActivity : Activity() {
     private lateinit var view: VncView
@@ -50,6 +53,10 @@ class VncActivity : Activity() {
     private val web by lazy { intent.getStringExtra("web") }
     private val prefKey by lazy { "size_" + (intent.getStringExtra("app") ?: port.toString()) }
     private val prefs by lazy { getSharedPreferences("vnc", Context.MODE_PRIVATE) }
+    /** Son du bureau : haut-parleurs et micro de l'appareil (ports AUDIO_PORT et AUDIO_PORT + 1). */
+    private val audio by lazy { AudioLink(intent.getIntExtra("audio", 4713)) }
+    private lateinit var soundBtn: Button
+    private lateinit var micBtn: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -79,6 +86,8 @@ class VncActivity : Activity() {
         ctrlBtn = btn("Ctrl", "Ctrl pour la prochaine touche") { view.stickyCtrl = !view.stickyCtrl; paintSticky() }
         altBtn = btn("Alt", "Alt pour la prochaine touche") { view.stickyAlt = !view.stickyAlt; paintSticky() }
         btn("Coller", "Envoyer le presse-papiers au bureau") { pasteToDesktop() }
+        soundBtn = btn("Son", "Haut-parleurs (son du bureau)") { toggleSound() }
+        micBtn = btn("Micro", "Micro de l'appareil vers le bureau") { toggleMic() }
         btn("Taille", "Taille de l'interface") { chooseSize() }
         btn("Vue entière", "Annuler la loupe (pincer pour zoomer)") { view.resetMagnify() }
         if (!web.isNullOrEmpty()) btn("Navigateur", "Ouvrir dans le navigateur (noVNC)") {
@@ -159,12 +168,46 @@ class VncActivity : Activity() {
         super.onStart()
         attempts = 0
         connect()
+        if (prefs.getBoolean("sound", true)) audio.startSpeaker()
+        if (prefs.getBoolean("mic", false) && hasMicPermission()) audio.startMic()
+        paintAudio()
     }
 
     override fun onStop() {
         super.onStop()
         disconnect()
+        audio.stop() // le micro n'écoute jamais quand le bureau n'est pas à l'écran
     }
+
+    private fun hasMicPermission() = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    private fun toggleSound() {
+        val on = !audio.speaker
+        prefs.edit().putBoolean("sound", on).apply()
+        if (on) audio.startSpeaker() else audio.stopSpeaker()
+        paintAudio()
+    }
+
+    private fun toggleMic() {
+        if (audio.mic) { audio.stopMic(); prefs.edit().putBoolean("mic", false).apply(); paintAudio(); return }
+        if (!hasMicPermission()) { requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC); return }
+        prefs.edit().putBoolean("mic", true).apply()
+        audio.startMic(); paintAudio()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_MIC && hasMicPermission()) { prefs.edit().putBoolean("mic", true).apply(); audio.startMic(); paintAudio() }
+    }
+
+    private fun paintAudio() {
+        soundBtn.text = if (audio.speaker) "Son" else "Son coupé"
+        soundBtn.setBackgroundColor(if (audio.speaker) Color.TRANSPARENT else 0xff57534e.toInt())
+        micBtn.text = if (audio.mic) "Micro actif" else "Micro"
+        micBtn.setBackgroundColor(if (audio.mic) 0xffb91c1c.toInt() else Color.TRANSPARENT)
+    }
+
+    private companion object { const val REQ_MIC = 51 }
 
     private fun disconnect() {
         view.removeCallbacks(retryTask)
