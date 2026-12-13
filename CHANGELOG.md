@@ -3,6 +3,10 @@
 Les nouveautés de chaque version de StackDroid. L'app les affiche une fois après une mise à jour
 (menu **Système → Quoi de neuf**).
 
+## 1.9.4 — 2026-12-13
+
+- **Google Antigravity dans le catalogue** : l'agent de code IA de Google (CLI « agy ») s'installe en un geste (Catalogue → Développement). StackDroid construit son conteneur sur le téléphone avec l'installeur officiel de Google, puis vous l'utilisez dans le Terminal de l'app : tapez « agy » et connectez-vous avec votre compte Google. Vos projets et votre connexion sont gardés, « Recréer » installe la dernière version.
+
 ## 1.9.3 — 2026-12-05
 
 - **L'installation ne reste plus bloquée sur « Build »** : un build qui réussit mais ne rend pas la main (par exemple Vite 8 avec un plugin qui garde quelque chose ouvert, « ✓ built in … » puis plus rien), ou qui laisse un processus en arrière-plan, n'empêche plus l'installation de se terminer. L'app démarre alors toute seule et la fiche ne reste plus sur « installation… » avec les boutons grisés. Ce qui traînait est arrêté et noté dans les logs. Un build vraiment en échec reste une erreur, et une commande totalement inactive pendant 10 minutes est arrêtée avec un message clair au lieu de bloquer pour toujours.

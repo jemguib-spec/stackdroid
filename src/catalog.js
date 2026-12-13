@@ -4,12 +4,18 @@
 // root), dossiers de données gardés, mots de passe générés. Installer = créer un conteneur (ou une stack
 // pour les services en plusieurs morceaux) comme si on l'avait réglé soi-même.
 const crypto = require('crypto');
+const path = require('path');
+
+// images construites sur le téléphone à partir d'un Dockerfile livré avec StackDroid (templates/catalog/<id>)
+const BUILDS = path.join(__dirname, '..', 'templates', 'catalog');
 
 const pw = () => crypto.randomBytes(18).toString('base64url');
 
 /**
  * Chaque entrée : { id, title, category, description, image, port, env, volumes, secrets (générés),
- * healthPath, notes } ou { compose } pour une stack de plusieurs services.
+ * healthPath, notes } ou { compose } pour une stack de plusieurs services. build (au lieu de image) :
+ * image construite sur le téléphone depuis templates/catalog/<build>/Dockerfile (logiciel sans image
+ * Docker officielle, installé par son installeur officiel) ; sans port : outil utilisé par le Terminal.
  * env peut contenir ${secret:NOM} : remplacé par le secret généré du même nom.
  */
 const CATALOG = [
@@ -70,6 +76,14 @@ const CATALOG = [
     description: 'Serveur web / proxy. Le port 80 est décalé en 2080 sur Android.', port: 80, volumes: ['/usr/share/nginx/html'],
   },
   {
+    id: 'antigravity', title: 'Google Antigravity', category: 'Développement', build: 'antigravity',
+    description: 'L’agent de code IA de Google (CLI « agy ») : il écrit, lance et corrige du code dans le Terminal.',
+    notes: 'Installé par l’installeur officiel de Google (première installation : quelques minutes). Ouvrez le Terminal de l’app et tapez « agy » : '
+      + 'la première fois, ouvrez le lien de connexion affiché et connectez-vous avec votre compte Google. Vos projets vont dans /workspace, '
+      + 'la connexion et les réglages dans /root (gardés). « Recréer » installe la dernière version. Seule la version en ligne de commande '
+      + 'existe pour le téléphone : l’éditeur Antigravity IDE est une application d’ordinateur.',
+  },
+  {
     id: 'wordpress', title: 'WordPress', category: 'Web', description: 'Site ou blog WordPress avec sa base MariaDB (stack de 2 services).',
     compose: `services:
   db:
@@ -101,7 +115,7 @@ volumes:
 ];
 
 function list() {
-  return CATALOG.map(({ compose, ...x }) => ({ ...x, kind: compose ? 'stack' : 'container', services: compose ? (compose.match(/^ {2}\w[\w-]*:$/gm) || []).length : 1 }));
+  return CATALOG.map(({ compose, build, ...x }) => ({ ...x, ...(build ? { built: true } : {}), kind: compose ? 'stack' : 'container', services: compose ? (compose.match(/^ {2}\w[\w-]*:$/gm) || []).length : 1 }));
 }
 function get(id) {
   const c = CATALOG.find((x) => x.id === id);
@@ -127,9 +141,11 @@ function plan(id, { name } = {}) {
     if (m) secrets[k] = generated[m[1]];
   }
   return {
-    kind: 'container', name: name || c.id, image: c.image, port: c.port, env, secrets, volumes: c.volumes || [],
+    kind: 'container', name: name || c.id,
+    ...(c.build ? { containerBuild: { dir: path.join(BUILDS, c.build), dockerfile: 'Dockerfile' } } : { image: c.image }),
+    ...(c.port ? { port: c.port } : {}), env, secrets, volumes: c.volumes || [],
     ...(c.cmd ? { cmd: c.cmd } : {}), ...(c.healthPath ? { healthPath: c.healthPath } : {}), autostart: true, start: true, catalog: c.id,
   };
 }
 
-module.exports = { CATALOG, list, get, plan };
+module.exports = { CATALOG, BUILDS, list, get, plan };

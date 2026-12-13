@@ -3087,7 +3087,7 @@ async function openCatalog() {
     const x = list.find((y) => y.id === t.dataset.id);
     let name = x.id; let k = 2; while (apps.some((a) => a.name === name || a.name.startsWith(name + '-'))) name = `${x.id}-${k++}`;
     const d = sheet(x.title, `<p class="hint" style="margin-top:0">${esc(x.description)}</p>
-      <dl class="kv">${x.kind === 'stack' ? `<dt>Services</dt><dd>${esc(x.services)}</dd>` : `<dt>Image</dt><dd style="font-family:var(--mono)">${esc(x.image)}</dd><dt>Port</dt><dd>${esc(x.port)}${x.port < 1024 ? ` (${x.port + 2000} sur Android)` : ''}</dd>${(x.volumes || []).length ? `<dt>Données</dt><dd style="font-family:var(--mono)">${x.volumes.map(esc).join('<br>')}</dd>` : ''}`}
+      <dl class="kv">${x.kind === 'stack' ? `<dt>Services</dt><dd>${esc(x.services)}</dd>` : `<dt>Image</dt><dd${x.built ? '' : ' style="font-family:var(--mono)"'}>${x.built ? 'construite sur le téléphone (installeur officiel)' : esc(x.image)}</dd>${x.port ? `<dt>Port</dt><dd>${esc(x.port)}${x.port < 1024 ? ` (${x.port + 2000} sur Android)` : ''}</dd>` : '<dt>Utilisation</dt><dd>Terminal de l’app</dd>'}${(x.volumes || []).length ? `<dt>Données</dt><dd style="font-family:var(--mono)">${x.volumes.map(esc).join('<br>')}</dd>` : ''}`}
         ${(x.secrets || x.variables || []).length ? `<dt>Mots de passe</dt><dd>générés (${(x.secrets || x.variables).map(esc).join(', ')})</dd>` : ''}</dl>
       ${x.notes ? `<div class="card warnbox"><p class="hint" style="margin:0">${esc(x.notes)}</p></div>` : ''}
       <label class="f">Nom</label><input id="cName" value="${esc(name)}" autocapitalize="off" spellcheck="false">

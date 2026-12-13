@@ -29,7 +29,7 @@ vos serveurs Node.js — directement sur le téléphone, **sans Termux ni rien d
 - **Conteneurs** : n'importe quelle image Docker (EJBCA, Nginx, Redis, MariaDB, n8n, Alpine, Debian…)
   lancée sur le téléphone **sans root ni machine virtuelle**, supervisée comme une app
 - **Modèles** prêts à l'emploi : serveur Node.js, API Express, site statique, API + PostgreSQL, bots Telegram et Discord
-- **Catalogue d'apps en un geste** (Uptime Kuma, n8n, Vaultwarden, Gitea, Home Assistant…) et **stacks
+- **Catalogue d'apps en un geste** (Uptime Kuma, n8n, Vaultwarden, Gitea, Home Assistant, **Google Antigravity**…) et **stacks
   docker-compose** : plusieurs services ensemble, qui se joignent par leur nom
 - **Sauvegardes en ligne chiffrées** (Nextcloud/WebDAV, S3, R2, B2…), **historique sur 30 jours** et
   **page d'état publique**, **pause automatique sur batterie faible**
@@ -269,6 +269,15 @@ Assistant, File Browser, Adminer, Redis, MariaDB, Mosquitto, Nginx, WordPress (a
 entrée est déjà réglée pour le téléphone : image publiée pour ARM, port ≥ 1024 (Vaultwarden sur 8000,
 File Browser sur 8081…), dossiers de données gardés, mots de passe générés et rangés dans les
 **Secrets**. En ligne de commande : `stackdroid catalog`, puis `stackdroid install uptime-kuma`.
+
+**Google Antigravity** (catégorie Développement) : l'agent de code IA de Google, en ligne de commande
+(`agy`). Il n'a pas d'image Docker : StackDroid construit le conteneur sur le téléphone (Debian, avec
+Git, Python et Node.js) et y lance l'installeur officiel de Google (`antigravity.google/cli/install.sh`),
+qui choisit le binaire Linux arm64. Ouvrez ensuite le **Terminal** de l'app et tapez `agy` : la première
+fois, ouvrez le lien de connexion affiché et connectez-vous avec votre compte Google. Les projets vont
+dans `/workspace`, la connexion et les réglages dans `/root` (deux volumes gardés). **Recréer** réinstalle
+la dernière version. L'éditeur Antigravity IDE est une application d'ordinateur et ne tourne pas sur le
+téléphone.
 
 ## Stacks (docker-compose)
 
