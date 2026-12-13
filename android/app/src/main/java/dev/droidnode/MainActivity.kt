@@ -289,7 +289,11 @@ class MainActivity : Activity() {
         /** Même chose avec le port du son du conteneur (variable AUDIO_PORT). */
         @JavascriptInterface fun openVncAudio(port: Int, password: String, title: String, scale: String, web: String, app: String, audio: Int) = runOnUiThread {
             if (port !in 1..65535) return@runOnUiThread
+            // une tâche à part par app (comme une fenêtre) : revenir à StackDroid, valider une double
+            // authentification ou ouvrir StackDroid par son icône ne ferme jamais le bureau
             startActivity(Intent(this@MainActivity, dev.droidnode.vnc.VncActivity::class.java)
+                .setData(Uri.parse("stackdroid-desktop://app/" + Uri.encode(app.ifEmpty { port.toString() })))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT)
                 .putExtra("port", port).putExtra("password", password).putExtra("title", title)
                 .putExtra("scale", scale).putExtra("web", web).putExtra("app", app)
                 .putExtra("audio", if (audio in 1..65534) audio else 4713))

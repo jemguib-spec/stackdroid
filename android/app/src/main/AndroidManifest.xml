@@ -41,6 +41,10 @@
         <activity
             android:name=".vnc.VncActivity"
             android:exported="false"
+            android:taskAffinity="dev.droidnode.desktop"
+            android:documentLaunchMode="intoExisting"
+            android:autoRemoveFromRecents="true"
+            android:excludeFromRecents="false"
             android:theme="@android:style/Theme.Material.NoActionBar"
             android:windowSoftInputMode="adjustResize|stateHidden"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|density|uiMode" />

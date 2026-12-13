@@ -167,7 +167,15 @@ if [ -n "$APP_CMD" ]; then
       say "Lancement : $APP_CMD $*"
       # shellcheck disable=SC2086
       eval "$APP_CMD" '"$@"'
-      say "Programme fermé : relance dans 3 s"
+      code=$?
+      if [ "$code" -eq 137 ] || [ "$code" -eq 265 ]; then
+        # tué par SIGKILL sans qu'on le demande : sur Android 12 et plus, c'est presque toujours la
+        # limite des « processus enfants » (32 pour tout le téléphone), surtout quand on quitte l'app
+        say "Programme arrêté par Android (limite des processus enfants, Android 12+). Pour l'éviter :"
+        say "  Android 14+ : Options pour les développeurs → « Désactiver les restrictions des processus enfants »"
+        say "  Android 12-13 : adb shell settings put global settings_enable_monitor_phantom_procs false"
+      fi
+      say "Programme fermé (code $code) : relance dans 3 s"
       sleep 3
     done
   ) &

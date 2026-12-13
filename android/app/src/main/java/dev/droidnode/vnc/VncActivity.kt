@@ -93,7 +93,8 @@ class VncActivity : Activity() {
         if (!web.isNullOrEmpty()) btn("Navigateur", "Ouvrir dans le navigateur (noVNC)") {
             runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(web))) }
         }
-        btn("Fermer", "Fermer le bureau") { finish() }
+        btn("StackDroid", "Revenir à StackDroid (le bureau reste ouvert)") { backToStackDroid() }
+        btn("Fermer", "Fermer le bureau") { finishAndRemoveTask() }
         val scroller = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             setBackgroundColor(0xff1c1917.toInt())
@@ -132,6 +133,47 @@ class VncActivity : Activity() {
         setContentView(root)
         fullscreen(root)
         view.requestFocus()
+        setTaskDescription(android.app.ActivityManager.TaskDescription(title.toString()))
+        warnChildProcessLimit()
+    }
+
+    /** Le bureau reste dans sa tâche (écran des apps récentes) : rien n'est perdu en revenant. */
+    private fun backToStackDroid() {
+        runCatching {
+            startActivity(Intent(this, dev.droidnode.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() = backToStackDroid()
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent) // même app rouverte : la session en cours continue telle quelle
+    }
+
+    /**
+     * Android 12 et plus arrêtent les processus d'une app au-delà de 32 « processus enfants » pour
+     * tout le téléphone, surtout quand on la quitte (double authentification Google…) : Antigravity
+     * était tué et relancé, la connexion perdue. Seul l'utilisateur peut lever cette limite.
+     */
+    private fun warnChildProcessLimit() {
+        if (Build.VERSION.SDK_INT < 31 || prefs.getBoolean("phantomOk", false)) return
+        val monitored = runCatching { android.provider.Settings.Global.getString(contentResolver, "settings_enable_monitor_phantom_procs") }.getOrNull()
+        if (monitored == "false") return
+        val a14 = Build.VERSION.SDK_INT >= 34
+        val how = if (a14) "Options pour les développeurs → activez « Désactiver les restrictions des processus enfants » (Disable child process restrictions)."
+            else "Depuis un ordinateur : adb shell settings put global settings_enable_monitor_phantom_procs false"
+        val b = AlertDialog.Builder(this)
+            .setTitle("Garder le bureau ouvert en arrière-plan")
+            .setMessage("Android limite le nombre de programmes lancés par une app et peut fermer ceux du bureau quand vous quittez StackDroid (par exemple pour valider une connexion Google). Antigravity repart alors de zéro.\n\nPour l'éviter : $how")
+            .setNegativeButton("Plus tard", null)
+            .setNeutralButton("Ne plus afficher") { _, _ -> prefs.edit().putBoolean("phantomOk", true).apply() }
+        if (a14) b.setPositiveButton("Ouvrir les options") { _, _ ->
+            runCatching { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
+                .onFailure { runCatching { startActivity(Intent(android.provider.Settings.ACTION_DEVICE_INFO_SETTINGS)) } }
+        }
+        b.show()
     }
 
     /** Plein écran (barres d'Android cachées, glisser depuis un bord pour les revoir). */

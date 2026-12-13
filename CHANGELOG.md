@@ -3,6 +3,11 @@
 Les nouveautés de chaque version de StackDroid. L'app les affiche une fois après une mise à jour
 (menu **Système → Quoi de neuf**).
 
+## 1.9.10 — 2026-12-13
+
+- **Le bureau ne se perd plus quand on quitte StackDroid** (par exemple pour valider la double authentification Google) : chaque bureau a maintenant sa propre fenêtre dans les apps récentes, et rouvrir StackDroid par son icône ne le ferme plus. Le bouton **StackDroid** de la barre revient à l'app en gardant le bureau ouvert.
+- **Antigravity n'est plus relancé de zéro en arrière-plan** : il lance moins de processus, et sur Android 12 et plus le bureau explique une fois comment lever la limite d'Android qui fermait ses programmes (Options pour les développeurs → « Désactiver les restrictions des processus enfants »). Les logs de l'app le signalent aussi si ça arrive.
+
 ## 1.9.9 — 2026-12-13
 
 - **Des bureaux graphiques pour d'autres apps qu'Antigravity** (catalogue, catégorie **Bureau**) : **Bureau Debian** (un ordinateur Debian complet : bureau XFCE, terminal, fichiers, Firefox), **Firefox**, **LibreOffice**, **GIMP**, **Inkscape** et **Audacity**. Ils s'ouvrent comme Antigravity (bouton **Bureau** dans l'app, ou **Navigateur**), avec le son des haut-parleurs et le micro.
