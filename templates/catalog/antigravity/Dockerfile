@@ -14,7 +14,7 @@ RUN apt-get update \
       tigervnc-standalone-server tigervnc-tools openbox novnc python3-websockify \
       libgtk-3-0 libnss3 libatk-bridge2.0-0 libgbm1 libasound2 libxss1 libsecret-1-0 libxkbfile1 \
       libdrm2 libxshmfence1 libxkbcommon0 libx11-xcb1 libxcomposite1 libxdamage1 libxrandr2 libcups2 \
-      xdg-utils dbus-x11 fonts-dejavu-core fonts-noto-color-emoji firefox-esr \
+      xdg-utils xclip dbus-x11 fonts-dejavu-core fonts-noto-color-emoji firefox-esr \
       git openssh-client procps less nano python3-pip python3-venv nodejs npm ripgrep \
  && rm -rf /var/lib/apt/lists/*
 
@@ -39,9 +39,12 @@ RUN printf '%s\n' '<!doctype html><meta charset="utf-8"><title>Antigravity</titl
       '<meta http-equiv="refresh" content="0; url=vnc.html?autoconnect=1&resize=remote&reconnect=1&show_dot=1">' \
       > /usr/share/novnc/index.html \
  && update-alternatives --set x-www-browser /usr/bin/firefox-esr 2>/dev/null || true
-# Firefox sans bac à sable (impossible sans root) pour la connexion Google ouverte par Antigravity
-RUN printf '%s\n' '#!/bin/sh' 'export MOZ_DISABLE_CONTENT_SANDBOX=1 MOZ_DISABLE_GMP_SANDBOX=1 MOZ_DISABLE_RDD_SANDBOX=1 MOZ_DISABLE_SOCKET_PROCESS_SANDBOX=1' 'exec /usr/bin/firefox-esr "$@"' \
-      > /usr/local/bin/browser && chmod +x /usr/local/bin/browser
+# Firefox sans bac à sable (impossible sans root) pour la connexion Google ouverte par Antigravity ;
+# le lien est aussi donné dans les logs de l'app (à ouvrir dans le navigateur du téléphone)
+COPY firefox.js /usr/lib/firefox-esr/defaults/pref/stackdroid.js
+COPY browser.sh /usr/local/bin/browser
+RUN chmod +x /usr/local/bin/browser \
+ && mkdir -p /etc/firefox-esr && cp /usr/lib/firefox-esr/defaults/pref/stackdroid.js /etc/firefox-esr/stackdroid.js
 ENV BROWSER=/usr/local/bin/browser
 
 COPY start.sh /usr/local/bin/antigravity-desktop

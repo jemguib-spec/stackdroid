@@ -83,7 +83,7 @@ const CATALOG = [
     description: 'L’application Antigravity de Google (agents de code IA), avec son interface graphique, affichée dans le navigateur.',
     env: { VNC_PASSWORD: '${password}', RESOLUTION: '1280x800' },
     notes: 'Construit sur le téléphone avec l’archive officielle de Google pour Linux arm64 (≈ 1,2 Go une fois installé, première installation longue). '
-      + 'Ouvrez ensuite l’adresse de l’app (port 6080) : le mot de passe est la variable VNC_PASSWORD (onglet Réglages de l’app, Variables d’environnement), puis « Continue with Google ». '
+      + 'Ouvrez ensuite l’adresse de l’app (port 6080) : le mot de passe est la variable VNC_PASSWORD (onglet Réglages de l’app, Variables d’environnement), puis « Continue with Google » (si la page de connexion plante dans Firefox, touchez le lien affiché dans les logs de l’app : il s’ouvre dans le navigateur du téléphone). '
       + 'Vos projets vont dans /workspace, la connexion et les réglages dans /root (gardés). « Recréer » installe la dernière version. '
       + 'Téléphones 64 bits seulement. Un écran plus grand se règle avec la variable RESOLUTION (par exemple 1920x1080).',
   },

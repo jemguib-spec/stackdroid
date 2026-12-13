@@ -43,6 +43,13 @@ echo "[antigravity] Page web : http://127.0.0.1:$PORT (mot de passe : variable V
 websockify --web /usr/share/novnc "0.0.0.0:$PORT" "127.0.0.1:$VNC_PORT" >/tmp/websockify.log 2>&1 &
 pids+=($!)
 
+# liens ouverts par Antigravity (connexion Google) : recopiés dans les logs de l'app, à toucher pour
+# les ouvrir dans le navigateur du téléphone si Firefox ne suffit pas
+: > /tmp/antigravity-links.log
+tail -n 0 -F /tmp/antigravity-links.log 2>/dev/null | while IFS= read -r l; do
+  echo "[antigravity] Lien à ouvrir (connexion Google) : $l"
+done &
+
 # Antigravity relancé s'il est fermé (la fenêtre ne doit pas disparaître pour de bon)
 (
   cd /workspace 2>/dev/null || cd "$HOME"
