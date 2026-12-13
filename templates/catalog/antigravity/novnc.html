@@ -1,0 +1,36 @@
+<!doctype html>
+<!-- Page noVNC de StackDroid (secours quand le bureau n'est pas ouvert dans l'app) : le bureau prend
+     la taille de l'écran en pixels réels (net sur un téléphone ou une tablette), l'interface du
+     conteneur est agrandie par SCALE (__SCALE__) pour garder une taille de texte normale.
+     noVNC tourne dans un cadre SCALE fois plus grand, réduit à la taille de la fenêtre. -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Antigravity</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#313131}
+  iframe{position:fixed;left:0;top:0;border:0;transform-origin:0 0}
+</style>
+<iframe id="f" allow="clipboard-read; clipboard-write; fullscreen" allowfullscreen></iframe>
+<script>
+  var S = parseFloat('__SCALE__') || 2;
+  var m = /[?&]scale=([\d.]+)/.exec(location.search); if (m) S = parseFloat(m[1]) || S;
+  if (/[?&]native=1/.test(location.search)) S = 1; // ancienne page : 1 pixel de page = 1 pixel du bureau
+  var f = document.getElementById('f');
+  function fit() {
+    // dimensions entières : le bureau a exactement la taille de l'écran
+    f.style.width = Math.round(innerWidth * S) + 'px';
+    f.style.height = Math.round(innerHeight * S) + 'px';
+    f.style.transform = 'scale(' + (1 / S) + ')';
+  }
+  addEventListener('resize', fit); fit();
+  f.onload = function () {
+    // barre de noVNC et fenêtre du mot de passe à taille normale malgré la réduction du cadre
+    try {
+      var st = f.contentDocument.createElement('style');
+      st.textContent = '#noVNC_control_bar_anchor,#noVNC_status,#noVNC_connect_dlg,#noVNC_credentials_dlg,#noVNC_transition,.noVNC_panel{zoom:' + S + '}';
+      f.contentDocument.head.appendChild(st);
+    } catch (e) {}
+    f.contentWindow.focus();
+  };
+  f.src = 'vnc.html?autoconnect=1&resize=remote&reconnect=1&show_dot=1';
+</script>
