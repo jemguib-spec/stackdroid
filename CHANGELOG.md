@@ -3,9 +3,16 @@
 Les nouveautés de chaque version de StackDroid. L'app les affiche une fois après une mise à jour
 (menu **Système → Quoi de neuf**).
 
-## 1.9.5 — 2026-12-13
+## 1.9.6 — 2026-12-13
 
 - **Raccourcis d'apps sur l'écran d'accueil** : dans la fiche d'une app, le bouton « Écran d'accueil » pose une icône de cette app sur l'écran d'accueil d'Android (seulement pour les apps que vous choisissez). Un appui sur l'icône démarre l'app si elle est arrêtée, attend qu'elle soit prête, puis l'ouvre (son interface web, ou la visionneuse VNC intégrée quand l'app en a une, comme Antigravity). Si l'app ne démarre pas, sa fiche s'ouvre sur les logs. Le raccourci d'une app supprimée est grisé.
+
+## 1.9.5 — 2026-12-13
+
+- **Bureau d'Antigravity dans l'app, sans navigateur** : bouton **Bureau** dans la fiche de l'app (et l'icône à droite dans la liste). StackDroid a maintenant son propre visualiseur VNC : plus besoin de passer par noVNC et le navigateur, qui reste disponible en secours (bouton **Navigateur**).
+- **Image nette, à la taille de l'écran** : le bureau prend la taille de l'écran en pixels réels (fini l'image floue et agrandie sur tablette) et suit la rotation. L'interface d'Antigravity, de Firefox et des fenêtres est mise à l'échelle (variable `SCALE`, 2 par défaut) pour garder un texte lisible ; le bouton **Taille** l'agrandit ou la réduit. La page noVNC du navigateur est nette elle aussi.
+- **Clavier et souris Bluetooth** : toutes les touches passent (Échap, Tab, flèches, F1…F12, Ctrl, Alt, AltGr, accents du clavier AZERTY), la souris a ses trois boutons, sa molette et la forme du curseur du bureau. Sans clavier physique : clavier de l'écran, Échap, Tab, Ctrl, Alt et Coller dans la barre du haut ; au doigt, toucher = clic, appui long = clic droit, deux doigts = molette.
+- À faire une fois : **Recréer** l'app Antigravity (onglet Conteneur) pour avoir le nouveau bureau.
 
 ## 1.9.4 — 2026-12-13
 

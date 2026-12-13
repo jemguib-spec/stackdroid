@@ -80,12 +80,12 @@ const CATALOG = [
   },
   {
     id: 'antigravity', title: 'Google Antigravity', category: 'Développement', build: 'antigravity', port: 6080,
-    description: 'L’application Antigravity de Google (agents de code IA), avec son interface graphique, affichée dans le navigateur.',
-    env: { VNC_PASSWORD: '${password}', RESOLUTION: '1280x800' },
+    description: 'L’application Antigravity de Google (agents de code IA), avec son interface graphique, affichée dans l’app (bureau) ou le navigateur.',
+    env: { VNC_PASSWORD: '${password}', RESOLUTION: '1280x800', SCALE: '2' },
     notes: 'Construit sur le téléphone avec l’archive officielle de Google pour Linux arm64 (≈ 1,2 Go une fois installé, première installation longue). '
-      + 'Ouvrez ensuite l’adresse de l’app (port 6080) : le mot de passe est la variable VNC_PASSWORD (onglet Réglages de l’app, Variables d’environnement), puis « Continue with Google » (si la page de connexion plante dans Firefox, touchez le lien affiché dans les logs de l’app : il s’ouvre dans le navigateur du téléphone). '
+      + 'Touchez ensuite « Bureau » dans la fiche de l’app : Antigravity s’affiche dans StackDroid, net et à la taille de l’écran (clavier et souris Bluetooth acceptés). « Navigateur » l’ouvre aussi par noVNC (port 6080, mot de passe : variable VNC_PASSWORD de l’onglet Réglages). Puis « Continue with Google » (si la page de connexion plante dans Firefox, touchez le lien affiché dans les logs de l’app : il s’ouvre dans le navigateur du téléphone). '
       + 'Vos projets vont dans /workspace, la connexion et les réglages dans /root (gardés). « Recréer » installe la dernière version. '
-      + 'Téléphones 64 bits seulement. Un écran plus grand se règle avec la variable RESOLUTION (par exemple 1920x1080).',
+      + 'Téléphones 64 bits seulement. Le bureau prend tout seul la taille de l’écran ; la variable SCALE règle la taille du texte (2 : téléphone ou tablette, 1 : écran d’ordinateur).',
   },
   {
     id: 'wordpress', title: 'WordPress', category: 'Web', description: 'Site ou blog WordPress avec sa base MariaDB (stack de 2 services).',

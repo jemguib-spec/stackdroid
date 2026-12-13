@@ -35,6 +35,14 @@
             </intent-filter>
         </activity>
 
+        <!-- bureau VNC d'une app (Antigravity…) : la taille suit l'écran, sans recréer l'écran à la rotation -->
+        <activity
+            android:name=".vnc.VncActivity"
+            android:exported="false"
+            android:theme="@android:style/Theme.Material.NoActionBar"
+            android:windowSoftInputMode="adjustResize|stateHidden"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|density|uiMode" />
+
         <service
             android:name=".NodeService"
             android:exported="false"

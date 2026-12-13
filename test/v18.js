@@ -105,6 +105,14 @@ volumes: { uploads: {}, dbdata: {} }
   assert.ok(/^[a-z2-9]{8}$/.test(ag.env.VNC_PASSWORD) && !ag.secrets.VNC_PASSWORD && ag.port === 6080 && catalog.plan('antigravity').env.VNC_PASSWORD !== ag.env.VNC_PASSWORD);
   assert.ok(fs.readFileSync(path.join(ag.containerBuild.dir, 'Dockerfile'), 'utf8').includes('storage.googleapis.com/antigravity-public/antigravity-hub/'));
   assert.ok(list.find((x) => x.id === 'antigravity').built && !list.find((x) => x.id === 'antigravity').build);
+  // bureau à la taille de l'écran (app ou noVNC), interface à l'échelle SCALE, page noVNC nette
+  assert.strictEqual(ag.env.SCALE, '2');
+  const agDir = ag.containerBuild.dir;
+  const agStart = fs.readFileSync(path.join(agDir, 'start.sh'), 'utf8');
+  assert.ok(agStart.includes('-AcceptSetDesktopSize') && agStart.includes('--force-device-scale-factor="$SCALE"') && agStart.includes('Xft.dpi'));
+  assert.ok(fs.readFileSync(path.join(agDir, 'Dockerfile'), 'utf8').includes('COPY novnc.html /usr/share/novnc/stackdroid.html'));
+  const agPage = fs.readFileSync(path.join(agDir, 'novnc.html'), 'utf8');
+  assert.ok(agPage.includes('__SCALE__') && agPage.includes('resize=remote'));
   const vw = catalog.plan('vaultwarden');
   assert.strictEqual(vw.image, 'vaultwarden/server');
   assert.ok(vw.secrets.ADMIN_TOKEN && vw.secrets.ADMIN_TOKEN.length >= 20 && !vw.env.ADMIN_TOKEN);
