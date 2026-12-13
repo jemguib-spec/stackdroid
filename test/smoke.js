@@ -20,7 +20,8 @@ const dn = (...a) => new Promise((resolve, reject) => execFile(process.execPath,
   (err, out, errOut) => (err ? reject(new Error(`${a.join(' ')} : ${errOut || err.message}`)) : resolve(out))));
 const sh = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } });
 const get = (port) => new Promise((res, rej) => http.get(`http://127.0.0.1:${port}/`, (r) => { let b = ''; r.on('data', (c) => (b += c)); r.on('end', () => res(b)); }).on('error', rej));
-const wait = async (fn, ms = 8000) => { const t = Date.now(); for (;;) { try { return await fn(); } catch (e) { if (Date.now() - t > ms) throw e; await new Promise((r) => setTimeout(r, 200)); } } };
+// 30 s : sur une machine chargée (runner auto-hébergé), npm install + redémarrage peut dépasser 8 s
+const wait = async (fn, ms = 30000) => { const t = Date.now(); for (;;) { try { return await fn(); } catch (e) { if (Date.now() - t > ms) throw e; await new Promise((r) => setTimeout(r, 200)); } } };
 
 const src = path.join(tmp, 'src');
 fs.mkdirSync(src);
