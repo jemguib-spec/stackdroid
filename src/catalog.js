@@ -10,13 +10,16 @@ const path = require('path');
 const BUILDS = path.join(__dirname, '..', 'templates', 'catalog');
 
 const pw = () => crypto.randomBytes(18).toString('base64url');
+// mot de passe court et lisible, gardé en variable visible (VNC n'utilise que 8 caractères)
+const shortPw = () => Array.from(crypto.randomBytes(8), (b) => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
 
 /**
  * Chaque entrée : { id, title, category, description, image, port, env, volumes, secrets (générés),
  * healthPath, notes } ou { compose } pour une stack de plusieurs services. build (au lieu de image) :
  * image construite sur le téléphone depuis templates/catalog/<build>/Dockerfile (logiciel sans image
  * Docker officielle, téléchargé chez son éditeur à chaque construction).
- * env peut contenir ${secret:NOM} : remplacé par le secret généré du même nom.
+ * env peut contenir ${secret:NOM} : remplacé par le secret généré du même nom (jamais réaffiché), ou
+ * ${password} : mot de passe court généré, laissé en variable visible (à lire dans les Réglages de l'app).
  */
 const CATALOG = [
   {
@@ -78,9 +81,9 @@ const CATALOG = [
   {
     id: 'antigravity', title: 'Google Antigravity', category: 'Développement', build: 'antigravity', port: 6080,
     description: 'L’application Antigravity de Google (agents de code IA), avec son interface graphique, affichée dans le navigateur.',
-    env: { VNC_PASSWORD: '${secret:VNC_PASSWORD}', RESOLUTION: '1280x800' }, secrets: ['VNC_PASSWORD'],
+    env: { VNC_PASSWORD: '${password}', RESOLUTION: '1280x800' },
     notes: 'Construit sur le téléphone avec l’archive officielle de Google pour Linux arm64 (≈ 1,2 Go une fois installé, première installation longue). '
-      + 'Ouvrez ensuite l’adresse de l’app (port 6080) : mot de passe dans Réglages → Secrets (VNC_PASSWORD), puis « Continue with Google ». '
+      + 'Ouvrez ensuite l’adresse de l’app (port 6080) : le mot de passe est la variable VNC_PASSWORD (onglet Réglages de l’app, Variables d’environnement), puis « Continue with Google ». '
       + 'Vos projets vont dans /workspace, la connexion et les réglages dans /root (gardés). « Recréer » installe la dernière version. '
       + 'Téléphones 64 bits seulement. Un écran plus grand se règle avec la variable RESOLUTION (par exemple 1920x1080).',
   },
@@ -134,7 +137,7 @@ function plan(id, { name } = {}) {
   const env = {};
   for (const [k, v] of Object.entries(c.env || {})) {
     const m = String(v).match(/^\$\{secret:(\w+)\}$/);
-    if (!m) env[k] = v;
+    if (!m) env[k] = v === '${password}' ? shortPw() : v;
   }
   const secrets = {};
   for (const [k, v] of Object.entries(c.env || {})) {
