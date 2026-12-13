@@ -70,6 +70,9 @@ const msgs = (r) => r.diagnostics.map((d) => `${d.line}:${d.severity}:${d.messag
   assert.deepStrictEqual(links, ['app.py:12:1', 'src/server.js:40:5', 'main.go:7:2', 'index.php:5:1']);
   assert.match(out, /<span class="lerr">Traceback/);
   assert.ok(!/<a[^>]*>[^<]*8080/.test(out));
+  // adresse web (lien de connexion d'Antigravity) : lien vers le navigateur du téléphone
+  const web = linkifyLogs('[antigravity] Lien à ouvrir (connexion Google) : https://accounts.google.com/o/oauth2/auth?a=1&redirect_uri=http%3A%2F%2F127.0.0.1%3A4000.', null);
+  assert.match(web, /<a class="url" href="https:\/\/accounts\.google\.com\/o\/oauth2\/auth\?a=1&amp;redirect_uri=http%3A%2F%2F127\.0\.0\.1%3A4000" target="_blank"/);
 
   fs.rmSync(dir, { recursive: true, force: true });
   console.log('editor OK');

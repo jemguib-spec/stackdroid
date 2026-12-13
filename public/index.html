@@ -554,6 +554,18 @@ function srcRel(p, dir) {
   for (const d of alt(dir.replace(/\/+$/, ''))) for (const q of alt(p)) if (q.startsWith(d + '/')) return q.slice(d.length + 1);
   return null;
 }
+// adresses web des logs (lien de connexion d'Antigravity…) : ouvertes dans le navigateur du téléphone
+const LOG_URL = /\bhttps?:\/\/[^\s"'<>]+/g;
+const linkUrls = (s) => {
+  let out = ''; let last = 0;
+  for (const m of s.matchAll(LOG_URL)) {
+    const u = m[0].replace(/[.,;:)\]]+$/, '');
+    if (/^https?:\/\/0\.0\.0\.0\b/.test(u)) continue; // « écoute sur 0.0.0.0 » : pas une adresse à ouvrir
+    out += esc(s.slice(last, m.index)) + `<a class="url" href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a>`;
+    last = m.index + u.length;
+  }
+  return out + esc(s.slice(last));
+};
 function linkifyLogs(text, dir) {
   return text.split('\n').map((line) => {
     let out = ''; let last = 0;
@@ -562,10 +574,10 @@ function linkifyLogs(text, dir) {
       const [path, ln, col] = m[1] ? [m[1], m[2], 1] : m[3] ? [m[3], m[4], m[5] || 1] : [m[6], m[7], 1];
       const rel = srcRel(path, dir);
       if (!rel || /(^|\/)node:|^internal\//.test(rel)) continue;
-      out += esc(line.slice(last, m.index)) + `<a class="src" href="#" data-p="${esc(rel)}" data-l="${ln}" data-c="${col}" title="Ouvrir ${esc(rel)} ligne ${ln}">${esc(m[0])}</a>`;
+      out += linkUrls(line.slice(last, m.index)) + `<a class="src" href="#" data-p="${esc(rel)}" data-l="${ln}" data-c="${col}" title="Ouvrir ${esc(rel)} ligne ${ln}">${esc(m[0])}</a>`;
       last = m.index + m[0].length;
     }
-    out += esc(line.slice(last));
+    out += linkUrls(line.slice(last));
     return LOG_BAD.test(line) ? `<span class="lerr">${out}</span>` : out;
   }).join('\n');
 }

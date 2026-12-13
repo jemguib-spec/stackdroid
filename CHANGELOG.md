@@ -6,6 +6,7 @@ Les nouveautés de chaque version de StackDroid. L'app les affiche une fois apr�
 ## 1.9.4 — 2026-12-13
 
 - **Google Antigravity dans le catalogue** : la vraie application graphique de Google (agents de code IA) s'installe en un geste (Catalogue → Développement) et s'affiche dans le navigateur du téléphone. StackDroid construit son conteneur sur le téléphone avec l'archive officielle de Google pour arm64, et un bureau virtuel l'affiche (port 6080, mot de passe dans la variable VNC_PASSWORD de l'onglet Réglages de l'app). Connectez-vous avec « Continue with Google ». Vos projets et votre connexion sont gardés, « Recréer » installe la dernière version.
+- **Logs : les adresses web sont cliquables** et s'ouvrent dans le navigateur du téléphone (par exemple le lien de connexion Google d'Antigravity, si Firefox ne suffit pas dans le conteneur).
 - **APK compilé sur votre propre machine** : nouveau workflow « APK Android (mon runner) », lancé à chaque push sur main sur votre runner GitHub auto-hébergé.
 
 ## 1.9.3 — 2026-12-05
