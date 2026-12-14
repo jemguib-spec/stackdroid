@@ -58,6 +58,33 @@ sh(src, 'remote', 'add', 'origin', gitserver.publish(repoRoot, 'demo', src));
     await new Promise((r) => setTimeout(r, 300));
     assert.strictEqual(await wait(() => get(18091)), 'dev');
 
+    // le token n'est jamais accepté dans l'adresse ; les flux en direct (EventSource) prennent une
+    // clé dérivée qui n'ouvre qu'eux ; trop de mauvais tokens d'un même client → 429
+    const status = (p, h) => new Promise((res) => {
+      const r = http.get({ host: '127.0.0.1', port: 18090, path: p, headers: h || {} }, (x) => { r.destroy(); res(x.statusCode); });
+      r.on('error', () => res(-1));
+    });
+    const BEARER = { Authorization: 'Bearer testtoken' };
+    const skey = await new Promise((res, rej) => http.get({ host: '127.0.0.1', port: 18090, path: '/api/stream-key', headers: BEARER }, (x) => {
+      let d = ''; x.on('data', (c) => (d += c)); x.on('end', () => res(JSON.parse(d).key));
+    }).on('error', rej));
+    assert.ok(/^[0-9a-f]{64}$/.test(skey) && skey !== 'testtoken');
+    assert.strictEqual(await status('/api/apps?token=testtoken'), 401);
+    assert.strictEqual(await status('/api/stream?token=testtoken'), 401);
+    assert.strictEqual(await status('/api/apps', BEARER), 200);
+    assert.strictEqual(await status(`/api/stream?key=${skey}`), 200);
+    assert.strictEqual(await status(`/api/apps/demo/logs/stream?key=${skey}`), 200);
+    assert.strictEqual(await status(`/api/apps?key=${skey}`), 401, 'la clé de flux n\'ouvre que les flux');
+    assert.strictEqual(await status('/api/stream-key', { Authorization: `Bearer ${skey}` }), 401);
+    console.log('✔ token jamais dans l\'adresse ; clé de flux limitée aux flux en direct');
+    // client distant simulé (derrière le proxy/tunnel) : bloqué après 10 échecs, même avec le bon token
+    const from = (ip, h) => ({ 'X-Forwarded-For': ip, ...(h || {}) });
+    for (let i = 0; i < 10; i++) assert.strictEqual(await status('/api/apps', from('203.0.113.7', { Authorization: 'Bearer faux' })), 401);
+    assert.strictEqual(await status('/api/apps', from('203.0.113.7', BEARER)), 429);
+    assert.strictEqual(await status('/api/apps', from('203.0.113.8', BEARER)), 200, 'les autres clients ne sont pas bloqués');
+    assert.strictEqual(await status('/api/apps', BEARER), 200);
+    console.log('✔ trop de tokens refusés : le client est bloqué (429), pas les autres');
+
     console.log(await dn('stop', 'demo'));
     await assert.rejects(get(18091));
     console.log(await dn('logs', 'demo', '-n', '8'));

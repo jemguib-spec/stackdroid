@@ -596,8 +596,20 @@ const h = new URLSearchParams(location.hash.slice(1)).get('token');
 if (h) { token = h; try { localStorage.setItem('dn_token', h); } catch (_) {} history.replaceState(null, '', location.pathname); }
 if (appToken()) token = appToken();
 
-/** URL d'un flux en direct (EventSource ne permet pas d'en-tête : token dans l'adresse). */
-const streamUrl = (p) => `${p}${p.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`;
+/** URL d'un flux en direct. EventSource ne permet pas d'en-tête : l'adresse porte une « clé de flux »
+ *  (qui n'ouvre que les flux en lecture), jamais le token lui-même. */
+let streamKey = { key: '', for: null };
+async function streamUrl(p) {
+  if (!streamKey.key || streamKey.for !== token) streamKey = { key: (await api('GET', '/api/stream-key')).key, for: token };
+  return `${p}${p.includes('?') ? '&' : '?'}key=${encodeURIComponent(streamKey.key)}`;
+}
+/** Ouvre un flux en direct. Renvoie tout de suite un objet { close } : on peut l'annuler avant qu'il
+ *  soit ouvert. setup(es) branche les événements ; fail() est appelé si le flux n'a pas pu s'ouvrir. */
+function openStream(p, setup, fail) {
+  const h = { es: null, closed: false, get readyState() { return this.es ? this.es.readyState : 0; }, close() { this.closed = true; if (this.es) this.es.close(); } };
+  streamUrl(p).then((u) => { if (h.closed) return; h.es = new EventSource(u); setup(h.es); }).catch(() => { if (!h.closed && fail) fail(); });
+  return h;
+}
 async function api(method, path, body) {
   const call = () => fetch(path, { method, headers: { Authorization: 'Bearer ' + token, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
   let r = await call();
@@ -1049,14 +1061,15 @@ function paneLogs(n, el) {
   // logs en direct (Server-Sent Events) ; si le flux n'est pas disponible, lecture régulière
   if (window.EventSource) {
     let raf = 0;
-    const es = dlgStream = new EventSource(streamUrl(`/api/apps/${enc(n)}/logs/stream?lines=300`));
-    es.addEventListener('init', (e) => { text = JSON.parse(e.data); render(); });
-    es.addEventListener('log', (e) => {
-      text += JSON.parse(e.data);
-      if (text.length > 400000) text = text.slice(text.indexOf('\n', text.length - 300000) + 1);
-      if (!raf) raf = requestAnimationFrame(() => { raf = 0; render(); });
-    });
-    es.onerror = () => { if (es.readyState === 2) { closeStream(); load(); dlgTimer = setInterval(load, 1500); } };
+    dlgStream = openStream(`/api/apps/${enc(n)}/logs/stream?lines=300`, (es) => {
+      es.addEventListener('init', (e) => { text = JSON.parse(e.data); render(); });
+      es.addEventListener('log', (e) => {
+        text += JSON.parse(e.data);
+        if (text.length > 400000) text = text.slice(text.indexOf('\n', text.length - 300000) + 1);
+        if (!raf) raf = requestAnimationFrame(() => { raf = 0; render(); });
+      });
+      es.onerror = () => { if (es.readyState === 2) { closeStream(); load(); dlgTimer = setInterval(load, 1500); } };
+    }, () => { closeStream(); load(); dlgTimer = setInterval(load, 1500); });
   } else { load(); dlgTimer = setInterval(load, 1500); }
   $('#lgClr', el).onclick = () => api('DELETE', `/api/apps/${enc(n)}/logs`).then(() => { text = ''; render(); });
 }
@@ -2445,9 +2458,10 @@ async function runInstall(body, kind, btn) {
     tail.scrollTop = tail.scrollHeight;
   };
   if (window.EventSource) {
-    const es = dlgStream = new EventSource(streamUrl(`/api/apps/${enc(body.name)}/logs/stream?lines=200`));
-    es.addEventListener('init', (e) => feed(JSON.parse(e.data)));
-    es.addEventListener('log', (e) => feed(JSON.parse(e.data)));
+    dlgStream = openStream(`/api/apps/${enc(body.name)}/logs/stream?lines=200`, (es) => {
+      es.addEventListener('init', (e) => feed(JSON.parse(e.data)));
+      es.addEventListener('log', (e) => feed(JSON.parse(e.data)));
+    });
   }
   await req;
   await wait(400); // dernières lignes de logs
@@ -3528,9 +3542,13 @@ async function openWhatsNew() {
 
 // ---------- état en direct (Server-Sent Events) ----------
 let liveOk = false;
+let liveStream = null;
 function live() {
   if (!window.EventSource || !token) return;
-  const es = new EventSource(streamUrl('/api/stream'));
+  if (liveStream) liveStream.close();
+  liveStream = openStream('/api/stream', liveSetup);
+}
+function liveSetup(es) {
   es.onopen = () => { liveOk = true; };
   es.onerror = () => { liveOk = false; };
   let t = null;
@@ -3685,20 +3703,21 @@ function xCycle(d) { if (X.list.length < 2) return; const i = X.list.findIndex((
 function xAttach(id) {
   if (X.es) { X.es.close(); X.es = null; }
   X.cur = id; X.term.reset(); xTabs();
-  const es = X.es = new EventSource(streamUrl(`/api/terminals/${id}/stream`));
-  es.addEventListener('init', (e) => {
-    // init arrive aussi quand le flux se reconnecte tout seul : on repart d'un écran vide
-    const s = JSON.parse(e.data); X.term.reset(); X.term.write(s.screen);
-    xFit();
-    if (X.term.cols !== s.cols || X.term.rows !== s.rows) api('POST', `/api/terminals/${id}/resize`, { cols: X.term.cols, rows: X.term.rows }).catch(() => {});
-    X.term.focus();
+  const h = X.es = openStream(`/api/terminals/${id}/stream`, (es) => {
+    es.addEventListener('init', (e) => {
+      // init arrive aussi quand le flux se reconnecte tout seul : on repart d'un écran vide
+      const s = JSON.parse(e.data); X.term.reset(); X.term.write(s.screen);
+      xFit();
+      if (X.term.cols !== s.cols || X.term.rows !== s.rows) api('POST', `/api/terminals/${id}/resize`, { cols: X.term.cols, rows: X.term.rows }).catch(() => {});
+      X.term.focus();
+    });
+    es.addEventListener('data', (e) => X.term.write(JSON.parse(e.data)));
+    es.addEventListener('exit', (e) => {
+      const { code } = JSON.parse(e.data); X.dead.add(id); xTabs();
+      X.term.write(`\r\n\x1b[2m[terminé${code ? ` (code ${code})` : ''} — Entrée pour en ouvrir un nouveau]\x1b[0m\r\n`);
+    });
+    es.onerror = () => { if (es.readyState === 2 && X.es === h) { X.dead.add(id); xTabs(); } };
   });
-  es.addEventListener('data', (e) => X.term.write(JSON.parse(e.data)));
-  es.addEventListener('exit', (e) => {
-    const { code } = JSON.parse(e.data); X.dead.add(id); xTabs();
-    X.term.write(`\r\n\x1b[2m[terminé${code ? ` (code ${code})` : ''} — Entrée pour en ouvrir un nouveau]\x1b[0m\r\n`);
-  });
-  es.onerror = () => { if (es.readyState === 2 && X.es === es) { X.dead.add(id); xTabs(); } };
 }
 async function xClose(id) {
   await api('DELETE', `/api/terminals/${id}`).catch(() => {});

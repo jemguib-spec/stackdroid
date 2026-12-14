@@ -3,6 +3,11 @@
 Les nouveautés de chaque version de StackDroid. L'app les affiche une fois après une mise à jour
 (menu **Système → Quoi de neuf**).
 
+## 1.9.11 — 2026-12-14
+
+- **Sécurité : le token ne passe plus jamais dans une adresse.** Il n'est accepté que dans l'en-tête `Authorization: Bearer`. Les flux en direct (événements, logs, terminal) utilisent une clé dérivée du token qui ne permet que de les lire : si l'adresse fuit (historique, proxy, journaux), elle ne permet de rien piloter. Les scripts qui appelaient l'API avec `?token=` doivent passer à l'en-tête.
+- **Sécurité : trop de mauvais tokens et l'appareil est bloqué 10 minutes.** Après 10 tokens refusés en 10 minutes, un même client reçoit une erreur 429, même s'il finit par donner le bon token. Derrière le tunnel ou le proxy, c'est l'adresse du vrai visiteur qui compte : les autres appareils ne sont pas bloqués.
+
 ## 1.9.10 — 2026-12-13
 
 - **Le bureau ne se perd plus quand on quitte StackDroid** (par exemple pour valider la double authentification Google) : chaque bureau a maintenant sa propre fenêtre dans les apps récentes, et rouvrir StackDroid par son icône ne le ferme plus. Le bouton **StackDroid** de la barre revient à l'app en gardant le bureau ouvert.

@@ -708,7 +708,8 @@ npm test                  # bout en bout : apps, Git, réseau, santé, retour ar
 
 ## API HTTP
 
-`Authorization: Bearer <token>` (dans `<DROIDNODE_HOME>/config.json`)
+`Authorization: Bearer <token>` (dans `<DROIDNODE_HOME>/config.json`). Le token n'est jamais accepté dans
+l'adresse. Après 10 tokens refusés en 10 minutes, le client est bloqué 10 minutes (429).
 
 | Méthode | Route | Action |
 |---|---|---|
@@ -742,7 +743,8 @@ npm test                  # bout en bout : apps, Git, réseau, santé, retour ar
 | GET/DELETE | `/api/backups/:fichier`, `…/download` | aperçu, suppression, téléchargement |
 | POST | `/api/backups/upload`, `/api/backups/:fichier/restore` | envoi d'un fichier (corps brut), restauration `{overwriteDatabases}` |
 | GET | `/api/templates`, `/api/summary`, `/api/events?after=`, `/api/changelog` | modèles, résumé, événements, notes de version |
-| GET | `/api/stream`, `/api/apps/:nom/logs/stream` | flux en direct (Server-Sent Events ; `?token=` accepté) |
+| GET | `/api/stream-key` | clé des flux en direct : `{ key }` (dérivée du token, n'ouvre que les flux) |
+| GET | `/api/stream`, `/api/apps/:nom/logs/stream`, `/api/terminals/:id/stream` | flux en direct (Server-Sent Events) : en-tête Bearer, ou `?key=<clé des flux>` pour `EventSource` |
 | GET, POST | `/api/catalog`, `/api/catalog/:id/install` | catalogue d'apps / installer `{name, env}` (bureaux : `env.PACKAGES`, `env.DESKTOP_APP`) |
 | GET/POST, POST | `/api/stacks`, `/api/stacks/parse` | stacks / créer `{name, compose \| url, variables, start}` / aperçu sans rien créer |
 | GET/DELETE, POST | `/api/stacks/:nom` (`?files=1`), `/api/stacks/:nom/start\|stop\|restart\|update` | détail, suppression, actions |
