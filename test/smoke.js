@@ -58,6 +58,16 @@ sh(src, 'remote', 'add', 'origin', gitserver.publish(repoRoot, 'demo', src));
     await new Promise((r) => setTimeout(r, 300));
     assert.strictEqual(await wait(() => get(18091)), 'dev');
 
+    // token en paramètre d'URL : refusé hors des flux en direct (EventSource), accepté pour eux
+    const status = (p, h) => new Promise((res) => {
+      const r = http.get({ host: '127.0.0.1', port: 18090, path: p, headers: h || {} }, (x) => { r.destroy(); res(x.statusCode); });
+      r.on('error', () => res(-1));
+    });
+    assert.strictEqual(await status('/api/apps?token=testtoken'), 401);
+    assert.strictEqual(await status('/api/apps', { Authorization: 'Bearer testtoken' }), 200);
+    assert.strictEqual(await status('/api/stream?token=testtoken'), 200);
+    console.log('✔ token en paramètre d\'URL : refusé hors flux, accepté pour les flux (EventSource)');
+
     console.log(await dn('stop', 'demo'));
     await assert.rejects(get(18091));
     console.log(await dn('logs', 'demo', '-n', '8'));

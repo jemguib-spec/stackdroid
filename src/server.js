@@ -153,9 +153,14 @@ function readBody(req) {
   });
 }
 
+// EventSource ne peut pas poser d'en-tête : le token en paramètre d'URL n'est accepté que pour
+// les flux en direct (GET), jamais pour les autres routes (sinon il fuirait dans les journaux).
+const STREAM_RE = /^\/api\/(stream|terminals\/[^/]+\/stream|apps\/[^/]+\/logs\/stream)$/;
 function authorized(req, url) {
   const h = req.headers.authorization || '';
-  const given = h.startsWith('Bearer ') ? h.slice(7) : (url.searchParams.get('token') || '');
+  let given = '';
+  if (h.startsWith('Bearer ')) given = h.slice(7);
+  else if (req.method === 'GET' && STREAM_RE.test(url.pathname)) given = url.searchParams.get('token') || '';
   const a = Buffer.from(given); const b = Buffer.from(cfg.token);
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
