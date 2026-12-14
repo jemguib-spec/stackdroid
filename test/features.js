@@ -86,10 +86,11 @@ const push = (v, crash, msg) => { fs.writeFileSync(path.join(src, 'server.js'), 
 
     // ---------- événements + flux en direct ----------
     const { last } = await api('GET', '/api/events');
+    const { key: SKEY } = await api('GET', '/api/stream-key');
     const sse = [];
-    const req = http.get({ host: '127.0.0.1', port: PORT, path: `/api/stream?token=${TOKEN}` }, (r) => { r.on('data', (c) => sse.push(c.toString())); });
+    const req = http.get({ host: '127.0.0.1', port: PORT, path: `/api/stream?key=${SKEY}` }, (r) => { r.on('data', (c) => sse.push(c.toString())); });
     const logSse = [];
-    const req2 = http.get({ host: '127.0.0.1', port: PORT, path: `/api/apps/hello/logs/stream?token=${TOKEN}&lines=5` }, (r) => { r.on('data', (c) => logSse.push(c.toString())); });
+    const req2 = http.get({ host: '127.0.0.1', port: PORT, path: `/api/apps/hello/logs/stream?key=${SKEY}&lines=5` }, (r) => { r.on('data', (c) => logSse.push(c.toString())); });
     await sleep(300);
 
     // ---------- contrôle de santé : l'app ne répond plus → redémarrée ----------

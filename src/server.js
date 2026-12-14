@@ -153,19 +153,48 @@ function readBody(req) {
   });
 }
 
-// EventSource ne peut pas poser d'en-tête : le token en paramètre d'URL n'est accepté que pour
-// les flux en direct (GET), jamais pour les autres routes (sinon il fuirait dans les journaux).
+// EventSource ne peut pas poser d'en-tête : les flux en direct (GET) acceptent une « clé de flux »
+// dans l'adresse. Ce n'est pas le token : elle en est dérivée (HMAC) et n'ouvre QUE les flux en lecture,
+// donc si l'adresse fuit (historique, proxy, journaux), elle ne permet de rien piloter. Le token,
+// lui, n'est accepté que dans l'en-tête Authorization: Bearer.
 const STREAM_RE = /^\/api\/(stream|terminals\/[^/]+\/stream|apps\/[^/]+\/logs\/stream)$/;
+const streamKey = () => crypto.createHmac('sha256', cfg.token).update('stackdroid-stream').digest('hex');
+const same = (given, want) => { const a = Buffer.from(given); const b = Buffer.from(want); return a.length === b.length && crypto.timingSafeEqual(a, b); };
 function authorized(req, url) {
   const h = req.headers.authorization || '';
-  let given = '';
-  if (h.startsWith('Bearer ')) given = h.slice(7);
-  else if (req.method === 'GET' && STREAM_RE.test(url.pathname)) given = url.searchParams.get('token') || '';
-  const a = Buffer.from(given); const b = Buffer.from(cfg.token);
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
+  if (h.startsWith('Bearer ')) return same(h.slice(7), cfg.token);
+  if (req.method === 'GET' && STREAM_RE.test(url.pathname)) return same(url.searchParams.get('key') || '', streamKey());
+  return false;
+}
+
+// Trop de tokens refusés depuis un même client : on le bloque un moment (429), même s'il finit par
+// donner le bon token, pour ne pas servir d'oracle à qui essaie des tokens au hasard.
+// Derrière le tunnel ou le proxy (connexion locale), le client est l'adresse transmise par le relais.
+const FAIL_MAX = 10; const FAIL_WINDOW = 10 * 60e3; const BLOCK_MS = 10 * 60e3;
+const fails = new Map(); // client → { n, since, until }
+function clientOf(req) {
+  const ip = (req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+  if (ip !== '127.0.0.1' && ip !== '::1') return ip;
+  const fwd = req.headers['cf-connecting-ip'] || String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return fwd || ip;
+}
+function blocked(client) {
+  const f = fails.get(client); const now = Date.now();
+  if (!f) return 0;
+  if (f.until > now) return f.until - now;
+  if (now - f.since > FAIL_WINDOW) fails.delete(client);
+  return 0;
+}
+function failed(client) {
+  const now = Date.now(); let f = fails.get(client);
+  if (!f || now - f.since > FAIL_WINDOW) { f = { n: 0, since: now, until: 0 }; fails.set(client, f); }
+  if (++f.n >= FAIL_MAX) { f.until = now + BLOCK_MS; log.warn('api', `Trop de tokens refusés : ${client} bloqué ${BLOCK_MS / 60e3} min`); }
+  if (fails.size > 1000) for (const [k, v] of fails) if (v.until < now && now - v.since > FAIL_WINDOW) fails.delete(k);
 }
 
 const routes = [
+  // clé des flux en direct (voir authorized) : demandée avec le token, jamais l'inverse
+  ['GET', /^\/api\/stream-key$/, async () => ({ key: streamKey() })],
   ['GET', /^\/api\/info$/, async () => ({
     name: 'droidnode', version: pkg.version, port, android: !!process.env.DROIDNODE_ANDROID, node: process.version, pid: process.pid,
     uptime: Math.round(process.uptime()), platform: process.platform, apps: Object.keys(manager.apps).length,
@@ -465,8 +494,15 @@ const server = http.createServer(async (req, res) => {
   }
   if (selftest && url.pathname === '/selftest') return send(res, 200, selftest.state());
   if (!url.pathname.startsWith('/api/')) return send(res, 404, { error: 'Introuvable' });
+  const client = clientOf(req);
+  const wait = blocked(client);
+  if (wait) {
+    res.setHeader('Retry-After', String(Math.ceil(wait / 1000)));
+    return send(res, 429, { error: `Trop de tentatives avec un mauvais token : réessayez dans ${Math.ceil(wait / 60e3)} min` });
+  }
   if (!authorized(req, url)) {
-    log.warn('api', `Token refusé : ${req.method} ${url.pathname} depuis ${(req.socket.remoteAddress || '').replace(/^::ffff:/, '')}`);
+    failed(client);
+    log.warn('api', `Token refusé : ${req.method} ${url.pathname} depuis ${client}`);
     return send(res, 401, { error: 'Token invalide' });
   }
 
