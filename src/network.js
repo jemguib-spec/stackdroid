@@ -11,7 +11,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { execFileSync } = require('child_process');
-const { HOME } = require('./paths');
+const { HOME, writeJson } = require('./paths');
 const log = require('./logger');
 
 const FILE = path.join(HOME, 'network.json');
@@ -139,7 +139,7 @@ class Network {
     this.rt = {}; // id -> { server, conns:Set, total, bytesIn, bytesOut, error, peers:Map }
     try { this.shares = JSON.parse(fs.readFileSync(FILE, 'utf8')).shares || []; } catch (_) { /* aucun */ }
   }
-  save() { fs.writeFileSync(FILE, JSON.stringify({ shares: this.shares }, null, 2)); }
+  save() { writeJson(FILE, { shares: this.shares }); }
 
   target(s) {
     if (s.app) {

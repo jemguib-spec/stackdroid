@@ -19,6 +19,7 @@ const DIR = path.join(HOME, 'backups');
 const KEEP_AUTO = 7;
 const MAX_APP_FILES = 25 * 1024 * 1024; // fichiers d'une app sans Git : au-delà, non sauvegardés
 const SKIP = new Set(['node_modules', '.git', '.next', '.cache', 'dist', 'build', '.turbo']);
+const KEPT = ['healthInterval', 'template', 'tasks', 'power', 'inspect', 'source', 'autoSync'];
 const FILE_RE = /^[\w.-]+\.dnbackup$/;
 
 function packDir(dir) {
@@ -48,8 +49,8 @@ function unpackDir(files, dir) {
 }
 
 class Backup {
-  constructor({ manager, network, tunnels, version }) {
-    Object.assign(this, { manager, network, tunnels, version });
+  constructor({ manager, network, tunnels, stacks = null, version }) {
+    Object.assign(this, { manager, network, tunnels, stacks, version });
     fs.mkdirSync(DIR, { recursive: true });
   }
 
@@ -77,6 +78,11 @@ class Backup {
       if (databases && app.database && app.database.enabled && app.database.db && postgres.available()) {
         try { out.databases[name] = zlib.gzipSync(await postgres.dump(app)).toString('base64'); } catch (e) { out.warnings.push(`${name} : base non sauvegardée (${e.message})`); }
       }
+    }
+    // stacks (fichier compose, ordre de démarrage) ; celles issues d'un dépôt Git : leurs services seuls
+    if (this.stacks) {
+      out.stacks = {};
+      for (const [n, s] of Object.entries(this.stacks.stacks)) if (s.state === 'ready' && !s.git && (secrets || !Object.keys(s.variables || {}).length)) out.stacks[n] = JSON.parse(JSON.stringify(s));
     }
     out.network = { shares: this.network.shares.map((s) => (secrets ? s : (({ auth, ...x }) => x)(s))) };
     out.tunnels = Object.fromEntries(Object.entries(this.tunnels.conf).map(([k, c]) => [k, secrets ? c : (({ auth, token, ...x }) => x)(c)]));
@@ -165,7 +171,11 @@ class Backup {
     if (data.credentials && data.credentials.accounts) {
       const cur = credentials.load();
       for (const [host, acc] of Object.entries(data.credentials.accounts)) if (!cur.accounts[host]) { cur.accounts[host] = acc; report.credentials++; }
-      if (report.credentials) require('fs').writeFileSync(credentials.FILE, JSON.stringify(cur, null, 2), { mode: 0o600 });
+      if (report.credentials) credentials.save(cur);
+    }
+    if (this.stacks) {
+      for (const [n, s] of Object.entries(data.stacks || {})) if (!this.stacks.stacks[n]) this.stacks.stacks[n] = s;
+      this.stacks.save();
     }
     const todo = [];
     for (const [appName, conf] of Object.entries(data.apps)) {
@@ -197,11 +207,14 @@ class Backup {
       const opts = {
         name: t.name, branch: c.branch, script: c.script, build: c.build, port: c.port, env: c.env || {},
         autostart: c.autostart, autorestart: c.autorestart !== false, autoUpdate: c.autoUpdate, healthPath: c.healthPath, start: false,
+        root: c.root, secrets: c.secrets, requiredSecrets: c.requiredSecrets,
       };
       try {
         if (c.container) {
-          Object.assign(opts, c.container.build ? { containerBuild: c.container.build } : { image: c.container.ref });
-          Object.assign(opts, { cmd: c.container.cmd, entrypoint: c.container.entrypoint, user: c.container.user, volumes: c.container.volumes, port: c.container.mainPort });
+          Object.assign(opts, c.container.build ? { containerBuild: (c.catalog && require('./catalog').buildFor(c.catalog)) || c.container.build } : { image: c.container.ref });
+          Object.assign(opts, { cmd: c.container.cmd, entrypoint: c.container.entrypoint, user: c.container.user, volumes: c.container.volumes, port: c.container.mainPort,
+            workdir: c.container.workdir, aliases: c.container.aliases, hosts: c.container.hosts, catalog: c.catalog });
+          if (c.stack && this.stacks && this.stacks.stacks[c.stack]) Object.assign(opts, { stack: c.stack, service: c.service });
           if (fs.existsSync(path.join(APPS_DIR, t.name))) throw new Error(`le dossier ${path.join(APPS_DIR, t.name)} existe déjà`);
           // volumes remis en place avant la création : ils ne sont pas remplacés par ceux de l'image
           if (data.files[t.name]) unpackDir(data.files[t.name], path.join(APPS_DIR, t.name, 'volumes'));
@@ -223,11 +236,11 @@ class Backup {
         try {
           await m.add(opts);
           const app = m.apps[t.name];
-          if (c.secrets) app.secrets = c.secrets;
-          if (c.healthInterval) app.healthInterval = c.healthInterval;
-          if (c.template) app.template = c.template;
+          // le reste des réglages, tels quels : tâches planifiées, batterie, débogage, origine des fichiers…
+          for (const k of KEPT) if (c[k] !== undefined) app[k] = c[k];
           if (c.database && c.database.enabled) app.database = { enabled: true, db: c.database.db, user: c.database.user, ...(c.database.password ? { password: c.database.password } : {}) };
           m.save();
+          m.scheduleSync(t.name);
           await restoreDb(t.name);
           if (c.autostart) await m.start(t.name).catch(() => {});
         } catch (e) {

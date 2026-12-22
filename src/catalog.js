@@ -51,7 +51,7 @@ const CATALOG = [
     id: 'vaultwarden', title: 'Vaultwarden', category: 'Sécurité', image: 'vaultwarden/server',
     description: 'Gestionnaire de mots de passe compatible Bitwarden.', port: 8000, volumes: ['/data'],
     env: { ROCKET_PORT: '8000', ADMIN_TOKEN: '${secret:ADMIN_TOKEN}', SIGNUPS_ALLOWED: 'true' }, secrets: ['ADMIN_TOKEN'],
-    notes: 'Les applications Bitwarden exigent https : ouvrez l’accès Internet (adresse https) pour les connecter. Page d’administration : /admin (jeton dans Réglages → Secrets).',
+    notes: 'Les applications Bitwarden exigent https : ouvrez l’accès Internet (adresse https) pour les connecter. Page d’administration : /admin (jeton dans Réglages → Mots de passe et clés).',
   },
   {
     id: 'gitea', title: 'Gitea', category: 'Développement', image: 'gitea/gitea:latest-rootless',

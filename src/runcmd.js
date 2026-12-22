@@ -91,13 +91,13 @@ function runCommand(command, opts = {}) {
     const procOk = fs.existsSync(`/proc/${process.pid}/stat`);
 
     const out = (d) => {
-      const s = d.toString();
+      const s = d;
       lastActivity = lastOutput = Date.now();
       tail = (tail + s).slice(-2000);
       onData(s);
     };
-    child.stdout.on('data', out);
-    child.stderr.on('data', out);
+    child.stdout.setEncoding('utf8').on('data', out);
+    child.stderr.setEncoding('utf8').on('data', out);
 
     const finish = (err) => {
       if (settled) return;

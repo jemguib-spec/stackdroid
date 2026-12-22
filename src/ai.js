@@ -140,7 +140,7 @@ Particularités de l'environnement, à prendre en compte dans le diagnostic :
 - Les modules natifs à compiler (node-gyp : bcrypt, sqlite3, canvas…) ne s'installent pas : proposer leurs équivalents JS/WASM (bcryptjs, sql.js, better-sqlite3 → node:sqlite…).
 - Les conteneurs partagent le réseau du téléphone (127.0.0.1), pas de réseau Docker virtuel ; les images doivent exister pour arm64. Deux services (ou une ancienne instance restée en vie) ne peuvent donc pas utiliser le même port, même un port interne au conteneur (ex. sondes /health) : « Address already in use » vient presque toujours de là. « portConflicts » indique qui tient le port quand StackDroid l'a trouvé.
 - Les conteneurs tournent sans root réel : les « chgrp/chown: Operation not permitted » sont en général sans conséquence.
-- Les secrets se règlent dans « Réglages → Secrets » de l'app ; les variables d'environnement dans « Réglages » ; une base PostgreSQL intégrée peut fournir DATABASE_URL.
+- Les secrets se règlent dans « Réglages → Mots de passe et clés » de l'app ; les variables d'environnement dans « Réglages » ; une base PostgreSQL intégrée peut fournir DATABASE_URL.
 Réponds en français, de façon concrète. Ne propose une modification de fichier que si tu es raisonnablement sûr qu'elle corrige le problème, avec un texte « search » copié exactement depuis les extraits fournis. N'invente pas de fichiers que tu n'as pas vus, sauf pour en créer un nouveau.`;
 
 /** Fichiers de l'app cités dans les traces d'erreur (Python, Node, Go, Rust, PHP…), du plus récent au plus ancien. */
@@ -226,7 +226,7 @@ async function callAnthropic(apiKey, model, user) {
     });
   } catch (e) {
     const A = Anthropic;
-    if (e instanceof A.AuthenticationError) throw fail('Clé API Anthropic refusée (vérifiez-la dans Système → Assistant IA)', 401);
+    if (e instanceof A.AuthenticationError) throw fail('Clé API Anthropic refusée (vérifiez-la dans Réglages → Assistant IA)', 401);
     if (e instanceof A.PermissionDeniedError) throw fail('Cette clé API n’a pas accès à ce modèle', 403);
     if (e instanceof A.NotFoundError) throw fail(`Modèle Claude inconnu : ${model}`, 404);
     if (e instanceof A.RateLimitError) throw fail('Trop de demandes pour cette clé : réessayez dans une minute', 429);
@@ -254,9 +254,9 @@ async function post(label, url, headers, body) {
   if (r.ok && j) return j;
   const msg = (j && ((j.error && (j.error.message || j.error)) || j.message || j.detail)) || raw.slice(0, 200) || `HTTP ${r.status}`;
   const m = typeof msg === 'string' ? msg : JSON.stringify(msg);
-  if (r.status === 401 || (r.status === 400 && /api key/i.test(m))) throw fail(`Clé API ${label} refusée (vérifiez-la dans Système → Assistant IA)`, 401);
+  if (r.status === 401 || (r.status === 400 && /api key/i.test(m))) throw fail(`Clé API ${label} refusée (vérifiez-la dans Réglages → Assistant IA)`, 401);
   if (r.status === 403) throw fail(`Cette clé ${label} n’a pas accès à ce modèle : ${m}`, 403);
-  if (r.status === 404) throw fail(`Modèle ${label} introuvable (changez-le dans Système → Assistant IA) : ${m}`, 404);
+  if (r.status === 404) throw fail(`Modèle ${label} introuvable (changez-le dans Réglages → Assistant IA) : ${m}`, 404);
   if (r.status === 429) throw fail(`Quota ${label} atteint ou trop de demandes : réessayez dans une minute`, 429);
   if (r.status >= 500) throw fail(`API ${label} indisponible (erreur ${r.status})`, 502);
   throw fail(`Demande refusée par l’API ${label} : ${m}`, 400);
@@ -318,7 +318,7 @@ function parse(text) {
 async function diagnose(manager, name) {
   const c = conf();
   const keys = configured(c);
-  if (!keys.length) throw bad('Ajoutez d’abord une clé API : Claude, Mistral ou Gemini (Système → Assistant IA)');
+  if (!keys.length) throw bad('Ajoutez d’abord une clé API : Claude, Mistral ou Gemini (Réglages → Assistant IA)');
   // fournisseur choisi d'abord ; les autres prennent le relais s'il est en panne, à court de quota ou refuse
   const order = [c.provider, ...keys.filter((id) => id !== c.provider)].filter((id) => c.providers[id].apiKey);
   const chain = c.fallback ? order : order.slice(0, 1);

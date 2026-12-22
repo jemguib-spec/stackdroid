@@ -64,11 +64,11 @@ const webhooks = new Webhooks(manager, tunnels);
 // auto-test (CI sur émulateur Android uniquement)
 const selftest = process.env.DROIDNODE_SELFTEST ? require('./android/selftest') : null;
 const pkg = require('../package.json');
-const backup = new Backup({ manager, network, tunnels, version: pkg.version });
 const scheduler = new Scheduler(manager);
 const terminals = new Terminals(manager);
 const dbx = new DbExplorer({ url: (app) => postgres.url(app), ensure: (app) => manager.prepareDatabase(app) });
 const stacks = new Stacks(manager);
+const backup = new Backup({ manager, network, tunnels, stacks, version: pkg.version });
 const power = new Power(manager);
 const history = new History(manager);
 const statusPage = new StatusPage(manager, history);
@@ -78,9 +78,10 @@ backup.onCreate = (file, buf, opts) => cloud.afterBackup(file, buf, opts);
 /** Supprime une app et tout ce qui la vise (partages, tunnel, terminaux, webhook, règles du proxy). */
 async function removeApp(name, withFiles) {
   manager.get(name);
-  await network.forgetApp(name);
-  await tunnels.forgetApp(name);
-  terminals.closeApp(name);
+  // un partage ou un tunnel qui se ferme mal ne doit pas empêcher la suppression (le nom resterait pris)
+  for (const f of [() => network.forgetApp(name), () => tunnels.forgetApp(name), () => terminals.closeApp(name), () => scheduler.forgetApp(name)]) {
+    try { await f(); } catch (e) { log.warn(name, `Suppression : ${e.message}`); }
+  }
   if (manager.apps[name].webhook) await webhooks.disable(name).catch(() => {});
   const pc = settings.get('proxy', null);
   if (pc && (pc.routes || []).some((r) => r.app === name)) await proxy.update({ routes: pc.routes.filter((r) => r.app !== name) }).catch(() => {});
@@ -92,6 +93,7 @@ async function background(p, quick) {
   const early = await Promise.race([p.then(() => 'done', (e) => { throw e; }), new Promise((r) => setTimeout(() => r('later'), 400))]);
   return quick(early);
 }
+const NAME_OK = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;
 const safeName = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^[^a-z0-9]+/, '').slice(0, 40);
 const UI = path.join(ROOT, 'public', 'index.html');
 const NM = path.join(ROOT, 'node_modules');
@@ -110,10 +112,11 @@ function send(res, status, body, type = 'application/json; charset=utf-8') {
   res.end(data);
 }
 
-function readRaw(req, limit) {
+function readRaw(req, limit, tooBig = 'Fichier trop gros') {
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
-    req.on('data', (c) => { size += c.length; if (size > limit) { reject(Object.assign(new Error('Fichier trop gros'), { status: 413 })); req.destroy(); } else chunks.push(c); });
+    // trop gros : la suite est ignorée mais lue, pour que la réponse (413) arrive bien au client
+    req.on('data', (c) => { size += c.length; if (size > limit) { chunks.length = 0; reject(Object.assign(new Error(tooBig), { status: 413 })); } else chunks.push(c); });
     req.on('end', () => resolve(Buffer.concat(chunks)));
     req.on('error', reject);
   });
@@ -141,16 +144,12 @@ function summary() {
   };
 }
 
-function readBody(req) {
-  return new Promise((resolve, reject) => {
-    let size = 0; const chunks = [];
-    req.on('data', (c) => { size += c.length; if (size > 1e6) { reject(new Error('Requête trop grosse')); req.destroy(); } else chunks.push(c); });
-    req.on('end', () => {
-      if (!chunks.length) return resolve({});
-      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); } catch (_) { reject(Object.assign(new Error('JSON invalide'), { status: 400 })); }
-    });
-    req.on('error', reject);
-  });
+// 12 Mo : un fichier de 2 Mo (limite de l'éditeur) tient toujours, même une fois encodé en JSON
+async function readBody(req) {
+  const buf = await readRaw(req, 12 * 1024 * 1024, 'Requête trop grosse');
+  if (!buf.length) return {};
+  let body; try { body = JSON.parse(buf.toString('utf8')); } catch (_) { throw Object.assign(new Error('JSON invalide'), { status: 400 }); }
+  return body && typeof body === 'object' ? body : {};
 }
 
 // EventSource ne peut pas poser d'en-tête : les flux en direct (GET) acceptent une « clé de flux »
@@ -213,8 +212,8 @@ const routes = [
       if (e.AUDIO_PORT) taken.ports.push(Number(e.AUDIO_PORT), Number(e.AUDIO_PORT) + 1);
     }
     const plan = catalog.plan(m[1], { name: b.name ? String(b.name).trim() : catalog.get(m[1]).id, taken, env: b.env && typeof b.env === 'object' ? b.env : {} });
-    if (plan.kind === 'stack') return { kind: 'stack', stack: await stacks.create({ name: plan.name, compose: plan.compose, variables: plan.variables, start: true, catalog: m[1] }) };
-    return background(manager.add(plan), () => ({ kind: 'container', app: manager.view(plan.name) }));
+    if (plan.kind === 'stack') return { kind: 'stack', stack: await stacks.create({ name: plan.name, compose: plan.compose, variables: plan.variables, start: true, catalog: m[1], fresh: !!b.fresh }) };
+    return background(manager.add({ ...plan, fresh: !!b.fresh }), () => ({ kind: 'container', app: manager.view(plan.name) }));
   }],
   // --- stacks (docker-compose) ---
   ['GET', /^\/api\/stacks$/, async () => stacks.list()],
@@ -229,10 +228,14 @@ const routes = [
       if (!r.ok) throw Object.assign(new Error(`Fichier inaccessible (HTTP ${r.status})`), { status: 400 });
       compose = await r.text();
     }
-    return stacks.create({ name: b.name, compose, variables: b.variables || {}, start: b.start !== false, repo: b.repo || null, branch: b.branch || null, file: b.file || null });
+    return stacks.create({ name: b.name, compose, variables: b.variables || {}, start: b.start !== false, repo: b.repo || null, branch: b.branch || null, file: b.file || null, fresh: !!b.fresh });
   }],
+  // données laissées par une app ou une stack supprimée sous ce nom (reprises, ou mises de côté avec fresh)
+  ['GET', /^\/api\/leftovers$/, async (m, b, url) => ({ data: url.searchParams.get('stack') === '1' ? stacks.leftovers(url.searchParams.get('name') || '') : NAME_OK.test(url.searchParams.get('name') || '') && manager.leftovers(url.searchParams.get('name')) })],
+  ['PUT', /^\/api\/stacks\/([^/]+)$/, async (m, b) => stacks.edit(m[1], { compose: b.compose, variables: b.variables || {}, removeApp })],
+  ['POST', /^\/api\/stacks\/([^/]+)\/preview$/, async (m, b) => stacks.preview(m[1], { compose: b.compose, variables: b.variables || {} })],
   ['GET', /^\/api\/stacks\/([^/]+)$/, async (m) => stacks.view(m[1])],
-  ['POST', /^\/api\/stacks\/([^/]+)\/(start|stop|restart|update)$/, async (m) => stacks[m[2]](m[1])],
+  ['POST', /^\/api\/stacks\/([^/]+)\/(start|stop|restart|update)$/, async (m, b) => stacks[m[2]](m[1], { force: !!(b && b.force), removeApp })],
   ['DELETE', /^\/api\/stacks\/([^/]+)$/, async (m, b, url) => stacks.remove(m[1], { files: url.searchParams.get('files') === '1', removeApp })],
   // --- sauvegardes en ligne (WebDAV, S3) ---
   ['GET', /^\/api\/cloud$/, async () => ({ ...cloud.view(), last: cloud.last() })],
@@ -484,7 +487,7 @@ const routes = [
 ];
 
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://localhost');
+  let url; try { url = new URL(req.url, 'http://localhost'); } catch (_) { return send(res, 400, { error: 'Adresse invalide' }); }
   if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
     return send(res, 200, fs.readFileSync(UI), 'text/html; charset=utf-8');
   }
@@ -501,6 +504,8 @@ const server = http.createServer(async (req, res) => {
     return send(res, 429, { error: `Trop de tentatives avec un mauvais token : réessayez dans ${Math.ceil(wait / 60e3)} min` });
   }
   if (!authorized(req, url)) {
+    // sans token (page ouverte avant de l'avoir saisi) : refusé, mais ce n'est pas un essai de token
+    if (!req.headers.authorization && !url.searchParams.has('key') && !url.searchParams.has('token')) return send(res, 401, { error: 'Token requis' });
     failed(client);
     log.warn('api', `Token refusé : ${req.method} ${url.pathname} depuis ${client}`);
     return send(res, 401, { error: 'Token invalide' });
@@ -645,22 +650,24 @@ server.once('listening', async () => {
   fs.writeFileSync(PID_FILE, String(process.pid));
   try { fs.writeFileSync(UI_FILE, JSON.stringify({ host: cfg.host, port, pid: process.pid }), { mode: 0o600 }); } catch (_) { /* ignore */ }
   log.info('démon', `v${pkg.version} démarré (pid ${process.pid}, node ${process.version}) sur http://${cfg.host}:${port}`);
-  await webhooks.listen();
-  await manager.boot();
-  await stacks.boot();
+  // une étape qui échoue (fichier abîmé, port pris…) n'empêche pas les suivantes
+  const step = async (label, fn) => { try { await fn(); } catch (e) { log.error('démon', `Démarrage, ${label} : ${e.message}`); } };
+  await step('webhooks', () => webhooks.listen());
+  await step('apps', () => manager.boot());
+  await step('stacks', () => stacks.boot());
   // services des stacks : démarrés dans l'ordre de leurs dépendances (en arrière-plan)
   for (const s of Object.values(stacks.stacks)) {
     if (s.state === 'ready' && s.order.some((svc) => { const a = manager.apps[`${s.name}-${svc}`.slice(0, 64)]; return a && a.autostart; })) stacks.start(s.name).catch((e) => log.warn('stacks', e.message));
   }
-  history.start();
-  power.start();
-  await statusPage.apply();
-  await proxy.apply();
-  scheduler.boot();
-  alerts.start();
-  await network.boot();
-  await tunnels.boot();
-  backup.schedule();
+  await step('historique', () => history.start());
+  await step('batterie', () => power.start());
+  await step("page d'état", () => statusPage.apply());
+  await step('proxy', () => proxy.apply());
+  await step('tâches planifiées', () => scheduler.boot());
+  await step('alertes', () => alerts.start());
+  await step('partages Wi-Fi', () => network.boot());
+  await step('tunnels', () => tunnels.boot());
+  await step('sauvegardes', () => backup.schedule());
   if (selftest) selftest.start(manager);
 });
 server.listen(port, cfg.host);

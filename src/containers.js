@@ -277,7 +277,11 @@ function within(root, parts, followLast = false) {
   return path.join(root, ...cur);
 }
 
-function rmrf(p) { try { fs.rmSync(p, { recursive: true, force: true }); } catch (_) { chmodTree(p); fs.rmSync(p, { recursive: true, force: true }); } }
+/** Efface un dossier. Nouveaux essais : un processus du conteneur qui finit de s'arrêter peut encore y écrire (ENOTEMPTY). */
+function rmrf(p) {
+  const opt = { recursive: true, force: true, maxRetries: 4, retryDelay: 100 };
+  try { fs.rmSync(p, opt); } catch (_) { chmodTree(p); fs.rmSync(p, opt); }
+}
 /** Rend un dossier effaçable (dossiers en lecture seule dans certaines images). */
 function chmodTree(p) {
   try {
@@ -695,6 +699,13 @@ function fakeProc() {
  * @param env variables de l'app (réglages, secrets, base…) ajoutées à celles de l'image
  * @param command remplace la commande de l'image (terminal : ['/bin/sh', '-c', '…'])
  */
+/** /etc/hosts du conteneur : réécrit sur place, donc pris en compte aussi par un conteneur en marche. */
+function writeHosts(app) {
+  const c = app.container || {};
+  const aliases = [...new Set([app.name, ...(c.aliases || [])])].join(' ');
+  fs.mkdirSync(metaDir(app), { recursive: true });
+  fs.writeFileSync(path.join(metaDir(app), 'hosts'), `127.0.0.1 localhost ${aliases}\n::1 localhost ip6-localhost ip6-loopback\n${(c.hosts || []).map((h) => h + '\n').join('')}`);
+}
 function launch(app, env = {}, command = null, { raw = false } = {}) {
   const p = proot();
   if (!p) throw err('Conteneurs indisponibles : proot introuvable (inclus dans l\'app Android ; sur ordinateur : installez le paquet proot)', 503);
@@ -706,8 +717,7 @@ function launch(app, env = {}, command = null, { raw = false } = {}) {
   // DNS et nom d'hôte du conteneur (Android n'a pas de /etc/resolv.conf utilisable)
   fs.writeFileSync(path.join(meta, 'resolv.conf'), (process.env.DROIDNODE_DNS || '1.1.1.1 8.8.8.8').split(/[\s,]+/).filter(Boolean).map((d) => `nameserver ${d}`).join('\n') + '\n');
   // stack : les autres services sont joignables par leur nom (réseau partagé : tous sur 127.0.0.1)
-  const aliases = [...new Set([app.name, ...(c.aliases || [])])].join(' ');
-  fs.writeFileSync(path.join(meta, 'hosts'), `127.0.0.1 localhost ${aliases}\n::1 localhost ip6-localhost ip6-loopback\n${(c.hosts || []).map((h) => h + '\n').join('')}`);
+  writeHosts(app);
   const args = [];
   if (p.killOnExit) args.push('--kill-on-exit');
   if (p.link2symlink) args.push('--link2symlink');
@@ -817,5 +827,5 @@ function status() {
 module.exports = {
   CACHE, BLOBS, SUGGESTIONS, parseRef, platform, inspect, pullLayers, buildRootfs, applyLayer, layerStream, within,
   volumes, seedVolumes, shellOf, interactive, proot, resetProot, available, ready, rootfsOf, launch, describe, argv, splitArgs, resolveUser,
-  ports, imageConf, prune, cacheSize, status, fmt, rmrf,
+  ports, imageConf, prune, cacheSize, status, fmt, rmrf, writeHosts, volumeSlug,
 };

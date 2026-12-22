@@ -382,6 +382,12 @@ function hostShell() {
       await m.start('gst-web');
       const sl = async (re) => { for (let i = 0; i < 50; i++) { const l = m.readLogs('gst-web'); if (re.test(l)) return l; await new Promise((ok) => setTimeout(ok, 100)); } throw new Error(m.readLogs('gst-web')); };
       await sl(/stack-built[\s\S]*built-salut-prod/);
+      // mise à jour : git pull, docker-compose.yml du dépôt relu, service reconstruit et relancé
+      put('compose.yaml', fs.readFileSync(path.join(work, 'compose.yaml'), 'utf8').replace('stack-built', 'stack-v2').replace('        BASE:', '        WHO: ciao\n        BASE:'));
+      gitc('commit', '-qam', 'v3'); gitc('push', '-q', bare, 'main');
+      await stacks.update('gst'); while (stacks.work.gst) await new Promise((ok) => setTimeout(ok, 50));
+      assert.strictEqual(stacks.view('gst').error, null); assert.deepStrictEqual(stacks.view('gst').last.results, { web: { updated: true } });
+      await sl(/stack-v2[\s\S]*built-ciao-prod/);
       await stacks.remove('gst', { files: true });
       await m.remove('gitct', true);
       console.log('conteneur construit depuis Git (Dockerfile) + dossier monté : OK');

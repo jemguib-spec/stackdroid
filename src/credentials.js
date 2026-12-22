@@ -4,7 +4,7 @@
 // git.js les fournit à isomorphic-git via onAuth, donc jamais écrits dans les URLs ni dans .git/config.
 const fs = require('fs');
 const path = require('path');
-const { HOME } = require('./paths');
+const { HOME, writeJson } = require('./paths');
 
 const FILE = path.join(HOME, 'credentials.json');
 const HOST_RE = /^[a-z0-9.-]+(:\d+)?$/i;
@@ -14,7 +14,7 @@ function load() {
 }
 function save(data) {
   fs.mkdirSync(HOME, { recursive: true });
-  fs.writeFileSync(FILE, JSON.stringify(data, null, 2), { mode: 0o600 });
+  writeJson(FILE, data);
   fs.chmodSync(FILE, 0o600);
 }
 
@@ -87,4 +87,4 @@ async function githubCreateRepo({ name, private: priv = true, description } = {}
   return { fullName: j.full_name, cloneUrl: j.clone_url, htmlUrl: j.html_url, private: j.private, defaultBranch: j.default_branch };
 }
 
-module.exports = { load, getAccount, publicAccounts, addAccount, removeAccount, githubRepos, githubCreateRepo, FILE };
+module.exports = { load, save, getAccount, publicAccounts, addAccount, removeAccount, githubRepos, githubCreateRepo, FILE };

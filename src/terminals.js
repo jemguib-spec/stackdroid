@@ -76,14 +76,16 @@ class Terminals {
       // dans le conteneur : on démarre dans le dossier de travail de l'image
       return { cmd: l.cmd, args: l.args, cwd: l.cwd, env: l.env, title: a.name };
     }
-    if (!fs.existsSync(a.dir)) throw err(`Dossier introuvable : ${a.dir}`, 409);
+    // dossier du projet (sous-dossier compris), comme au lancement de l'app
+    const wd = m.cwd(a);
+    if (!fs.existsSync(wd)) throw err(`Dossier introuvable : ${wd}`, 409);
     const env = { ...m.appEnv(a), ...base };
     // binaires du projet (node_modules/.bin, environnement Python) d'abord, comme dans un terminal d'éditeur
-    const extra = [path.join(a.dir, 'node_modules', '.bin'), path.join(a.dir, '.venv', 'bin')].filter((d) => fs.existsSync(d));
+    const extra = [path.join(wd, 'node_modules', '.bin'), path.join(wd, '.venv', 'bin')].filter((d) => fs.existsSync(d));
     if (extra.length) env.PATH = `${extra.join(':')}:${env.PATH || ''}`;
-    if (fs.existsSync(path.join(a.dir, '.venv'))) env.VIRTUAL_ENV = path.join(a.dir, '.venv');
+    if (fs.existsSync(path.join(wd, '.venv'))) env.VIRTUAL_ENV = path.join(wd, '.venv');
     const sh = shell || hostShell();
-    return { cmd: sh, args: /bash$/.test(sh) ? ['-l'] : [], cwd: a.dir, env, title: a.name };
+    return { cmd: sh, args: /bash$/.test(sh) ? ['-l'] : [], cwd: wd, env, title: a.name };
   }
 
   create({ app = null, cols = 80, rows = 24, shell = null } = {}) {

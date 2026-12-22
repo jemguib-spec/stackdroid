@@ -52,9 +52,13 @@ class Webhooks {
   }
 
   listen() {
-    return new Promise((resolve) => this.server.listen(Number(process.env.DROIDNODE_HOOKS_PORT) || 0, '127.0.0.1', () => {
-      this.port = this.server.address().port; resolve(this.port);
-    }));
+    return new Promise((resolve) => {
+      // port demandé déjà pris : un autre, au hasard (l'adresse publique ne change pas pour autant)
+      this.server.on('error', (e) => { log.warn('webhooks', `Écoute impossible : ${e.message}`); if (!this.port && this.wanted) { this.wanted = 0; this.server.listen(0, '127.0.0.1'); } else resolve(this.port); });
+      this.server.once('listening', () => { this.port = this.server.address().port; resolve(this.port); });
+      this.wanted = Number(process.env.DROIDNODE_HOOKS_PORT) || 0;
+      this.server.listen(this.wanted, '127.0.0.1');
+    });
   }
   close() { return new Promise((r) => this.server.close(() => r())); }
 

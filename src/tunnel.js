@@ -17,7 +17,7 @@
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
-const { HOME, LOGS_DIR } = require('./paths');
+const { HOME, LOGS_DIR, writeJson } = require('./paths');
 const log = require('./logger');
 const bus = require('./events');
 const { createRelay, hashPassword } = require('./network');
@@ -53,7 +53,7 @@ class Tunnels {
   }
   bin() { return findBin(); }
   available() { return !!this.bin(); }
-  save() { fs.writeFileSync(FILE, JSON.stringify({ tunnels: this.conf }, null, 2), { mode: 0o600 }); }
+  save() { writeJson(FILE, { tunnels: this.conf }); }
   /** Appelé avec (key, url) quand l'adresse publique d'un tunnel change. */
   onUrl(fn) { this.listeners.push(fn); }
 
@@ -124,6 +124,7 @@ class Tunnels {
     }
     const port = rt.server.address().port;
     const bin = this.bin();
+    if (!bin) { rt.error = 'cloudflared introuvable'; throw new Error(rt.error); }
     const out = path.join(LOGS_DIR, `_tunnel-${key.replace(/[^\w.-]/g, '_')}.log`);
     const named = !!c.token;
     const args = named ? ['tunnel', '--no-autoupdate', 'run'] : ['tunnel', '--no-autoupdate', '--url', `http://127.0.0.1:${port}`];
@@ -151,7 +152,7 @@ class Tunnels {
     };
     child.stdout.on('data', onOut);
     child.stderr.on('data', onOut);
-    child.on('error', (e) => { rt.error = e.message; log.error('tunnel', `${key} : ${e.message}`); });
+    child.on('error', (e) => { rt.error = e.message; if (!child.pid) rt.child = null; log.error('tunnel', `${key} : ${e.message}`); });
     child.on('exit', (code, signal) => {
       rt.child = null; rt.url = null; rt.connected = false;
       bus.changed(c.app || null);

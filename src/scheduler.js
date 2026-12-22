@@ -9,7 +9,6 @@ const crypto = require('crypto');
 const { spawn } = require('child_process');
 const fs = require('fs');
 
-const SHELL = process.env.DROIDNODE_SHELL || 'sh';
 const MAX_OUT = 64 * 1024;
 const MAX_TASKS = 20;
 const HISTORY = 10;
@@ -43,22 +42,29 @@ function parse(expr) {
 }
 
 function matches(p, d) {
-  const [mi, h, dom, mo, dow] = p.fields;
-  if (!mi.has(d.getMinutes()) || !h.has(d.getHours()) || !mo.has(d.getMonth() + 1)) return false;
+  const [mi, h, , mo] = p.fields;
+  return mi.has(d.getMinutes()) && h.has(d.getHours()) && mo.has(d.getMonth() + 1) && dayMatches(p, d);
+}
+function dayMatches(p, d) {
+  const [, , dom, , dow] = p.fields;
   const a = dom.has(d.getDate()); const b = dow.has(d.getDay());
   // règle de cron : si jour ET jour-de-semaine sont restreints, l'un OU l'autre suffit
   if (!p.domStar && !p.dowStar) return a || b;
   return a && b;
 }
 
-/** Prochaine exécution après `from` (Date) ou null (@reboot, ou rien dans l'année). */
+/** Prochaine exécution après `from` (Date) ou null (@reboot, ou rien dans les 4 ans). */
 function next(expr, from = new Date()) {
   const p = parse(expr);
   if (p.reboot) return null;
   const d = new Date(from.getTime()); d.setSeconds(0, 0); d.setMinutes(d.getMinutes() + 1);
-  for (let i = 0; i < 366 * 24 * 60; i++) {
-    if (matches(p, d)) return d;
-    d.setMinutes(d.getMinutes() + 1);
+  const [mi, h, , mo] = p.fields;
+  const end = from.getTime() + 4 * 366 * 86400e3; // 4 ans : « 29 février » compris
+  // on saute directement au mois, au jour puis à l'heure qui conviennent
+  while (d.getTime() < end) {
+    if (!mo.has(d.getMonth() + 1)) { d.setMonth(d.getMonth() + 1, 1); d.setHours(0, 0, 0, 0); } else if (!dayMatches(p, d)) { d.setDate(d.getDate() + 1); d.setHours(0, 0, 0, 0); } else if (!h.has(d.getHours())) d.setHours(d.getHours() + 1, 0, 0, 0);
+    else if (!mi.has(d.getMinutes())) d.setMinutes(d.getMinutes() + 1);
+    else return d;
   }
   return null;
 }
@@ -160,7 +166,7 @@ class Scheduler {
     if (this.running[id]) throw err('Tâche déjà en cours', 409);
     if (!fs.existsSync(a.dir)) throw err(`Dossier introuvable : ${a.dir}`);
     this.running[id] = { startedAt: Date.now() };
-    let out = ''; const add = (d) => { out += d.toString(); if (out.length > MAX_OUT) out = out.slice(-MAX_OUT); this.m.log(app, d.toString()); };
+    let out = ''; const add = (d) => { out += d; if (out.length > MAX_OUT) out = out.slice(-MAX_OUT); this.m.log(app, d); };
     const started = Date.now();
     this.m.sys(app, `▶ Tâche « ${t.name} » (${reason}) : ${t.command}`);
     let paused = false;
@@ -169,9 +175,11 @@ class Scheduler {
       // base embarquée (SQLite, PGlite…) : l'app doit être arrêtée pendant la tâche
       if (t.pause && this.m.runtime(app).child) { paused = true; await this.m.stop(app); }
       const result = await new Promise((resolve) => {
-        const child = spawn(SHELL, ['-c', t.command], { cwd: a.dir, env: { ...this.m.appEnv(a), FORCE_COLOR: '0', DROIDNODE_TASK: t.name }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+        // même endroit que le terminal : dossier du projet, ou dans le conteneur
+        const l = this.m.commandFor(a, t.command, { FORCE_COLOR: '0', DROIDNODE_TASK: t.name });
+        const child = spawn(l.cmd, l.args, { cwd: l.cwd, env: l.env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
         this.running[id].child = child;
-        child.stdout.on('data', add); child.stderr.on('data', add);
+        child.stdout.setEncoding('utf8').on('data', add); child.stderr.setEncoding('utf8').on('data', add);
         let to = null;
         if (t.timeout) to = setTimeout(() => { add(`\n[StackDroid] Délai dépassé (${t.timeout} s) : arrêt\n`); this.kill(id); }, t.timeout * 1000);
         child.on('error', (e) => { add(`${e.message}\n`); });
@@ -215,6 +223,8 @@ class Scheduler {
     };
     loop();
   }
+  /** App supprimée : ses tâches en cours s'arrêtent. */
+  forgetApp(app) { for (const t of (this.m.apps[app] || {}).tasks || []) this.kill(t.id); }
   stop() { clearTimeout(this.timer); for (const id of Object.keys(this.running)) this.kill(id); }
 }
 
