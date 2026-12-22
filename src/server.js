@@ -78,10 +78,10 @@ backup.onCreate = (file, buf, opts) => cloud.afterBackup(file, buf, opts);
 /** Supprime une app et tout ce qui la vise (partages, tunnel, terminaux, webhook, règles du proxy). */
 async function removeApp(name, withFiles) {
   manager.get(name);
-  await network.forgetApp(name);
-  await tunnels.forgetApp(name);
-  terminals.closeApp(name);
-  scheduler.forgetApp(name);
+  // un partage ou un tunnel qui se ferme mal ne doit pas empêcher la suppression (le nom resterait pris)
+  for (const f of [() => network.forgetApp(name), () => tunnels.forgetApp(name), () => terminals.closeApp(name), () => scheduler.forgetApp(name)]) {
+    try { await f(); } catch (e) { log.warn(name, `Suppression : ${e.message}`); }
+  }
   if (manager.apps[name].webhook) await webhooks.disable(name).catch(() => {});
   const pc = settings.get('proxy', null);
   if (pc && (pc.routes || []).some((r) => r.app === name)) await proxy.update({ routes: pc.routes.filter((r) => r.app !== name) }).catch(() => {});
@@ -93,6 +93,7 @@ async function background(p, quick) {
   const early = await Promise.race([p.then(() => 'done', (e) => { throw e; }), new Promise((r) => setTimeout(() => r('later'), 400))]);
   return quick(early);
 }
+const NAME_OK = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;
 const safeName = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^[^a-z0-9]+/, '').slice(0, 40);
 const UI = path.join(ROOT, 'public', 'index.html');
 const NM = path.join(ROOT, 'node_modules');
@@ -211,8 +212,8 @@ const routes = [
       if (e.AUDIO_PORT) taken.ports.push(Number(e.AUDIO_PORT), Number(e.AUDIO_PORT) + 1);
     }
     const plan = catalog.plan(m[1], { name: b.name ? String(b.name).trim() : catalog.get(m[1]).id, taken, env: b.env && typeof b.env === 'object' ? b.env : {} });
-    if (plan.kind === 'stack') return { kind: 'stack', stack: await stacks.create({ name: plan.name, compose: plan.compose, variables: plan.variables, start: true, catalog: m[1] }) };
-    return background(manager.add(plan), () => ({ kind: 'container', app: manager.view(plan.name) }));
+    if (plan.kind === 'stack') return { kind: 'stack', stack: await stacks.create({ name: plan.name, compose: plan.compose, variables: plan.variables, start: true, catalog: m[1], fresh: !!b.fresh }) };
+    return background(manager.add({ ...plan, fresh: !!b.fresh }), () => ({ kind: 'container', app: manager.view(plan.name) }));
   }],
   // --- stacks (docker-compose) ---
   ['GET', /^\/api\/stacks$/, async () => stacks.list()],
@@ -227,10 +228,14 @@ const routes = [
       if (!r.ok) throw Object.assign(new Error(`Fichier inaccessible (HTTP ${r.status})`), { status: 400 });
       compose = await r.text();
     }
-    return stacks.create({ name: b.name, compose, variables: b.variables || {}, start: b.start !== false, repo: b.repo || null, branch: b.branch || null, file: b.file || null });
+    return stacks.create({ name: b.name, compose, variables: b.variables || {}, start: b.start !== false, repo: b.repo || null, branch: b.branch || null, file: b.file || null, fresh: !!b.fresh });
   }],
+  // données laissées par une app ou une stack supprimée sous ce nom (reprises, ou mises de côté avec fresh)
+  ['GET', /^\/api\/leftovers$/, async (m, b, url) => ({ data: url.searchParams.get('stack') === '1' ? stacks.leftovers(url.searchParams.get('name') || '') : NAME_OK.test(url.searchParams.get('name') || '') && manager.leftovers(url.searchParams.get('name')) })],
+  ['PUT', /^\/api\/stacks\/([^/]+)$/, async (m, b) => stacks.edit(m[1], { compose: b.compose, variables: b.variables || {}, removeApp })],
+  ['POST', /^\/api\/stacks\/([^/]+)\/preview$/, async (m, b) => stacks.preview(m[1], { compose: b.compose, variables: b.variables || {} })],
   ['GET', /^\/api\/stacks\/([^/]+)$/, async (m) => stacks.view(m[1])],
-  ['POST', /^\/api\/stacks\/([^/]+)\/(start|stop|restart|update)$/, async (m) => stacks[m[2]](m[1])],
+  ['POST', /^\/api\/stacks\/([^/]+)\/(start|stop|restart|update)$/, async (m, b) => stacks[m[2]](m[1], { force: !!(b && b.force), removeApp })],
   ['DELETE', /^\/api\/stacks\/([^/]+)$/, async (m, b, url) => stacks.remove(m[1], { files: url.searchParams.get('files') === '1', removeApp })],
   // --- sauvegardes en ligne (WebDAV, S3) ---
   ['GET', /^\/api\/cloud$/, async () => ({ ...cloud.view(), last: cloud.last() })],

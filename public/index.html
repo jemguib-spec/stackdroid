@@ -1049,8 +1049,9 @@ const moreTabs = (a) => [
   ['term', 'term', 'Commandes', 'Lancer une commande dans l’app, historique'],
 ];
 function paneMore(n, el, go) {
-  el.innerHTML = `<div class="list">${moreTabs(apps.find((x) => x.name === n)).map(([t, i, l, d]) => `<button class="rowb" data-t="${t}">${ic(i)}<span class="grow"><b>${l}</b><small>${esc(d)}</small></span>${ic('back')}</button>`).join('')}</div>`;
-  el.onclick = (e) => { const x = e.target.closest('[data-t]'); if (x) go(x.dataset.t); };
+  const st = apps.find((x) => x.name === n).stack;
+  el.innerHTML = `${st ? `<div class="list" style="margin-bottom:12px"><button class="rowb" data-stack>${ic('layers')}<span class="grow"><b>Stack « ${esc(st)} »</b><small>Modifier le docker-compose.yml, mettre à jour</small></span>${ic('back')}</button></div>` : ''}<div class="list">${moreTabs(apps.find((x) => x.name === n)).map(([t, i, l, d]) => `<button class="rowb" data-t="${t}">${ic(i)}<span class="grow"><b>${l}</b><small>${esc(d)}</small></span>${ic('back')}</button>`).join('')}</div>`;
+  el.onclick = (e) => { if (e.target.closest('[data-stack]')) return openStack(st); const x = e.target.closest('[data-t]'); if (x) go(x.dataset.t); };
 }
 function openApp(n, tab = 'logs', focus = null) {
   const a = apps.find((x) => x.name === n); if (!a) return;
@@ -2412,7 +2413,7 @@ async function openAddContainer(preset, { mode = 'image' } = {}) {
     if (!pick) return toast('Ce dépôt n’a ni Dockerfile ni docker-compose.yml', true);
     const branch = f.branch.value || lastScan.branch || undefined;
     if (pick.kind === 'compose') {
-      return act($('#ctBtn', b), () => api('POST', '/api/stacks', { name: common.name, repo, branch, file: pick.path, start: common.start }), 'Stack créée : construction et téléchargement des images…')
+      return act($('#ctBtn', b), async () => api('POST', '/api/stacks', { fresh: await askFresh(common.name, true), name: common.name, repo, branch, file: pick.path, start: common.start }), 'Stack créée : construction et téléchargement des images…')
         .then((r) => r && openStack(r.name));
     }
     const bargs = {};
@@ -2457,15 +2458,22 @@ const STEPS = {
 };
 const cleanLine = (l) => stripAnsi(l).replace(/^\[(?:droidnode|stackdroid) [^\]]+\]\s*/, '').trim();
 
+/** Données d'une app ou d'une stack supprimée sous ce nom : les reprendre, ou repartir de zéro ? */
+async function askFresh(name, stack = false) {
+  const r = await api('GET', `/api/leftovers?name=${enc(name)}${stack ? '&stack=1' : ''}`).catch(() => ({}));
+  return !!r.data && !confirm(`Les données de l’ancienne « ${name} » sont encore sur le téléphone.\n\nOK : les reprendre (les anciens mots de passe restent valables).\nAnnuler : repartir de zéro ; elles sont mises de côté, pas effacées.`);
+}
 /**
  * Lance l'ajout et montre chaque étape en direct (logs de l'app), avec une barre de progression
  * pour les conteneurs (couches téléchargées puis extraites). Une erreur immédiate (nom déjà pris,
  * image invalide…) laisse le formulaire ouvert.
  */
 async function runInstall(body, kind, btn) {
+  apps = await api('GET', '/api/apps').catch(() => apps); // une app supprimée à l'instant ne compte plus
   const before = apps.find((a) => a.name === body.name);
   // nom déjà pris par une app qui marche : on le dit tout de suite, le formulaire reste rempli
   if (before && !before.installError) { toast(`« ${body.name} » existe déjà : choisissez un autre nom`, true); return; }
+  if (body.image || body.containerBuild) body = { ...body, fresh: await askFresh(body.name) };
   const html = btn.innerHTML; btn.disabled = true; btn.innerHTML = ic('loader', 'spin');
   let settled = false; let result = null; let error = null;
   const req = api('POST', '/api/apps', body).then((r) => { result = r; }, (e) => { error = e; }).finally(() => { settled = true; });
@@ -3332,7 +3340,7 @@ async function openCatalog() {
       <button class="btn primary block" id="cGo" style="margin-top:14px">${ic('pull')}Installer</button>
       <button class="btn ghost block" id="cBack" style="margin-top:6px">${ic('back')}Catalogue</button>`, { icon: `<span class="av ct">${ic('star')}</span>`, sub: x.category });
     $('#cBack', d).onclick = openCatalog;
-    $('#cGo', d).onclick = (ev) => act(ev.currentTarget, () => api('POST', `/api/catalog/${enc(x.id)}/install`, { name: $('#cName', d).value.trim(), env: { PACKAGES: $('#cPkgs', d) ? $('#cPkgs', d).value.trim() : '', DESKTOP_APP: $('#cApp', d) ? $('#cApp', d).value.trim() : '' } }), 'Installation lancée')
+    $('#cGo', d).onclick = (ev) => act(ev.currentTarget, async () => api('POST', `/api/catalog/${enc(x.id)}/install`, { fresh: await askFresh($('#cName', d).value.trim(), x.kind === 'stack'), name: $('#cName', d).value.trim(), env: { PACKAGES: $('#cPkgs', d) ? $('#cPkgs', d).value.trim() : '', DESKTOP_APP: $('#cApp', d) ? $('#cApp', d).value.trim() : '' } }), 'Installation lancée')
       .then(async (r) => { if (!r) return; apps = await api('GET', '/api/apps').catch(() => apps); if (r.kind === 'stack') openStack(r.stack.name); else openApp(r.app.name, 'logs'); });
   };
 }
@@ -3396,9 +3404,51 @@ function openAddStack(prefill = '') {
     // mots de passe laissés vides : générés
     const all = { ...vars };
     b.querySelectorAll('[data-var]').forEach((inp) => { if (!inp.value && /PASS|SECRET|TOKEN|KEY/i.test(inp.dataset.var)) all[inp.dataset.var] = Array.from(crypto.getRandomValues(new Uint8Array(18)), (x) => 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'[x % 57]).join(''); else all[inp.dataset.var] = inp.value; });
-    act(e.currentTarget, () => api('POST', '/api/stacks', mode === 'url' ? { name, url: $('#kUrl', b).value.trim(), variables: all } : { name, compose: yml.value, variables: all }), 'Stack créée : téléchargement des images…').then((r) => r && openStack(r.name));
+    act(e.currentTarget, async () => api('POST', '/api/stacks', { name, fresh: await askFresh(name, true), variables: all, ...(mode === 'url' ? { url: $('#kUrl', b).value.trim() } : { compose: yml.value }) }), 'Stack créée : téléchargement des images…').then((r) => r && openStack(r.name));
   };
   if (prefill) preview();
+}
+
+/** Résultat de la dernière mise à jour ou modification, service par service. */
+function stackResult(s) {
+  if (!s.last || Date.now() - new Date(s.last.at) > 3600000) return s.note ? `<p class="hint">${esc(s.note)}</p>` : '';
+  const t = Object.entries(s.last.results).map(([k, r]) => `<b>${esc(k)}</b> : ${r.error ? '<span class="ko">échec</span>' : r.added ? 'ajouté' : r.removed ? 'retiré' : r.updated ? 'mis à jour' : 'déjà à jour'}`);
+  return `<p class="hint" id="kLast" style="margin:10px 2px 0">${t.length ? t.join(' · ') : 'Rien à changer.'}${s.last.label === 'mise à jour' && Object.values(s.last.results).some((r) => r.same) ? '<br>Pour passer à une autre version, changez l’étiquette de l’image (ex. <code>mariadb:11</code>) dans le fichier.' : ''}${s.note ? `<br>${esc(s.note)}` : ''}</p>`;
+}
+const stackDraft = {}; // modifications pas encore appliquées, gardées si la feuille se ferme
+/** Modifie le docker-compose.yml d'une stack, avec l'aperçu de ce qui va changer. */
+function editStack(s) {
+  const name = s.name; const u = '/api/stacks/' + enc(name);
+  let text = stackDraft[name] ?? s.compose; const vars = {}; let t = null; let seq = 0; let ed = null;
+  const secret = (k) => /PASS|SECRET|TOKEN|KEY/i.test(k);
+  const names = Object.keys(s.variables || {});
+  const field = (k, ph) => `<div class="row" style="margin-bottom:6px;align-items:center"><code style="flex:0 0 40%;overflow:hidden;text-overflow:ellipsis">${esc(k)}</code><input data-var="${esc(k)}" class="grow" value="${esc(vars[k] || '')}" ${secret(k) ? 'type="password"' : ''} placeholder="${ph}" autocomplete="off"></div>`;
+  const b = sheet(name, `<div class="ed" id="yBox" style="height:44vh"><textarea id="yTxt" spellcheck="false" autocapitalize="off" autocorrect="off" wrap="off"></textarea></div>
+    ${names.length ? `<details style="margin-top:10px"><summary class="hint" style="cursor:pointer">Variables (${names.length})</summary><div style="margin-top:8px">${names.map((k) => field(k, 'inchangée')).join('')}</div></details>` : ''}
+    <div id="yNew"></div><div id="yPrev"></div>
+    <button class="btn primary block" id="yGo" style="margin-top:12px" disabled>${ic('check')}Appliquer</button>
+    <button class="btn ghost block" id="yBack" style="margin-top:6px">${ic('back')}Retour</button>
+    <p class="hint">Seuls les services modifiés sont recréés. Les données (volumes) sont gardées.</p>`, { icon: `<span class="av ct">${ic('layers')}</span>`, sub: 'docker-compose.yml' });
+  const box = $('#yPrev', b); const go = $('#yGo', b); let asked = '';
+  const preview = async () => {
+    const mine = ++seq;
+    let r; try { r = await api('POST', u + '/preview', { compose: text, variables: vars }); } catch (e) { if (mine === seq) { box.innerHTML = `<p class="hint err" style="margin-top:8px">${esc(e.message)}</p>`; go.disabled = true; } return; }
+    if (mine !== seq || !b.isConnected) return;
+    const need = r.missing.filter((k) => !vars[k]); const want = [...new Set([...Object.keys(vars).filter((k) => !names.includes(k)), ...r.missing])];
+    if (want.join() !== asked) { asked = want.join(); $('#yNew', b).innerHTML = want.length ? `<div class="section">Variables à renseigner</div>${want.map((k) => field(k, '')).join('')}` : ''; }
+    const list = [...r.services.filter((x) => x.state !== 'same').map((x) => [x.service, x.state === 'added' ? 'ajouté' : `modifié (${x.what.join(', ')})`]), ...r.removed.map((x) => [x, '<span class="ko">retiré</span>, ses données sont gardées'])];
+    box.innerHTML = `<div class="section">Ce qui va changer</div>${list.length ? `<div class="card" style="padding:4px 16px">${list.map(([k, v]) => `<div class="share"><div class="grow"><div class="title">${esc(k)}</div><div class="sub">${v.startsWith('<') ? v : esc(v)}</div></div></div>`).join('')}</div>` : `<p class="hint">${text === s.compose ? 'Rien pour l’instant : modifiez le fichier ci-dessus.' : 'Aucun service à recréer.'}</p>`}
+      ${r.warnings.length ? `<div class="card warnbox" style="margin-top:10px"><p class="hint" style="margin:0">${r.warnings.map(esc).join('<br>')}</p></div>` : ''}`;
+    go.disabled = need.length > 0 || (!list.length && text === s.compose && !Object.keys(vars).length);
+  };
+  const later = () => { clearTimeout(t); go.disabled = true; t = setTimeout(preview, 500); };
+  const changed = (v) => { text = v; if (v === s.compose) delete stackDraft[name]; else stackDraft[name] = v; later(); };
+  b.addEventListener('input', (e) => { const k = e.target.dataset.var; if (!k) return; if (e.target.value) vars[k] = e.target.value; else delete vars[k]; later(); });
+  const ta = $('#yTxt', b); ta.value = text; ta.oninput = () => changed(ta.value);
+  loadEditor().then((lib) => { if (!b.isConnected) return; $('#yBox', b).innerHTML = ''; ed = lib.create($('#yBox', b), { doc: text, filename: 'docker-compose.yml', dark: isDark(), wrap: false, onChange: changed, onCursor() {}, onSave() { if (!go.disabled) go.click(); } }); }).catch(() => {});
+  $('#yBack', b).onclick = () => { if (stackDraft[name] !== undefined && !confirm('Abandonner les modifications ?')) return; delete stackDraft[name]; if (ed) ed.destroy(); openStack(name); };
+  go.onclick = (e) => act(e.currentTarget, () => api('PUT', u, { compose: text, variables: vars }), 'Modification en cours…').then((r) => { if (!r) return; delete stackDraft[name]; if (ed) ed.destroy(); openStack(name); });
+  preview();
 }
 
 async function openStack(name) {
@@ -3406,20 +3456,23 @@ async function openStack(name) {
   const u = '/api/stacks/' + enc(name);
   const draw = async () => {
     let s; try { s = await api('GET', u); } catch (e) { b.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; if (b.isConnected) clearInterval(dlgTimer); return; }
-    if (!dlg.open || $('#dlgT').textContent !== name) return;
+    if (!b.isConnected || !dlg.open) return;
     const busy = s.state !== 'ready' && s.state !== 'error';
     $('#dlgS').textContent = busy ? s.state + '…' : `${s.running}/${s.total} en ligne`; $('#dlgS').hidden = false;
-    b.innerHTML = `${s.state === 'error' ? `<div class="card errbox"><b>Erreur</b><p class="hint" style="margin:6px 0 0">${esc(s.error)}</p></div>` : ''}
+    b.innerHTML = `${s.error && !busy ? `<div class="card errbox"><b>Erreur</b><p class="hint" style="margin:6px 0 0;white-space:pre-line">${esc(s.error)}</p></div>` : ''}
       <div class="actions"><button class="btn go" data-a="start" ${busy ? 'disabled' : ''}>${ic('play')}Démarrer</button><button class="btn" data-a="stop" ${busy ? 'disabled' : ''}>${ic('stop')}Arrêter</button>
-        <button class="btn" data-a="restart" ${busy ? 'disabled' : ''}>${ic('restart')}Redémarrer</button><button class="btn" data-a="update" ${busy ? 'disabled' : ''}>${ic('pull')}Mettre à jour les images</button></div>
+        <button class="btn" data-a="restart" ${busy ? 'disabled' : ''}>${ic('restart')}Redémarrer</button><button class="btn" data-a="update" ${busy ? 'disabled' : ''}>${ic('pull')}Mettre à jour</button></div>
+      <button class="btn block" id="kEdit" style="margin-top:8px" ${busy ? 'disabled' : ''}>${ic('code')}Modifier le docker-compose.yml</button>
+      ${busy ? '' : stackResult(s)}
       <div class="section">Services</div>
       <div class="list">${s.services.map((x) => `<div class="item" data-n="${esc(x.app)}" ${x.missing ? 'style="opacity:.5;cursor:default"' : ''}><span class="av ct">${ic('layers')}<span class="dot ${esc(x.status === 'failed' ? 'crashed' : x.status || '')}"></span></span>
         <div class="grow"><div class="title">${esc(x.service)}</div><div class="sub">${x.missing ? 'supprimé' : esc(x.busy ? x.busy + '…' : STACK_STATE[x.status] || x.status)}${(x.ports || []).length ? ' · ' + x.ports.map((p) => ':' + p.port).join(' ') : ''}${x.stats ? ` · ${x.stats.cpu} % · ${Math.round(x.stats.rssMb)} Mo` : ''}</div><div class="sub k">${esc(x.image || '')}</div></div>
         ${(x.ports || []).find((p) => p.web) ? `<a class="toggle go" href="${portUrl(x.ports.find((p) => p.web))}" target="_blank" rel="noopener" aria-label="Ouvrir">${ic('ext')}</a>` : ''}</div>`).join('')}</div>
       ${s.warnings.length ? `<div class="card warnbox" style="margin-top:12px"><b>Adapté au téléphone</b><p class="hint" style="margin:6px 0 0">${s.warnings.map(esc).join('<br>')}</p></div>` : ''}
-      <details style="margin-top:12px"><summary class="hint" style="cursor:pointer">docker-compose.yml</summary><pre style="height:auto;max-height:320px;font-size:11.5px">${esc(s.compose)}</pre></details>
-      <div class="actions" style="margin-top:16px"><button class="btn sm danger" id="kDel">Supprimer la stack</button></div>`;
-    b.querySelectorAll('[data-a]').forEach((x) => { x.onclick = (e) => act(e.currentTarget, () => api('POST', `${u}/${x.dataset.a}`), { start: 'Stack démarrée', stop: 'Stack arrêtée', restart: 'Stack redémarrée', update: 'Images vérifiées' }[x.dataset.a]).then(draw); });
+      <div class="actions" style="margin-top:16px"><button class="btn sm" id="kForce" ${busy ? 'disabled' : ''}>${ic('restart')}Tout reconstruire</button><button class="btn sm danger" id="kDel">Supprimer la stack</button></div>`;
+    $('#kEdit', b).onclick = () => editStack(s);
+    $('#kForce', b).onclick = (e) => { if (confirm(`Recréer tous les conteneurs de « ${name} » à partir de leurs images ?\n\nLes données (volumes) et les réglages sont gardés.`)) act(e.currentTarget, () => api('POST', u + '/update', { force: true }), 'Reconstruction lancée').then(draw); };
+    b.querySelectorAll('[data-a]').forEach((x) => { x.onclick = (e) => act(e.currentTarget, () => api('POST', `${u}/${x.dataset.a}`), { start: 'Stack démarrée', stop: 'Stack arrêtée', restart: 'Stack redémarrée', update: 'Mise à jour lancée' }[x.dataset.a]).then(draw); });
     b.querySelectorAll('.item[data-n]').forEach((x) => { x.onclick = (e) => { if (e.target.closest('a')) return; if (apps.some((a) => a.name === x.dataset.n)) openApp(x.dataset.n); }; });
     $('#kDel', b).onclick = async (e) => {
       if (!confirm(`Supprimer la stack « ${name} » et ses ${s.total} conteneur(s) ?`)) return;

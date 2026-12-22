@@ -10,6 +10,9 @@ Les nouveautés de chaque version de StackDroid. L'app les affiche une fois apr�
 - **Partage** : le Wi-Fi et Internet s'activent app par app au même endroit, avec l'adresse à copier.
 - **Fiche d'une app allégée** : Logs, Fichiers, Réglages et Plus. Dans les réglages, l'essentiel d'abord, le reste dans des sections à ouvrir.
 - **Ajouter** ne pose plus qu'une question : une app toute prête, mon code, ou une image Docker.
+- **Stacks : le docker-compose.yml se modifie.** L'aperçu montre ce qui va changer ; seuls les services touchés sont recréés, et les données sont toujours gardées, même si un volume est partagé ou un service renommé.
+- **Stacks : la mise à jour fonctionne vraiment.** Le fichier est relu, les images publiées à nouveau sont retéléchargées, les services construits sur le téléphone sont reconstruits, et le résultat (ou l'erreur) s'affiche service par service. **Tout reconstruire** recrée tous les conteneurs.
+- **Un nom supprimé est libre tout de suite**, pour une app comme pour une stack, même supprimée en pleine installation. S'il reste d'anciennes données, StackDroid demande s'il faut les reprendre ou repartir de zéro (elles sont alors mises de côté, pas effacées).
 - **La liste des apps ne se perd plus** si le téléphone s'éteint pendant un enregistrement : la dernière bonne copie est reprise, et le fichier abîmé est gardé.
 - **Les sauvegardes restaurent tout** : tâches planifiées, batterie, débogage, source du projet, secrets et stacks étaient oubliés.
 - **Redémarrage automatique** : une app dont la relance échoue est marquée « plantée » au lieu de rester « redémarrage » pour toujours, et une commande introuvable ne laisse plus un état faux.

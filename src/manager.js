@@ -240,12 +240,16 @@ class Manager {
    * conteneur garde ses volumes (réutilisés, comme les volumes nommés de Docker), le reste est
    * déplacé dans ~/.droidnode/deleted. Refus seulement si une app enregistrée utilise ce dossier.
    */
-  async freeAppDir(name, target, { container = false } = {}) {
+  async freeAppDir(name, target, { container = false, fresh = false } = {}) {
     if (this.cleanups[name]) await this.cleanups[name].catch(() => {});
     if (!fs.existsSync(target)) return;
-    const inside = (a, b) => a === b || a.startsWith(b + path.sep);
-    const user = Object.values(this.apps).find((a) => a.dir && (inside(a.dir, target) || inside(target, a.dir)));
-    if (user) throw Object.assign(new Error(`Le dossier ${target} est utilisé par l'app « ${user.name} »`), { status: 409 });
+    this.checkDirFree(name, target);
+    // repartir de zéro : les anciennes données sont mises de côté, jamais effacées
+    if (container && fresh) {
+      this.clearContainerDir(target);
+      if (fs.existsSync(target)) logger.info(name, `Anciennes données mises de côté dans ${this.stashDir(name, target)}`);
+      return;
+    }
     const entries = fs.readdirSync(target);
     if (container && (entries.includes('rootfs') || entries.every((x) => ['volumes', '.droidnode', 'src'].includes(x)))) {
       this.clearContainerDir(target);
@@ -255,6 +259,11 @@ class Manager {
     if (!entries.length) { fs.rmSync(target, { recursive: true, force: true }); return; }
     const kept = this.stashDir(name, target);
     logger.warn(name, `Ancien dossier ${target} déplacé dans ${kept}`);
+  }
+  checkDirFree(name, target) {
+    const inside = (a, b) => a === b || a.startsWith(b + path.sep);
+    const user = Object.values(this.apps).find((a) => a.name !== name && a.dir && (inside(a.dir, target) || inside(target, a.dir)));
+    if (user) throw Object.assign(new Error(`Le dossier ${target} est utilisé par l'app « ${user.name} »`), { status: 409 });
   }
   /** Déplace un dossier dans ~/.droidnode/deleted/<nom>-<date> et retourne le nouveau chemin. */
   stashDir(name, dir) {
@@ -267,10 +276,19 @@ class Manager {
     }
     return dest;
   }
+  /** Données (volumes) laissées par un conteneur supprimé sous ce nom : reprises par défaut par le prochain. */
+  leftovers(name) {
+    if (this.apps[name] || this.cleanups[name]) return false;
+    try { const v = path.join(APPS_DIR, name, 'volumes'); return fs.readdirSync(v).some((x) => { const p = path.join(v, x); return !fs.statSync(p).isDirectory() || fs.readdirSync(p).length > 0; }); } catch (_) { return false; }
+  }
   /** Dossier d'un conteneur : tout est effacé sauf volumes/ (le rootfs se recrée depuis l'image). */
   clearContainerDir(dir) {
     if (!fs.existsSync(dir)) return;
-    for (const x of fs.readdirSync(dir)) if (x !== 'volumes') containers.rmrf(path.join(dir, x));
+    for (const x of fs.readdirSync(dir)) {
+      if (x === 'volumes') continue;
+      // reste ineffaçable : mis de côté, il ne doit pas bloquer le nom
+      try { containers.rmrf(path.join(dir, x)); } catch (e) { logger.warn(path.basename(dir), `${x} mis de côté (${e.code || e.message}) : ${this.stashDir(`${path.basename(dir)}-${x}`, path.join(dir, x))}`); }
+    }
     const vol = path.join(dir, 'volumes');
     if (!fs.existsSync(vol) || !fs.readdirSync(vol).length) containers.rmrf(dir);
   }
@@ -362,20 +380,20 @@ class Manager {
     const source = this.sourceFrom(opts);
     if (!repo && !dir && !opts.template && !source) throw Object.assign(new Error('Il faut une URL Git (repo), une archive, un paquet npm, un dossier ou un modèle'), { status: 400 });
 
-    let target;
-    if (source) {
+    // Le dossier est libéré une fois l'app enregistrée : si l'ancienne app du même nom finit encore de
+    // s'effacer (supprimée pendant une longue installation), la nouvelle est déjà visible et attend.
+    let target; let prepare = null;
+    if (source || repo) {
       target = path.join(APPS_DIR, name);
-      await this.freeAppDir(name, target);
-    } else if (opts.template && !repo && !dir) {
+      this.checkDirFree(name, target);
+      prepare = () => this.freeAppDir(name, target);
+    } else if (opts.template && !dir) {
       target = path.join(APPS_DIR, name);
       await this.freeAppDir(name, target);
       const t = this.createFromTemplate(opts.template, name, target);
       if (t.env && !opts.env) opts.env = { ...t.env };
       if (t.healthPath && opts.healthPath === undefined) opts.healthPath = t.healthPath;
       if (t.secrets) opts.requiredSecrets = t.secrets;
-    } else if (repo) {
-      target = path.join(APPS_DIR, name);
-      await this.freeAppDir(name, target);
     } else {
       target = path.resolve(dir);
       if (!fs.existsSync(target)) throw Object.assign(new Error(`Dossier introuvable : ${target}`), { status: 400 });
@@ -401,7 +419,10 @@ class Manager {
 
     // En cas d'échec, l'app reste dans la liste avec ses logs et l'erreur : on peut voir
     // ce qui s'est passé, corriger les réglages et réessayer (ou la supprimer).
-    await this.withBusy(name, 'installation', () => this.setup(name, opts.install !== false));
+    await this.withBusy(name, 'installation', async () => {
+      try { if (prepare) await prepare(); } catch (e) { record.installError = e.message; this.save(); throw e; }
+      if (this.apps[name] === record) await this.setup(name, opts.install !== false);
+    });
     if (this.apps[name] !== record) throw Object.assign(new Error(`L'app « ${name} » a été supprimée pendant son installation`), { status: 409 });
     this.scheduleAutoUpdate(name);
     this.scheduleSync(name);
@@ -1562,12 +1583,12 @@ class Manager {
     const { name } = opts;
     if (!containers.available()) throw Object.assign(new Error('Conteneurs indisponibles sur cet appareil (proot introuvable)'), { status: 503 });
     const build = opts.containerBuild ? this.normalizeBuild(opts.containerBuild) : null;
-    const ref = build ? { name: build.repo ? `git:${build.repo.replace(/^https:\/\//, '').replace(/\.git$/, '')}${build.branch ? '#' + build.branch : ''}` : `build:${path.basename(build.dockerfile.includes('/') ? path.dirname(build.dockerfile) : build.dir)}` } : containers.parseRef(opts.image);
+    const ref = build ? { name: this.buildRef(build) } : containers.parseRef(opts.image);
     const target = path.join(APPS_DIR, name);
     // volumes d'une sauvegarde restaurée ou d'un conteneur supprimé du même nom : réutilisés
-    await this.freeAppDir(name, target, { container: true });
+    this.checkDirFree(name, target);
     const lines = (v) => (Array.isArray(v) ? v : String(v || '').split('\n')).map((x) => String(x).trim()).filter(Boolean);
-    this.apps[name] = {
+    const record = this.apps[name] = {
       name, dir: target, kind: 'container', repo: null, branch: null, script: null, build: '', port: null,
       env: opts.env && typeof opts.env === 'object' ? opts.env : {},
       autostart: !!opts.autostart, autorestart: opts.autorestart !== false,
@@ -1587,7 +1608,11 @@ class Manager {
     };
     this.save();
     bus.changed(name);
-    await this.withBusy(name, build ? 'construction de l’image' : 'téléchargement de l’image', () => this.containerSetup(name));
+    await this.withBusy(name, build ? 'construction de l’image' : 'téléchargement de l’image', async () => {
+      try { await this.freeAppDir(name, target, { container: true, fresh: !!opts.fresh }); } catch (e) { record.installError = e.message; this.save(); throw e; }
+      if (this.apps[name] === record) await this.containerSetup(name);
+    });
+    if (this.apps[name] !== record) throw Object.assign(new Error(`Le conteneur « ${name} » a été supprimé pendant sa création`), { status: 409 });
     this.scheduleAutoUpdate(name);
     if (opts.start) await this.start(name);
     return this.view(name);
@@ -1673,6 +1698,11 @@ class Manager {
       this.event(name, 'updated', `« ${name} » : image ${c.ref} mise à jour`, { level: 'info', notify: auto });
       return { updated: true, from: (from || '').slice(7), to: info.digest.slice(7) };
     });
+  }
+
+  /** Nom affiché d'une image construite sur le téléphone. */
+  buildRef(build) {
+    return build.repo ? `git:${build.repo.replace(/^https:\/\//, '').replace(/\.git$/, '')}${build.branch ? '#' + build.branch : ''}` : `build:${path.basename(build.dockerfile.includes('/') ? path.dirname(build.dockerfile) : build.dir)}`;
   }
 
   /** Options de construction (Dockerfile) vérifiées : chemins relatifs, sans sortie du dossier source. */

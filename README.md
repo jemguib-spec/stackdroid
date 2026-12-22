@@ -321,7 +321,14 @@ dépend aient ouvert leur port).
   `cap_add`… Un port publié différent (`8085:80`) n'existe pas sur le téléphone : le service écoute
   directement sur son port (80 → 2080).
 - Chaque service reste une app à part entière (logs, terminal, santé, Wi-Fi, Internet). La stack se
-  démarre, s'arrête, se met à jour (toutes les images) et se supprime d'un geste. En ligne de commande :
+  démarre, s'arrête et se supprime d'un geste.
+- **Modifier le docker-compose.yml** (fiche de la stack, ou **Plus → Stack** d'un de ses services) : l'aperçu
+  montre les services ajoutés, modifiés ou retirés ; eux seuls sont touchés, les images sont vérifiées avant,
+  et les données (volumes) sont toujours gardées.
+- **Mettre à jour** relit le fichier (git pull si la stack vient d'un dépôt), retélécharge les images publiées
+  à nouveau et reconstruit les services `build:`. Une étiquette fixe (`mariadb:11.4.2`) ne bouge jamais :
+  changez-la dans le fichier. **Tout reconstruire** recrée tous les conteneurs.
+- Supprimée sans ses données, une stack recréée sous le même nom propose de les reprendre. En ligne de commande :
   `stackdroid stack up monsite --file docker-compose.yml --var DB_PASSWORD=…`, `stackdroid stack ls`.
 
 ## Activité, santé et notifications

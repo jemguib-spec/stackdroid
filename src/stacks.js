@@ -15,9 +15,10 @@
 const fs = require('fs');
 const path = require('path');
 const YAML = require('yaml');
-const { HOME, writeJson } = require('./paths');
+const { HOME, APPS_DIR, writeJson } = require('./paths');
 const log = require('./logger');
 const bus = require('./events');
+const containers = require('./containers');
 
 const FILE = path.join(HOME, 'stacks.json');
 const STACKS_DIR = path.join(HOME, 'stacks');
@@ -116,6 +117,8 @@ function parse(text, { vars = {}, name = 'stack', dir = null } = {}) {
       if (src && !/^[./~]/.test(src) && String(v).includes(':')) useCount[src] = (useCount[src] || 0) + 1;
     }
   }
+  // où vit un volume nommé : partagé dans la stack (via), ou dans le conteneur qui l'utilise (via null)
+  const sharedDir = (src) => path.join(root, 'volumes', src.replace(/[^\w.-]/g, '_'));
   const services = {}; const allNames = [];
   for (const [svcName, raw] of Object.entries(doc.services)) {
     if (!SERVICE_RE.test(svcName)) throw bad(`Nom de service invalide : ${svcName}`);
@@ -142,7 +145,7 @@ function parse(text, { vars = {}, name = 'stack', dir = null } = {}) {
     const ports = (s.ports || []).map(portOf).filter((p) => p.target && !p.udp);
     if ((s.ports || []).map(portOf).some((p) => p.udp)) warnings.push(`${svcName} : ports UDP non relayés`);
     for (const p of ports) if (p.published && p.published !== p.target) warnings.push(`${svcName} : le port ${p.published} publié n'existe pas sur le téléphone (réseau partagé) : le service écoute directement sur ${p.target}${p.target < 1024 ? ` (${p.target + 2000} sur Android)` : ''}`);
-    const volumes = [];
+    const volumes = []; const named = [];
     for (const v of s.volumes || []) {
       let src; let dst;
       if (typeof v === 'object') { src = v.source || null; dst = v.target; } else {
@@ -154,8 +157,8 @@ function parse(text, { vars = {}, name = 'stack', dir = null } = {}) {
       else if (/^\.{1,2}(\/|$)/.test(src)) volumes.push(`${path.resolve(root, src)}:${dst}`);
       else if (src.startsWith('/')) volumes.push(`${src}:${dst}`);
       else if (src.startsWith('~')) warnings.push(`${svcName} : volume ${src} ignoré (dossier personnel)`);
-      else if (useCount[src] > 1) volumes.push(`${path.join(root, 'volumes', src.replace(/[^\w.-]/g, '_'))}:${dst}`);
-      else volumes.push(dst);
+      else if (useCount[src] > 1) { volumes.push(`${sharedDir(src)}:${dst}`); named.push({ src, dst, via: sharedDir(src) }); }
+      else { volumes.push(dst); named.push({ src, dst, via: null }); }
     }
     const aliases = [svcName, s.hostname, s.container_name].filter((x) => x && /^[\w.-]+$/.test(x));
     allNames.push(...aliases);
@@ -165,7 +168,7 @@ function parse(text, { vars = {}, name = 'stack', dir = null } = {}) {
     }
     services[svcName] = {
       service: svcName, image: s.image ? String(s.image) : null, build, port: ports[0] ? ports[0].target : null, ports: ports.map((p) => p.target),
-      env: envOf(s.environment, vars), volumes, cmd: joinArgs(s.command), entrypoint: joinArgs(s.entrypoint),
+      env: envOf(s.environment, vars), volumes, named, cmd: joinArgs(s.command), entrypoint: joinArgs(s.entrypoint),
       user: s.user != null ? String(s.user) : null, workdir: s.working_dir || null, dependsOn: dependsOf(s.depends_on),
       autorestart: !(s.restart === 'no' || s.restart === false), hosts,
     };
@@ -181,6 +184,10 @@ function parse(text, { vars = {}, name = 'stack', dir = null } = {}) {
 }
 
 const appName = (stack, svc) => `${stack}-${svc}`.slice(0, 64);
+// champs d'un service dont un changement demande de le modifier (les noms des voisins s'appliquent à chaud)
+const FIELDS = { image: 'image', build: 'construction', port: 'port', env: 'variables', volumes: 'volumes', cmd: 'commande', entrypoint: 'commande', user: 'utilisateur', workdir: 'dossier', hosts: 'hôtes', autorestart: 'redémarrage' };
+const stable = (v) => JSON.stringify(v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v ?? null);
+const filled = (d) => { try { return fs.readdirSync(d).length > 0; } catch (_) { return false; } };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 class Stacks {
@@ -189,6 +196,7 @@ class Stacks {
     this.stacks = {};
     try { this.stacks = JSON.parse(fs.readFileSync(FILE, 'utf8')).stacks || {}; } catch (_) { /* aucune */ }
     this.busy = {};
+    this.work = {}; // opération de fond en cours, par stack
   }
   save() { fs.mkdirSync(HOME, { recursive: true }); writeJson(FILE, { stacks: this.stacks }); }
   get(name) {
@@ -208,10 +216,17 @@ class Stacks {
     const running = services.filter((x) => x.status === 'running').length;
     return {
       name, createdAt: s.createdAt, services, running, total: services.length, state: this.busy[name] || s.state || 'ready', error: s.error || null,
-      warnings: s.warnings || [], git: s.git ? { repo: s.git.repo, branch: s.git.branch, file: s.git.file, commit: s.git.commit } : null, variables: Object.fromEntries(Object.keys(s.variables || {}).map((k) => [k, MASK])), compose: s.compose, catalog: s.catalog || null,
+      warnings: s.warnings || [], git: s.git ? { repo: s.git.repo, branch: s.git.branch, file: s.git.file, commit: s.git.commit } : null, variables: Object.fromEntries(Object.keys(s.variables || {}).map((k) => [k, MASK])), compose: s.compose, catalog: s.catalog || null, last: s.last || null, note: s.note || null,
     };
   }
   list() { return Object.keys(this.stacks).sort().map((n) => this.view(n)); }
+  /** Données laissées par une stack supprimée sous ce nom ? */
+  leftovers(name) {
+    if (!NAME_RE.test(name) || this.stacks[name]) return false;
+    const shared = path.join(STACKS_DIR, name, 'volumes');
+    if (filled(shared) && fs.readdirSync(shared).some((x) => filled(path.join(shared, x)))) return true;
+    try { return fs.readdirSync(APPS_DIR).some((d) => d.startsWith(`${name}-`) && this.manager.leftovers(d)); } catch (_) { return false; }
+  }
   /** Stack d'une app (ou null). */
   of(app) { const a = this.manager.apps[app]; return a && a.stack && this.stacks[a.stack] ? a.stack : null; }
 
@@ -220,9 +235,11 @@ class Stacks {
    * repo (+ branch, file) : le dépôt Git est cloné dans stacks/<nom>/src, son fichier compose est lu et
    * les services « build: » sont construits sur le téléphone à partir de leur Dockerfile.
    */
-  async create({ name, compose, variables = {}, start = true, catalog = null, repo = null, branch = null, file = null } = {}) {
+  async create({ name, compose, variables = {}, start = true, catalog = null, repo = null, branch = null, file = null, fresh = false } = {}) {
     if (!NAME_RE.test(name || '')) throw bad('Nom de stack invalide (lettres, chiffres, . _ -, 41 caractères au plus)');
-    if (this.stacks[name]) throw Object.assign(new Error(`La stack « ${name} » existe déjà`), { status: 409 });
+    // une stack dont tous les conteneurs ont été supprimés un par un ne garde pas son nom
+    const old = this.stacks[name];
+    if (old && (this.busy[name] || Object.values(this.manager.apps).some((a) => a.stack === name))) throw Object.assign(new Error(`La stack « ${name} » existe déjà`), { status: 409 });
     const vars = Object.fromEntries(Object.entries(variables || {}).map(([k, v]) => [k, String(v)]));
     const dir = path.join(STACKS_DIR, name);
     let composeDir = null; let git = null;
@@ -250,8 +267,12 @@ class Stacks {
       if (plan.missing.length) throw bad(`Variable(s) à renseigner : ${plan.missing.join(', ')}`);
       for (const svc of plan.order) {
         const app = appName(name, svc);
-        if (this.manager.apps[app]) throw Object.assign(new Error(`Une app « ${app} » existe déjà : choisissez un autre nom de stack`), { status: 409 });
+        const a = this.manager.apps[app];
+        // conteneur resté d'une stack supprimée du même nom : remplacé (ses données sont gardées)
+        if (a && a.stack === name && !this.stacks[name]) { log.info('stacks', `Reste de l'ancienne stack « ${name} » : ${app} remplacé`); await this.manager.remove(app, false); continue; }
+        if (a) throw Object.assign(new Error(`Une app « ${app} » existe déjà : choisissez un autre nom de stack`), { status: 409 });
       }
+      if (fresh && filled(path.join(dir, 'volumes'))) this.manager.stashDir(`${name}-volumes`, path.join(dir, 'volumes'));
     } catch (e) {
       if (git) fs.rmSync(path.join(dir, 'src'), { recursive: true, force: true });
       throw e;
@@ -263,45 +284,248 @@ class Stacks {
     log.info('stacks', `Stack « ${name} » : ${plan.order.length} service(s) (${plan.order.join(', ')})`);
     bus.changed('*');
     // téléchargement des images et création des conteneurs : en arrière-plan (peut prendre des minutes)
-    this.creating = (async () => {
-      const st = this.stacks[name];
+    const st = this.stacks[name]; st.applied = {};
+    this.busy[name] = 'création';
+    const gone = () => this.stacks[name] !== st; // supprimée pendant sa création : on s'arrête là
+    const work = this.creating = this.work[name] = (async () => {
       try {
         for (const svc of plan.order) {
+          if (gone()) return;
           const p = plan.services[svc];
           this.busy[name] = `création de ${svc}`; bus.changed('*');
-          await this.manager.add({
-            name: appName(name, svc), ...(p.build ? { containerBuild: p.build } : { image: p.image }), port: p.port, env: p.env, volumes: p.volumes, cmd: p.cmd, entrypoint: p.entrypoint, user: p.user,
-            autostart: true, autorestart: p.autorestart, start: false, stack: name, service: svc, aliases: p.aliases, hosts: p.hosts, workdir: p.workdir,
-          });
+          await this.addService(name, p, fresh);
+          if (gone()) return;
+          st.applied[svc] = p; this.save();
         }
         delete this.busy[name];
         st.state = 'ready'; delete st.error; this.save();
+        delete this.work[name]; // créée : on peut déjà l'arrêter pendant qu'elle démarre
         if (start) await this.start(name);
       } catch (e) {
+        if (gone()) return;
         delete this.busy[name];
         st.state = 'error'; st.error = e.message; this.save();
         log.error('stacks', `Stack « ${name} » : ${e.message}`);
       }
       bus.changed('*');
-    })();
+    })().finally(() => { if (this.work[name] === work) delete this.work[name]; });
     return this.view(name);
+  }
+  addService(name, p, fresh = false) {
+    return this.manager.add({
+      name: appName(name, p.service), ...(p.build ? { containerBuild: p.build } : { image: p.image }), port: p.port, env: { ...p.env }, volumes: [...p.volumes], cmd: p.cmd, entrypoint: p.entrypoint, user: p.user,
+      autostart: true, autorestart: p.autorestart, start: false, stack: name, service: p.service, aliases: p.aliases, hosts: p.hosts, workdir: p.workdir, fresh,
+    });
+  }
+
+  // ---------- modification du fichier compose ----------
+  /** Ce qui est réellement en place, service par service (stack d'avant la 1.10 : d'après son fichier). */
+  appliedOf(name) {
+    const s = this.get(name);
+    if (s.applied) return s.applied;
+    let plan; try { plan = parse(s.compose, { vars: s.variables, name, dir: s.dir || null }); } catch (_) { return {}; }
+    return Object.fromEntries(Object.entries(plan.services).filter(([svc]) => this.manager.apps[appName(name, svc)]));
+  }
+  /** Compare un fichier compose à ce qui est en place : { plan, vars, added, changed: {service: [champs]}, removed }. */
+  diff(name, compose, variables = {}) {
+    const s = this.get(name); const m = this.manager;
+    const vars = { ...(s.variables || {}) };
+    for (const [k, v] of Object.entries(variables)) if (v !== MASK) vars[k] = String(v ?? '');
+    const plan = parse(compose, { vars, name, dir: s.dir || null });
+    const applied = this.appliedOf(name);
+    const added = []; const changed = {}; const seen = {};
+    for (const svc of plan.order) {
+      const app = appName(name, svc); const a = m.apps[app];
+      if (seen[app]) throw bad(`« ${seen[app]} » et « ${svc} » donnent le même nom de conteneur (trop long) : raccourcissez-les`);
+      seen[app] = svc;
+      if (!a) { added.push(svc); continue; }
+      if (a.stack !== name) throw Object.assign(new Error(`Une app « ${app} » existe déjà : renommez le service « ${svc} »`), { status: 409 });
+      const p = plan.services[svc]; const o = applied[svc];
+      const f = Object.keys(FIELDS).filter((k) => !o || stable(o[k]) !== stable(p[k]));
+      if (a.installError || !a.container.image) f.push('install');
+      if (f.length) changed[svc] = f;
+    }
+    const removed = Object.values(m.apps).filter((a) => a.stack === name && !seen[a.name]).map((a) => a.service || a.name);
+    return { plan, vars, added, changed, removed };
+  }
+  /** Aperçu d'une modification, sans rien toucher. */
+  preview(name, { compose, variables = {} } = {}) {
+    const { plan, added, changed, removed } = this.diff(name, compose, variables);
+    return {
+      missing: plan.missing, warnings: plan.warnings, removed,
+      services: plan.order.map((svc) => ({
+        service: svc, image: plan.services[svc].image, state: added.includes(svc) ? 'added' : changed[svc] ? 'changed' : 'same',
+        what: [...new Set((changed[svc] || []).map((k) => FIELDS[k] || 'installation à refaire'))],
+      })),
+    };
+  }
+  /** Tâche de fond sur une stack : une seule à la fois, résultat gardé dans last. */
+  background(name, label, fn) {
+    const s = this.get(name);
+    this.busy[name] = label; s.pending = true; delete s.error; delete s.last; delete s.note; this.save(); bus.changed('*');
+    const gone = () => this.stacks[name] !== s;
+    const work = this.work[name] = (async () => {
+      const results = {};
+      let error = null;
+      try { await fn(results, gone); } catch (e) { error = e.message; }
+      if (gone()) return;
+      delete this.busy[name]; delete s.pending;
+      const failed = Object.entries(results).filter(([, r]) => r.error);
+      if (!error && failed.length) error = failed.map(([k, r]) => `${k} : ${r.error}`).join('\n');
+      if (error) { s.error = error; log.error('stacks', `Stack « ${name} » : ${error}`); }
+      s.state = 'ready'; s.last = { at: new Date().toISOString(), label, results };
+      this.save(); bus.changed('*');
+    })().finally(() => { if (this.work[name] === work) delete this.work[name]; });
+    return this.view(name);
+  }
+  free(name) { this.get(name); if (this.busy[name] || this.work[name]) throw Object.assign(new Error(`Opération déjà en cours : ${this.busy[name] || 'stack occupée'}`), { status: 409 }); }
+
+  /**
+   * Nouveau docker-compose.yml : seuls les services ajoutés, modifiés ou retirés sont touchés. Les volumes
+   * sont toujours gardés. Les images nouvelles sont vérifiées avant : une faute de frappe ne casse rien.
+   */
+  async edit(name, { compose, variables = {}, removeApp = null } = {}) {
+    this.free(name);
+    if (!String(compose || '').trim()) throw bad('Fichier docker-compose vide');
+    const s = this.get(name);
+    const d = this.diff(name, compose, variables);
+    if (d.plan.missing.length) throw bad(`Variable(s) à renseigner : ${d.plan.missing.join(', ')}`);
+    const check = [...d.added, ...Object.keys(d.changed).filter((svc) => d.changed[svc].includes('image'))].filter((svc) => !d.plan.services[svc].build);
+    this.busy[name] = 'vérification des images'; bus.changed('*');
+    try {
+      await Promise.all(check.map((svc) => containers.inspect(d.plan.services[svc].image).catch((e) => { throw bad(`« ${svc} » : ${e.message}`); })));
+    } finally { delete this.busy[name]; bus.changed('*'); }
+    if (this.stacks[name] !== s) throw Object.assign(new Error(`Stack inconnue : ${name}`), { status: 404 });
+    const edited = String(compose) !== s.compose;
+    this.setCompose(name, compose, d);
+    if (s.git && edited) s.edited = true;
+    log.info('stacks', `Stack « ${name} » : fichier modifié (${d.added.length} ajouté(s), ${Object.keys(d.changed).length} modifié(s), ${d.removed.length} retiré(s))`);
+    return this.background(name, 'application du fichier', (results, gone) => this.apply(name, d, { results, gone, removeApp }));
+  }
+  setCompose(name, compose, d) {
+    const s = this.get(name);
+    s.applied = this.appliedOf(name);
+    Object.assign(s, { compose: String(compose), variables: d.vars, order: d.plan.order, warnings: d.plan.warnings });
+    fs.mkdirSync(path.join(STACKS_DIR, name), { recursive: true });
+    fs.writeFileSync(path.join(STACKS_DIR, name, 'docker-compose.yml'), String(compose));
+    this.save();
+  }
+
+  /** Met en place les différences calculées par diff(). */
+  async apply(name, d, { results, gone, removeApp }) {
+    const s = this.get(name); const m = this.manager; const { plan } = d;
+    const step = (t) => { this.busy[name] = t; bus.changed('*'); };
+    const status = (svc) => { const a = appName(name, svc); return m.apps[a] ? m.view(a).status : null; };
+    const wasOn = Object.fromEntries([...Object.keys(d.changed), ...d.removed].map((svc) => [svc, status(svc)]));
+    // stack arrêtée exprès : on n'allume rien
+    const up = s.state === 'error' || Object.values(m.apps).some((a) => a.stack === name && m.view(a.name).status !== 'stopped');
+    const start = new Set();
+    // un même volume nommé change de place (partagé ou non, autre chemin, service renommé) : ses données suivent
+    const at = (svc, v) => v.via || path.join(APPS_DIR, appName(name, svc), 'volumes', containers.volumeSlug(v.dst));
+    const from = {};
+    for (const [svc, p] of Object.entries(s.applied)) for (const v of p.named || []) from[v.src] = from[v.src] || at(svc, v);
+    const moves = [];
+    for (const svc of plan.order) for (const v of plan.services[svc].named) {
+      const to = at(svc, v); const o = from[v.src];
+      if (o && o !== to && !moves.some((x) => x.to === to) && filled(o)) moves.push({ src: v.src, from: o, to });
+    }
+    for (const svc of [...d.removed, ...Object.keys(d.changed).filter((x) => d.changed[x].includes('volumes'))]) {
+      if (!m.apps[appName(name, svc)]) continue;
+      step(`arrêt de ${svc}`); await m.stop(appName(name, svc));
+    }
+    for (const v of moves) {
+      if (filled(v.to)) { log.warn('stacks', `Volume ${v.src} : ${v.to} contient déjà des données, laissé tel quel`); continue; }
+      fs.rmSync(v.to, { recursive: true, force: true }); fs.mkdirSync(path.dirname(v.to), { recursive: true });
+      fs.renameSync(v.from, v.to);
+      log.info('stacks', `Volume ${v.src} déplacé avec ses données`);
+    }
+    for (const svc of d.removed) {
+      if (gone()) return;
+      step(`suppression de ${svc}`);
+      const app = appName(name, svc);
+      await (removeApp ? removeApp(app, false) : m.remove(app, false));
+      delete s.applied[svc]; results[svc] = { removed: true }; this.save();
+    }
+    for (const svc of plan.order) {
+      if (gone()) return;
+      const app = appName(name, svc); const p = plan.services[svc];
+      if (m.apps[app]) { m.apps[app].container.aliases = p.aliases; try { containers.writeHosts(m.apps[app]); } catch (_) { /* pas encore créé */ } }
+      try {
+        if (d.added.includes(svc)) {
+          step(`création de ${svc}`);
+          await this.addService(name, p);
+          results[svc] = { added: true }; if (up) start.add(svc);
+        } else if (d.changed[svc]) {
+          step(`modification de ${svc}`);
+          await this.change(name, svc, p, d.changed[svc]);
+          results[svc] = { updated: true };
+          if (up && (wasOn[svc] !== 'stopped' || d.changed[svc].includes('install'))) start.add(svc);
+        } else continue;
+        s.applied[svc] = p; this.save();
+      } catch (e) {
+        results[svc] = { error: e.message };
+        if (m.apps[app] && up && wasOn[svc] && wasOn[svc] !== 'stopped' && !m.apps[app].installError) start.add(svc);
+      }
+    }
+    m.save();
+    if (start.size && !gone()) await this.startServices(name, start);
+  }
+  /** Applique les champs modifiés à un service. Les réglages faits à la main sur ce conteneur restent. */
+  async change(name, svc, p, fields) {
+    const m = this.manager; const s = this.get(name); const app = m.apps[appName(name, svc)]; const c = app.container;
+    const o = s.applied[svc] || { env: {}, volumes: [] };
+    const before = { app: { env: app.env, autorestart: app.autorestart }, c: { ...c } };
+    const has = (k) => fields.includes(k);
+    if (has('env')) {
+      const env = { ...(app.env || {}) };
+      for (const k of Object.keys(o.env)) if (!(k in p.env)) delete env[k];
+      for (const [k, v] of Object.entries(p.env)) if (o.env[k] !== v || !(k in env)) env[k] = v;
+      app.env = env;
+    }
+    if (has('volumes')) c.volumes = [...p.volumes, ...(c.volumes || []).filter((v) => !o.volumes.includes(v) && !p.volumes.includes(v))];
+    if (has('port')) c.mainPort = p.port || null;
+    for (const k of ['cmd', 'entrypoint', 'user', 'workdir']) if (has(k)) c[k] = p[k] || null;
+    if (has('hosts')) c.hosts = p.hosts;
+    if (has('autorestart')) app.autorestart = p.autorestart;
+    if (has('image') || has('build') || has('install')) {
+      if (p.build) { c.build = m.normalizeBuild(p.build); c.ref = m.buildRef(c.build); } else { delete c.build; c.ref = containers.parseRef(p.image).name; }
+      const digest = c.image && c.image.digest;
+      try { await m.updateContainer(app.name, { force: true }); } catch (e) {
+        // image non installée : l'ancienne est toujours là, on remet ses réglages (les volumes ont pu bouger : gardés)
+        if ((c.image && c.image.digest) === digest && digest) {
+          for (const k of ['ref', 'build', 'cmd', 'entrypoint', 'user', 'workdir', 'hosts', 'mainPort']) { if (before.c[k] === undefined) delete c[k]; else c[k] = before.c[k]; }
+          Object.assign(app, before.app);
+          if (containers.ready(app)) delete app.installError;
+          if (s.applied[svc]) s.applied[svc] = { ...o, volumes: p.volumes, named: p.named };
+        }
+        m.save(); this.save();
+        throw e;
+      }
+    } else {
+      await m.stop(app.name);
+      if (has('volumes')) containers.seedVolumes(app, containers.rootfsOf(app));
+    }
+    m.save(); bus.changed(app.name);
   }
 
   /** Démarre les services dans l'ordre ; chacun attend que ses dépendances aient ouvert un port. */
   async start(name) {
-    const s = this.get(name); const m = this.manager;
+    this.get(name); if (this.work[name]) this.free(name);
     this.busy[name] = 'démarrage'; bus.changed('*');
-    try {
-      for (const svc of s.order) {
-        const app = appName(name, svc);
-        if (!m.apps[app]) continue;
-        const deps = (parse(s.compose, { vars: s.variables, name, dir: s.dir || null }).services[svc] || { dependsOn: [] }).dependsOn;
-        for (const d of deps) await this.waitReady(appName(name, d));
-        this.busy[name] = `démarrage de ${svc}`; bus.changed('*');
-        await m.start(app).catch((e) => m.sys(app, `Démarrage échoué : ${e.message}`));
-      }
-    } finally { delete this.busy[name]; bus.changed('*'); }
+    try { await this.startServices(name); } finally { delete this.busy[name]; bus.changed('*'); }
     return this.view(name);
+  }
+  async startServices(name, only = null) {
+    const s = this.get(name); const m = this.manager;
+    for (const svc of s.order) {
+      if (this.stacks[name] !== s) return;
+      const app = appName(name, svc);
+      if (!m.apps[app] || (only && !only.has(svc))) continue;
+      const deps = (parse(s.compose, { vars: s.variables, name, dir: s.dir || null }).services[svc] || { dependsOn: [] }).dependsOn;
+      for (const d of deps) await this.waitReady(appName(name, d));
+      this.busy[name] = `démarrage de ${svc}`; bus.changed('*');
+      if (m.apps[app]) await m.start(app).catch((e) => m.sys(app, `Démarrage échoué : ${e.message}`));
+    }
   }
   /** Un service est prêt quand il a ouvert un port (ou au bout de 60 s, ou s'il n'en déclare aucun). */
   async waitReady(app, timeout = Number(process.env.DROIDNODE_STACK_WAIT_MS) || 60000) {
@@ -316,7 +540,7 @@ class Stacks {
     }
   }
   async stop(name) {
-    const s = this.get(name);
+    const s = this.get(name); if (this.work[name]) this.free(name);
     this.busy[name] = 'arrêt'; bus.changed('*');
     try { for (const svc of [...s.order].reverse()) { const app = appName(name, svc); if (this.manager.apps[app]) await this.manager.stop(app).catch(() => {}); } }
     finally { delete this.busy[name]; bus.changed('*'); }
@@ -324,50 +548,80 @@ class Stacks {
   }
   async restart(name) { await this.stop(name); return this.start(name); }
   /**
-   * Met à jour les images de tous les services (conteneurs recréés, volumes gardés). Stack créée depuis
-   * Git : git pull d'abord, et les services construits sont reconstruits s'il y a un nouveau commit.
+   * Met à jour la stack en arrière-plan (volumes et réglages gardés) : fichier compose relu (git pull si
+   * elle vient d'un dépôt), images retéléchargées si une nouvelle version est publiée, services construits
+   * sur le téléphone reconstruits. force : tout est recréé, même sans nouvelle version.
    */
-  async update(name) {
-    const s = this.get(name); const out = {};
-    let changed = false;
-    if (s.git) {
-      const gitm = require('./git');
-      const src = path.join(STACKS_DIR, name, 'src');
-      try {
-        await gitm.pull(src);
-        const head = await gitm.head(src);
-        changed = head !== s.git.commit;
-        if (changed) { log.info('stacks', `Stack « ${name} » : nouveau commit ${head.slice(0, 7)}`); s.git.commit = head; this.save(); }
-      } catch (e) { out._git = { error: e.message }; }
-    }
-    for (const svc of s.order) {
-      const app = appName(name, svc);
-      const a = this.manager.apps[app];
-      if (!a) continue;
-      const built = a.container && a.container.build;
-      try { out[svc] = built && !changed ? { updated: false } : await this.manager.updateContainer(app, { force: !!built }); } catch (e) { out[svc] = { error: e.message }; }
-    }
-    return out;
+  async update(name, { force = false, removeApp = null } = {}) {
+    this.free(name);
+    const s = this.get(name); const m = this.manager;
+    return this.background(name, 'mise à jour', async (results, gone) => {
+      let compose = s.compose;
+      if (s.git) {
+        const gitm = require('./git');
+        const src = path.join(STACKS_DIR, name, 'src');
+        const file = path.join(src, s.git.file);
+        this.busy[name] = 'git pull'; bus.changed('*');
+        try {
+          const was = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
+          await gitm.pull(src);
+          s.git.commit = await gitm.head(src); this.save();
+          const now = fs.readFileSync(file, 'utf8');
+          if (!s.edited) compose = now;
+          else if (was !== now) s.note = 'Le docker-compose.yml du dépôt a changé, mais vous avez modifié le vôtre : c’est le vôtre qui est gardé.';
+        } catch (e) { results['dépôt Git'] = { error: e.message }; }
+      }
+      if (gone()) return;
+      // le fichier d'abord : services ajoutés, modifiés, retirés, ou jamais installés
+      const d = this.diff(name, compose);
+      if (d.plan.missing.length) throw new Error(`Variable(s) à renseigner : ${d.plan.missing.join(', ')} (Modifier le fichier)`);
+      this.setCompose(name, compose, d);
+      await this.apply(name, d, { results, gone, removeApp });
+      for (const svc of s.order) {
+        if (gone()) return;
+        const app = appName(name, svc); const a = m.apps[app];
+        // déjà fait à l'instant : nouvelle image installée, ou erreur
+        if (!a || (results[svc] && (results[svc].error || results[svc].added || ['image', 'build', 'install'].some((k) => (d.changed[svc] || []).includes(k))))) continue;
+        const built = !!a.container.build;
+        this.busy[name] = `${built ? 'reconstruction' : 'mise à jour'} de ${svc}`; bus.changed('*');
+        try {
+          const r = await m.updateContainer(app, { force: force || built });
+          if (r.updated || !results[svc]) results[svc] = r.updated ? { updated: true } : { same: true };
+        } catch (e) { results[svc] = { error: e.message }; }
+      }
+    });
   }
   /** Supprime la stack et ses conteneurs (files : leurs données aussi). remove(app, files) fourni par le démon. */
   async remove(name, { files = false, removeApp } = {}) {
-    const s = this.get(name);
-    for (const svc of [...s.order].reverse()) {
-      const app = appName(name, svc);
-      if (this.manager.apps[app]) await (removeApp ? removeApp(app, files) : this.manager.remove(app, files));
-    }
+    const s = this.get(name); const m = this.manager;
+    // oubliée d'abord : une création ou une modification en cours s'arrête au lieu d'ajouter d'autres services
     delete this.stacks[name]; delete this.busy[name];
     this.save();
+    const errors = [];
+    const sweep = async () => {
+      const mine = Object.values(m.apps).filter((a) => a.stack === name).map((a) => a.name);
+      const rank = (n) => s.order.findIndex((svc) => appName(name, svc) === n);
+      for (const app of mine.sort((a, b) => rank(b) - rank(a))) {
+        try { await (removeApp ? removeApp(app, files) : m.remove(app, files)); } catch (e) { if (m.apps[app]) errors.push(`${app} : ${e.message}`); else log.warn('stacks', `${app} : ${e.message}`); }
+      }
+    };
+    await sweep();
+    // le téléchargement en cours finit seul ; ce qu'il aurait ajouté entre-temps est retiré
+    if (this.work[name]) this.work[name].then(() => { if (!this.stacks[name]) return sweep(); }).catch(() => {});
+    if (errors.length) { this.stacks[name] = s; this.save(); throw new Error(`Suppression incomplète : ${errors.join(' ; ')}`); }
     if (files) fs.rmSync(path.join(STACKS_DIR, name), { recursive: true, force: true });
     log.info('stacks', `Stack « ${name} » supprimée${files ? ' avec ses données' : ''}`);
     bus.changed('*');
     return { ok: true };
   }
   async boot() {
-    // une création interrompue (démon arrêté pendant un téléchargement) est signalée, pas relancée
-    for (const s of Object.values(this.stacks)) if (s.state === 'creating') { s.state = 'error'; s.error = 'Création interrompue : supprimez la stack et recommencez'; }
+    // une opération interrompue (démon arrêté pendant un téléchargement) est signalée, pas relancée
+    for (const s of Object.values(this.stacks))
+      if (s.state === 'creating') { s.state = 'error'; s.error = 'Création interrompue : touchez « Mettre à jour » pour la terminer'; }
+      else if (s.pending) { s.error = 'Modification interrompue : touchez « Mettre à jour » pour la terminer'; }
+    for (const s of Object.values(this.stacks)) delete s.pending;
     this.save();
   }
 }
 
-module.exports = { Stacks, parse, interpolate, joinArgs, portOf, appName, STACKS_DIR };
+module.exports = { Stacks, MASK, parse, interpolate, joinArgs, portOf, appName, STACKS_DIR };
