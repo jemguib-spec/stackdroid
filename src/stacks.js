@@ -15,7 +15,7 @@
 const fs = require('fs');
 const path = require('path');
 const YAML = require('yaml');
-const { HOME } = require('./paths');
+const { HOME, writeJson } = require('./paths');
 const log = require('./logger');
 const bus = require('./events');
 
@@ -190,7 +190,7 @@ class Stacks {
     try { this.stacks = JSON.parse(fs.readFileSync(FILE, 'utf8')).stacks || {}; } catch (_) { /* aucune */ }
     this.busy = {};
   }
-  save() { fs.mkdirSync(HOME, { recursive: true }); fs.writeFileSync(FILE, JSON.stringify({ stacks: this.stacks }, null, 2), { mode: 0o600 }); }
+  save() { fs.mkdirSync(HOME, { recursive: true }); writeJson(FILE, { stacks: this.stacks }); }
   get(name) {
     const s = this.stacks[name];
     if (!s) throw Object.assign(new Error(`Stack inconnue : ${name}`), { status: 404 });

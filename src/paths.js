@@ -26,14 +26,25 @@ function loadConfig() {
   if (!cfg.host) { cfg.host = '127.0.0.1'; changed = true; }
   if (!cfg.port) { cfg.port = 8090; changed = true; }
   if (changed) {
-    fs.writeFileSync(CONFIG_FILE, JSON.stringify(cfg, null, 2), { mode: 0o600 });
+    writeJson(CONFIG_FILE, cfg);
   }
   return cfg;
+}
+
+/**
+ * Écrit un fichier de réglages en entier ou pas du tout : téléphone éteint ou mémoire pleine au
+ * milieu de l'écriture, l'ancien fichier reste intact.
+ */
+function writeJson(file, data) {
+  const tmp = `${file}.tmp`;
+  const fd = fs.openSync(tmp, 'w', 0o600);
+  try { fs.writeFileSync(fd, JSON.stringify(data, null, 2)); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+  fs.renameSync(tmp, file);
 }
 
 const isAndroid = !!process.env.DROIDNODE_ANDROID;
 
 module.exports = {
   HOME, APPS_DIR, LOGS_DIR, DB_FILE, CONFIG_FILE, PID_FILE, DAEMON_LOG, ROOT,
-  ensureDirs, loadConfig, isAndroid,
+  ensureDirs, loadConfig, writeJson, isAndroid,
 };

@@ -124,6 +124,7 @@ class Proxy {
           // redirection vers « / » d'une app montée sous /blog : on garde le préfixe
           if (r.prefix && h.location && h.location.startsWith('/') && !h.location.startsWith(r.prefix + '/')) h.location = r.prefix + h.location;
           res.writeHead(ur.statusCode, h);
+          ur.on('error', () => res.destroy()); // app arrêtée en pleine réponse
           ur.pipe(res);
         });
         up.on('error', (e) => {
@@ -131,6 +132,7 @@ class Proxy {
           if (!res.headersSent) reply(502, e.code === 'ECONNREFUSED' ? `« ${r.route.app} » ne répond pas (arrêtée ?)` : `Erreur : ${e.message}`);
           else res.destroy();
         });
+        res.on('close', () => up.destroy()); // navigateur parti
         req.pipe(up);
       });
       // WebSocket (et tout « Upgrade ») : relais brut des octets après la poignée de main

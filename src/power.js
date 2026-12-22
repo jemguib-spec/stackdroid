@@ -65,7 +65,10 @@ class Power {
   constructor(manager) { this.manager = manager; this.paused = {}; this.override = new Set(); }
 
   /** Démarrage à la main pendant une pause : respecté jusqu'à ce que la batterie le permette à nouveau. */
-  manualStart(name) { if (this.paused[name]) { this.unpause(name); this.override.add(name); bus.changed(name); } }
+  manualStart(name) {
+    const app = this.manager.apps[name];
+    if (this.paused[name]) { this.unpause(name); this.override.add(name); bus.changed(name); } else if (app && !allowed(app.power, battery()).ok) this.override.add(name);
+  }
   unpause(name) { delete this.paused[name]; if (this.manager.rt[name]) delete this.manager.rt[name].powerPaused; }
 
   async tick() {
