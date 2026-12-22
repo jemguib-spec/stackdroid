@@ -30,7 +30,7 @@ html,body{margin:0;background:var(--bg);color:var(--fg)}
 html{overflow-x:hidden}@supports (overflow:clip){html{overflow-x:clip}}
 body{font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
 button,input,select,textarea{font:inherit;color:inherit}
-a{color:inherit}
+a{color:inherit}.shd{color:var(--mut);margin-left:4px}.shd svg{width:14px;height:14px;vertical-align:-2px}a.btn{text-decoration:none}
 svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .wrap{max-width:640px;margin:0 auto;padding:0 16px}
 
@@ -39,7 +39,6 @@ header{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 88
 header .wrap{display:flex;align-items:center;gap:8px;height:60px}
 .brand{font-weight:600;letter-spacing:-.02em;font-size:17px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .brand span{color:var(--faint);font-weight:400}
-@media (max-width:400px){.brand span{display:none}.chip{padding:0 10px}}
 .chip{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 12px;border-radius:99px;border:1px solid var(--line);background:var(--surface);cursor:pointer;font-size:13px;color:var(--mut)}
 .chip b{color:var(--fg);font-weight:500}
 .avatar{width:18px;height:18px;border-radius:50%;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;font-size:10px;font-weight:600}
@@ -49,30 +48,56 @@ button:focus:not(:focus-visible){outline:none}
 :focus-visible{outline:2px solid var(--faint);outline-offset:2px}
 .icon.solid{background:var(--accent);color:var(--on-accent)}
 
-/* menu latéral : tiroir sur téléphone, colonne fixe sur grand écran */
-#nav{position:fixed;inset:0 auto 0 0;width:272px;z-index:20;background:var(--surface);border-right:1px solid var(--line);
-  transform:translateX(-102%);transition:transform .22s ease;display:flex;flex-direction:column;padding:14px 10px;overflow-y:auto}
-#nav.open{transform:none;box-shadow:0 0 40px rgba(0,0,0,.18)}
-#navShade{position:fixed;inset:0;z-index:19;background:rgba(0,0,0,.32);opacity:0;pointer-events:none;transition:opacity .2s}
-#navShade.open{opacity:1;pointer-events:auto}
-#nav .nb{font-weight:600;font-size:17px;letter-spacing:-.02em;padding:6px 12px 14px}
-#nav button.ni{display:flex;align-items:center;gap:12px;width:100%;border:0;background:none;padding:11px 12px;border-radius:10px;cursor:pointer;text-align:left;font-size:15px;color:var(--fg)}
-#nav button.ni:hover{background:var(--hover)}
-#nav button.ni.on{background:var(--hover);font-weight:600}
-#nav .ni .cnt{margin-left:auto;font:12px var(--mono);color:var(--faint)}
-#nav .sep{height:1px;background:var(--line);margin:10px 6px}
-#nav .nh{font-size:11px;color:var(--faint);text-transform:uppercase;letter-spacing:.07em;padding:14px 12px 4px}
-#nav button.ni svg{color:var(--mut)}#nav button.ni.on svg{color:var(--fg)}
-#nav button.ni .cnt.ct{color:var(--ct)}
-#nav.open button.ni,#nav.open .nh{animation:navIn .28s var(--ease) both;animation-delay:calc(var(--i,0) * 18ms)}
-@keyframes navIn{from{opacity:0;transform:translateX(-10px)}}
-#nav .foot{margin-top:auto;padding:10px 12px 0;font-size:12px;color:var(--faint)}
+/* navigation : quatre onglets en bas (téléphone), colonne à gauche (grand écran) */
+#nav{position:fixed;left:0;right:0;bottom:0;z-index:6;display:flex;padding:6px 6px calc(6px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line)}
+#nav .nb{display:none}
+#nav button{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px;border:0;border-radius:12px;background:none;padding:7px 2px 5px;font-size:12px;color:var(--mut);cursor:pointer}
+#nav button svg{width:22px;height:22px}
+#nav button.on{color:var(--fg);font-weight:600}
+#nav .ic{position:relative;display:grid}
+#nav .cnt:not(:empty){position:absolute;left:14px;top:-5px;min-width:17px;height:17px;padding:0 4px;border-radius:99px;background:var(--accent);color:var(--on-accent);font:600 10.5px/17px var(--mono);text-align:center}
+#nav .cnt.err{background:var(--err);color:#fff}
+main{padding-bottom:calc(96px + env(safe-area-inset-bottom))!important}
 @media (min-width:960px){
-  #nav{transform:none;box-shadow:none}
-  #navShade,#btnNav{display:none}
-  body{padding-left:272px}
+  #nav{right:auto;top:0;width:220px;flex-direction:column;gap:4px;padding:14px 10px;border-top:0;border-right:1px solid var(--line)}
+  #nav .nb{display:block;font-weight:600;font-size:17px;letter-spacing:-.02em;padding:6px 12px 14px}
+  #nav button{flex:none;flex-direction:row;gap:12px;padding:11px 12px;font-size:15px}
+  #nav button:hover,#nav button.on{background:var(--hover)}
+  body{padding-left:220px}main{padding-bottom:40px!important}
+  header .brand>svg,header .brand>span{visibility:hidden}
 }
+.pt{font-size:26px;font-weight:650;letter-spacing:-.025em;margin:10px 4px 2px}
+.lead{color:var(--mut);font-size:14px;margin:0 4px 14px}
+/* ligne de menu : icône, titre, explication, valeur */
+.rowb{display:flex;align-items:center;gap:14px;width:100%;padding:13px 16px;border:0;background:none;text-align:left;cursor:pointer;color:inherit;text-decoration:none;font:inherit}
+.rowb+.rowb{border-top:1px solid var(--line)}
+.rowb:hover{background:var(--hover)}
+.rowb>svg{width:20px;height:20px;color:var(--mut)}.rowb>svg:last-child{width:15px;height:15px;color:var(--faint);transform:rotate(180deg)}
+.rowb b{display:block;font-weight:500;font-size:15px}.rowb small{display:block;font-size:12.5px;color:var(--mut);line-height:1.35;margin-top:1px;overflow:hidden;text-overflow:ellipsis}
+.rowb .val{font-size:13px;color:var(--mut);flex:none;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.adv{margin:18px 0 0}.adv>summary{padding:8px 4px;font-size:14px}.adv>.list{margin-top:6px}
+/* partage : une app, deux interrupteurs */
+.shr{padding:14px 16px}.shr+.shr{border-top:1px solid var(--line)}
+.shr .url{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
+.shr .ad{display:flex;align-items:center;gap:4px;margin-top:8px;font-size:12.5px;color:var(--mut)}.shr .ad .grow{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.shr .ad .icon{width:32px;height:32px}.shr .ad svg{width:16px;height:16px}
+.tog{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:99px;border:1px solid var(--line);background:var(--surface);color:var(--mut);font-size:13px;font-weight:500;cursor:pointer}
+.tog svg{width:15px;height:15px}.tog.on{background:color-mix(in srgb,var(--ok) 14%,transparent);border-color:color-mix(in srgb,var(--ok) 45%,transparent);color:var(--ok)}
+.tog:disabled{opacity:.45;cursor:default}
+/* sections repliées des réglages d'une app */
+.acc{border:1px solid var(--line);border-radius:var(--r);margin:10px 0 0;overflow:hidden}
+.acc>summary{padding:13px 16px;font-size:14.5px;font-weight:500;color:var(--fg);gap:12px}.acc>summary::before{display:none}
+.acc>summary svg{color:var(--mut)}.acc>summary i{margin-left:auto;font:normal 12.5px system-ui,sans-serif;color:var(--mut)}
+.acc>summary::after{content:"";width:7px;height:7px;border-right:1.5px solid var(--faint);border-bottom:1.5px solid var(--faint);transform:rotate(45deg);margin:-3px 2px 0 0;transition:transform .15s}
+.acc[open]>summary::after{transform:rotate(-135deg);margin-top:3px}
+.acc>div{padding:2px 16px 16px}.acc>div p{color:var(--mut);font-size:13.5px;margin:0 0 12px}.acc>div p.hint{font-size:12.5px;margin:6px 2px 0}
+.backrow{display:flex;align-items:center;gap:8px;border:0;background:none;padding:2px 4px 12px 0;cursor:pointer;font-weight:600;font-size:15px}.backrow svg{width:16px;height:16px;color:var(--mut)}
+.srcs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:2px 0 14px}
+.srcs button{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 4px 10px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--mut);font-size:12.5px;font-weight:500;cursor:pointer}
+.srcs button[hidden]{display:none}.srcs button.on{border-color:var(--fg);color:var(--fg);box-shadow:0 0 0 1px var(--fg) inset}
+#aMore{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:8px}#aMore[hidden]{display:none}#aMore .btn{overflow:hidden}
+.actions .btn.dots{flex:0 0 46px;padding:0}
 
+/* liste */
 /* liste */
 .section{font-size:12px;color:var(--faint);text-transform:uppercase;letter-spacing:.06em;margin:20px 4px 8px}
 .list{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
@@ -86,7 +111,8 @@ button:focus:not(:focus-visible){outline:none}
 .grow{flex:1;min-width:0}
 .title{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sub{font:12px/1.4 var(--mono);color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
-.sub .up{color:var(--warn)}
+.sub .up{color:var(--warn)}.sub .ko{color:var(--err)}.sub .ok{color:var(--ok)}.sub svg{width:13px;height:13px;vertical-align:-2px}
+#apps .sub{font:13px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 .toggle{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center;cursor:pointer;color:var(--fg);flex:none;text-decoration:none;transition:transform .12s,border-color .15s,background .15s}
 .toggle.go{border-color:transparent;background:transparent;color:var(--mut)}
 .av{position:relative;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:none;background:var(--hover);color:var(--mut);transition:background .2s}
@@ -108,12 +134,6 @@ button:focus:not(:focus-visible){outline:none}
 .bar .seg button b{font:500 11.5px var(--mono);color:var(--faint);margin-left:5px}
 .bar .seg button.on b{color:var(--mut)}
 .bar input{height:38px;flex:1 1 160px;width:auto}
-.overview{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:14px 0 0}
-@media (max-width:420px){.overview{gap:6px}.ov{padding:8px 8px}.ov b{font-size:18px}.ov span{font-size:11px}}
-.ov{border:1px solid var(--line);border-radius:12px;padding:9px 12px;background:var(--surface);min-width:0}
-.ov b{display:block;font-size:20px;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.2}
-.ov span{font-size:12px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
-.ov.node b{color:var(--node)}.ov.ct b{color:var(--ct)}.ov.py b{color:var(--py)}
 .kind .tpl.py:hover{border-color:color-mix(in srgb,var(--py) 50%,var(--line))}
 .start{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;max-width:420px;margin:18px auto 0;text-align:left}
 .toggle:hover{border-color:var(--faint)}
@@ -270,7 +290,7 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
 .check input.switch{width:40px;height:24px}
 .switch:checked{background:var(--ok)}.switch:checked::after{left:19px}
 .ips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 4px}
-.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translate(-50%,20px) scale(.96);opacity:0;box-shadow:0 8px 24px rgba(0,0,0,.18);background:var(--accent);color:var(--on-accent);padding:10px 16px;border-radius:12px;font-size:14px;max-width:calc(100vw - 32px);z-index:99;transition:.2s;pointer-events:none}
+.toast{position:fixed;left:50%;bottom:calc(82px + env(safe-area-inset-bottom));transform:translate(-50%,20px) scale(.96);opacity:0;box-shadow:0 8px 24px rgba(0,0,0,.18);background:var(--accent);color:var(--on-accent);padding:10px 16px;border-radius:12px;font-size:14px;max-width:calc(100vw - 32px);z-index:99;transition:.2s;pointer-events:none}
 .toast.show{opacity:1;transform:translate(-50%,0) scale(1)}
 .toast.err{background:var(--err);color:#fff}
 .spin{animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
@@ -330,7 +350,7 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
 .tpl{border:1px solid var(--line);border-radius:12px;padding:12px;cursor:pointer;background:var(--surface);text-align:left;font:inherit;color:inherit}
 .tpl:hover{background:var(--hover)}
 .tpl.sel{border-color:var(--fg);box-shadow:0 0 0 1px var(--fg) inset}
-.kind .tpl{display:flex;gap:14px;align-items:flex-start}.kind .tpl .grow>b{font-size:15.5px}.kind .tpl .av{margin-top:2px}
+.kind .tpl{display:flex;gap:14px;align-items:flex-start}.kind .tpl .grow>b{font-size:15.5px}.kind .tpl .av{display:grid;margin-top:0;color:var(--mut)}.kind .tpl .av.node{color:var(--node)}.kind .tpl .av.ct{color:var(--ct)}.kind .tpl .av.py{color:var(--py)}
 .kind .tpl.node:hover{border-color:color-mix(in srgb,var(--node) 50%,var(--line))}.kind .tpl.ct:hover{border-color:color-mix(in srgb,var(--ct) 50%,var(--line))}
 .kind .tpl ul{margin:8px 0 0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:4px}
 .kind .tpl li{font-size:11.5px;color:var(--mut);border:1px solid var(--line);border-radius:99px;padding:1px 8px}
@@ -380,7 +400,7 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
 .xthemes button{height:52px;border-radius:10px;border:2px solid transparent;cursor:pointer;font:11px var(--mono);display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;padding:6px 8px;gap:3px}
 .xthemes button.on{border-color:var(--fg)}
 .xthemes button i{display:flex;gap:2px}.xthemes button i b{width:8px;height:8px;border-radius:2px}
-@media (min-width:960px){#term{left:272px}}
+@media (min-width:960px){#term{left:220px}}
 
 /* tablette et grand écran : apps en grille, feuilles plus larges, panneau latéral en paysage */
 @media (min-width:720px){
@@ -389,7 +409,6 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
   #apps .list .item{border:1px solid var(--line);border-radius:var(--r);background:var(--surface);padding:16px}
   #apps .list .item+.item{border-top:1px solid var(--line)}
   #apps .list .item:hover{border-color:var(--faint)}
-  .overview{gap:12px}.ov{padding:12px 16px}.ov b{font-size:24px}
   .bar .seg{flex:0 1 420px}
   .kind{grid-template-columns:repeat(3,minmax(0,1fr))}
   .start{max-width:720px}
@@ -412,7 +431,6 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
   pre{height:calc(100vh - 330px)}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after,dialog::backdrop{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
-@media (max-width:440px){.chip{font-size:0;gap:0;padding:0 9px}.chip .avatar{font-size:10px}.brand span{display:none}}
 </style>
 </head>
 <body>
@@ -465,46 +483,16 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
 </svg>
 
 <nav id="nav" aria-label="Menu">
-  <div class="nb"><svg viewBox="0 0 108 108" style="width:22px;height:22px;vertical-align:-5px;margin-right:6px" aria-hidden="true"><rect width="108" height="108" rx="26" fill="#1C1917"/><path d="M54,35 L75,45.5 L54,56 L33,45.5 Z" fill="#4ADE80" stroke="none"/><path d="M33,54.5 L54,65 L75,54.5" fill="none" stroke="#FAFAF9" stroke-width="4.5"/><path d="M33,63.5 L54,74 L75,63.5" fill="none" stroke="#FAFAF9" stroke-width="4.5" opacity=".55"/></svg>stackdroid</div>
-  <button class="ni on" data-go="apps"><svg><use href="#i-box"/></svg>Apps<span class="cnt" id="navApps"></span></button>
-  <div class="nh">Créer</div>
-  <button class="ni" data-go="addApp"><svg><use href="#i-code"/></svg>App (Node.js, Python, Rust, Go…)</button>
-  <button class="ni" data-go="addCt"><svg><use href="#i-layers"/></svg>Conteneur (image Docker)</button>
-  <button class="ni" data-go="addStack"><svg><use href="#i-layers"/></svg>Stack (docker-compose)</button>
-  <button class="ni" data-go="catalog"><svg><use href="#i-star"/></svg>Catalogue d’apps</button>
-  <div class="nh">Outils</div>
-  <button class="ni" data-go="terminal"><svg><use href="#i-term"/></svg>Terminal<span class="cnt" id="navTerm"></span></button>
-  <div class="nh">Services</div>
-  <button class="ni" data-go="containers"><svg><use href="#i-layers"/></svg>Conteneurs<span class="cnt ct" id="navCt"></span></button>
-  <button class="ni" data-go="stacks"><svg><use href="#i-layers"/></svg>Stacks<span class="cnt ct" id="navStacks"></span></button>
-  <button class="ni" data-go="db"><svg><use href="#i-db"/></svg>Bases de données</button>
-  <button class="ni" data-go="langs"><svg><use href="#i-code"/></svg>Langages</button>
-  <div class="nh">Accès</div>
-  <button class="ni" data-go="net"><svg><use href="#i-wifi"/></svg>Réseau et partages</button>
-  <button class="ni" data-go="internet"><svg><use href="#i-globe"/></svg>Accès Internet</button>
-  <button class="ni" data-go="proxy"><svg><use href="#i-globe"/></svg>Proxy (un port pour tout)</button>
-  <button class="ni" data-go="status"><svg><use href="#i-activity"/></svg>Page d’état publique</button>
-  <button class="ni" data-go="devices"><svg><use href="#i-wifi"/></svg>Autres appareils</button>
-  <button class="ni" data-go="git"><svg><use href="#i-key"/></svg>Comptes Git</button>
-  <div class="nh">Entretien</div>
-  <button class="ni" data-go="updateAll"><svg><use href="#i-pull"/></svg>Tout mettre à jour</button>
-  <button class="ni" data-go="backups"><svg><use href="#i-archive"/></svg>Sauvegardes</button>
-  <button class="ni" data-go="alerts"><svg><use href="#i-bell"/></svg>Alertes (Telegram, Discord…)</button>
-  <button class="ni" data-go="power"><svg><use href="#i-zap"/></svg>Batterie</button>
-  <button class="ni" data-go="ai"><svg><use href="#i-zap"/></svg>Assistant IA</button>
-  <button class="ni" data-go="journal"><svg><use href="#i-journal"/></svg>Journal du démon</button>
-  <button class="ni" data-go="system"><svg><use href="#i-cog"/></svg>Système et téléphone</button>
-  <div class="foot" id="navFoot"></div>
+  <div class="nb"><svg viewBox="0 0 108 108" style="width:22px;height:22px;vertical-align:-5px;margin-right:6px" aria-hidden="true"><rect width="108" height="108" rx="26" fill="#1C1917"/><path d="M54,35 L75,45.5 L54,56 L33,45.5 Z" fill="#4ADE80" stroke="none"/><path d="M33,54.5 L54,65 L75,54.5" fill="none" stroke="#FAFAF9" stroke-width="4.5"/><path d="M33,63.5 L54,74 L75,63.5" fill="none" stroke="#FAFAF9" stroke-width="4.5" opacity=".55"/></svg>StackDroid</div>
+  <button class="on" data-v="apps"><span class="ic"><svg><use href="#i-box"/></svg><span class="cnt err" id="navApps"></span></span>Apps</button>
+  <button data-v="share"><span class="ic"><svg><use href="#i-globe"/></svg></span>Partage</button>
+  <button data-v="term"><span class="ic"><svg><use href="#i-term"/></svg><span class="cnt" id="navTerm"></span></span>Terminal</button>
+  <button data-v="settings"><span class="ic"><svg><use href="#i-cog"/></svg></span>Réglages</button>
 </nav>
-<div id="navShade"></div>
 
 <header><div class="wrap">
-  <button class="icon" id="btnNav" aria-label="Menu"><svg><use href="#i-menu"/></svg></button>
-  <div class="brand"><svg viewBox="0 0 108 108" style="width:22px;height:22px;vertical-align:-5px;margin-right:6px" aria-hidden="true"><rect width="108" height="108" rx="26" fill="#1C1917"/><path d="M54,35 L75,45.5 L54,56 L33,45.5 Z" fill="#4ADE80" stroke="none"/><path d="M33,54.5 L54,65 L75,54.5" fill="none" stroke="#FAFAF9" stroke-width="4.5"/><path d="M33,63.5 L54,74 L75,63.5" fill="none" stroke="#FAFAF9" stroke-width="4.5" opacity=".55"/></svg>stackdroid <span id="ver"></span></div>
-  <button class="chip" id="gitChip"><svg><use href="#i-key"/></svg>Connecter Git</button>
-  <button class="icon" id="btnTerm" aria-label="Terminal"><svg><use href="#i-term"/></svg></button>
-  <button class="icon" id="btnNet" aria-label="Réseau"><svg><use href="#i-wifi"/></svg></button>
-  <button class="icon solid" id="btnAdd" aria-label="Ajouter"><svg><use href="#i-plus"/></svg></button>
+  <div class="brand"><svg viewBox="0 0 108 108" style="width:22px;height:22px;vertical-align:-5px;margin-right:6px" aria-hidden="true"><rect width="108" height="108" rx="26" fill="#1C1917"/><path d="M54,35 L75,45.5 L54,56 L33,45.5 Z" fill="#4ADE80" stroke="none"/><path d="M33,54.5 L54,65 L75,54.5" fill="none" stroke="#FAFAF9" stroke-width="4.5"/><path d="M33,63.5 L54,74 L75,63.5" fill="none" stroke="#FAFAF9" stroke-width="4.5" opacity=".55"/></svg><span style="color:var(--fg);font-weight:600">StackDroid</span></div>
+  <button class="btn primary sm" id="btnAdd"><svg><use href="#i-plus"/></svg>Ajouter</button>
 </div></header>
 
 <main class="wrap">
@@ -513,12 +501,14 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
     <div class="card">
       <h3>Token requis</h3>
       <p>Ouvrez plutôt l'app StackDroid sur le téléphone (aucun token à saisir), ou copiez le lien avec token depuis
-        <b>Wi-Fi → Piloter StackDroid depuis un autre appareil</b>.</p>
+        <b>Partage → Wi-Fi et relais → Piloter StackDroid depuis un autre appareil</b>.</p>
       <div class="row"><input id="tokIn" class="grow" placeholder="token" autocomplete="off"><button class="btn primary" id="tokBtn">Valider</button></div>
+      <p class="hint err" id="tokMsg"></p>
     </div>
   </div>
-  <div id="appsBar"></div>
-  <div id="apps"></div>
+  <div id="pgApps"><div id="appsBar"></div><div id="apps"></div></div>
+  <div id="pgShare" hidden></div>
+  <div id="pgSettings" hidden></div>
 </main>
 
 <dialog id="dlg"><div class="grab" id="dlgGrab"></div><div class="sheet-h" id="dlgH"><span id="dlgI"></span><div class="ttl"><h2 id="dlgT"></h2><small id="dlgS" hidden></small></div><button class="icon" id="dlgX" aria-label="Fermer"><svg><use href="#i-x"/></svg></button></div><div class="sheet-b" id="dlgB"></div></dialog>
@@ -536,7 +526,7 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
 <div class="toast" id="toast"></div>
 
 <script>
-// thème choisi (Système → Apparence) ; par défaut celui du téléphone
+// thème choisi (Réglages → Apparence) ; par défaut celui du téléphone
 try { const th = localStorage.getItem('dn_theme'); if (th === 'light' || th === 'dark') document.documentElement.dataset.theme = th; } catch (_) {}
 const $ = (s, el = document) => el.querySelector(s);
 /** Retire les codes couleur des terminaux (\x1b[31m…) des logs affichés en texte. */
@@ -610,7 +600,16 @@ function openStream(p, setup, fail) {
   streamUrl(p).then((u) => { if (h.closed) return; h.es = new EventSource(u); setup(h.es); }).catch(() => { if (!h.closed && fail) fail(); });
   return h;
 }
+/** Token manquant ou refusé : plus aucune requête jusqu'à ce qu'un autre soit saisi (sinon le démon finit par bloquer l'appareil). */
+let refused = null;
+function askToken(msg) {
+  refused = token; liveOk = false; if (liveStream) { liveStream.close(); liveStream = null; }
+  if (dlg.open) dlg.close();
+  $('#login').hidden = false; $('#pgApps').hidden = $('#pgShare').hidden = $('#pgSettings').hidden = true;
+  $('#tokMsg').textContent = msg || '';
+}
 async function api(method, path, body) {
+  if (!APP && (!token || refused === token)) { askToken($('#tokMsg').textContent); throw new Error('Token requis'); }
   const call = () => fetch(path, { method, headers: { Authorization: 'Bearer ' + token, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined });
   let r = await call();
   if (r.status === 401 && appToken() && appToken() !== token) { token = appToken(); r = await call(); }
@@ -618,9 +617,10 @@ async function api(method, path, body) {
   if (r.status === 401) {
     // dans l'app : ce n'est pas notre démon qui a répondu, l'app le retrouve toute seule
     if (window.DroidNodeApp && window.DroidNodeApp.reconnect) window.DroidNodeApp.reconnect();
-    else $('#login').hidden = false;
+    else askToken('Ce token n’est pas le bon (il a peut-être changé) : recopiez le lien depuis le téléphone.');
     throw new Error('Token invalide');
   }
+  if (r.status === 429 && !APP && /token/.test(j.error || '')) askToken(j.error);
   if (!r.ok) throw new Error(j.error || 'Erreur ' + r.status);
   return j;
 }
@@ -700,29 +700,37 @@ const portsText = (a) => (a.ports && a.ports.length ? a.ports.map((p) => ':' + p
 const portUrl = (p, host = '127.0.0.1', port = p.port) => `${p.https ? 'https' : 'http'}://${host}:${port}/`;
 /** Partage Wi-Fi de ce port de l'app (le partage « app » sans port précis vaut pour son port principal). */
 const shareOfPort = (a, p) => netState.shares.find((x) => x.app === a.name && (x.appPort ? x.appPort === p.port : a.ports[0] && a.ports[0].port === p.port));
-/** Services ouverts par l'app : interfaces web (titre de la page) et autres ports, à ouvrir ou partager. */
+/** Où joindre l'app : ce téléphone, le Wi-Fi, Internet. Les ports sans page web sont repliés s'il y a une interface. */
 function servicesCard(a) {
-  const ip = netState.addresses[0] && netState.addresses[0].ip;
-  return `<div class="card svc" style="margin:0 0 12px;padding:6px 14px">${a.ports.map((p) => {
-    const sh = shareOfPort(a, p);
+  const ip = netState.addresses[0] && netState.addresses[0].ip; const tun = tunnelOf(a.name);
+  const web = a.ports.filter((p) => p.web); const rest = a.ports.filter((p) => !p.web);
+  const line = (p) => {
+    const sh = shareOfPort(a, p); const wifi = sh && sh.enabled && ip;
     return `<div class="svcrow">
-      <span class="badge ${p.web ? 'web' : ''}">${p.web ? (p.https ? 'https' : 'web') : 'tcp'}</span>
-      <div class="grow"><b>${esc(p.title || (p.web ? 'Interface web' : p.web === false ? 'Service (pas une page web)' : 'Port ouvert'))}</b>
-        <small>127.0.0.1:${p.port}${p.requested && p.requested !== p.port ? ` · au lieu de ${p.requested}` : ''}${sh && ip ? ` · Wi-Fi ${esc(ip)}:${sh.port}` : ''}</small></div>
-      ${p.web ? `<a class="btn sm" href="${portUrl(p)}" target="_blank" rel="noopener">${ic('ext')}Ouvrir</a>` : ''}
-      ${sh ? `<button class="btn sm" data-cp="${esc(ip ? portUrl(p, ip, sh.port) : '')}" title="Copier l’adresse Wi-Fi">${ic('wifi')}${ic('copy')}</button>`
-        : `<button class="btn sm" data-share="${p.port}" title="Rendre accessible aux autres appareils du Wi-Fi">${ic('wifi')}Wi-Fi</button>`}
+      <div class="grow"><b>${esc(p.title || (p.web ? 'Interface web' : `Port ${p.port}`))}</b>
+        <small>${wifi ? `${esc(ip)}:${sh.port} (Wi-Fi)` : `127.0.0.1:${p.port}`}${p.requested && p.requested !== p.port ? ` · au lieu de ${p.requested}` : ''}</small></div>
+      ${p.web && web.length > 1 ? `<a class="btn sm" href="${portUrl(p)}" target="_blank" rel="noopener">Ouvrir</a>` : ''}
+      ${wifi ? `<button class="btn sm" data-cp="${esc(portUrl(p, ip, sh.port))}">${ic('copy')}Adresse Wi-Fi</button>`
+        : `<button class="btn sm" data-share="${p.port}" title="Rendre accessible aux autres appareils du Wi-Fi">${ic('wifi')}Partager</button>`}
     </div>`;
-  }).join('')}
-    <div class="row" style="padding:8px 0 6px;gap:6px"><span class="hint grow" style="margin:0">${a.ports.some((p) => p.web) ? 'Interface détectée automatiquement.' : 'Ports détectés automatiquement.'}</span>
-      <button class="btn sm ghost" id="aNet">${ic('globe')}Internet</button><button class="btn sm ghost" id="aDiag">Vitesse</button></div></div>`;
+  };
+  return `<div class="card svc" style="margin:12px 0;padding:4px 14px">${(web.length ? web : rest).map(line).join('')}
+    ${web.length && rest.length ? `<details style="margin:0;padding:10px 0;border-bottom:1px solid var(--line)"><summary>${rest.length} autre${rest.length > 1 ? 's' : ''} port${rest.length > 1 ? 's' : ''}</summary>${rest.map(line).join('')}</details>` : ''}
+    <div class="svcrow" style="border:0"><div class="grow"><b>Internet</b><small>${tun && tun.url ? esc(tun.url.replace('https://', '')) : tun ? esc(tun.error || 'ouverture en cours…') : 'fermé'}</small></div>
+      ${tun && tun.url ? `<button class="btn sm" data-cp="${esc(tun.url)}">${ic('copy')}Adresse</button>` : ''}<button class="btn sm" id="aNet">${tun ? 'Régler' : `${ic('globe')}Ouvrir l’accès`}</button></div></div>`;
+}
+/** Partage un port sur le Wi-Fi : reprend le partage existant (avec son mot de passe) s'il était coupé. */
+function shareWifi(a, port) {
+  const p = (a.ports || []).find((x) => x.port === port); const old = p ? shareOfPort(a, p) : shareOf(a.name);
+  if (old) return api('PATCH', '/api/network/shares/' + old.id, { enabled: true });
+  return api('POST', '/api/network/shares', { app: a.name, ...(port && a.ports[0] && a.ports[0].port !== port ? { appPort: port } : {}) });
 }
 const portLinks = (a) => (a.ports || []).map((p) => `<a class="url" href="http://127.0.0.1:${p.port}/" target="_blank">127.0.0.1:${p.port}</a>${p.requested !== p.port ? ` <span class="hint">(au lieu de ${p.requested}, interdit sur Android)</span>` : ''}`).join('<br>');
-const dur = (ms) => { const s = ms / 1000 | 0; return s < 60 ? s + 's' : s < 3600 ? (s / 60 | 0) + 'm' : s < 86400 ? (s / 3600 | 0) + 'h' + String((s % 3600) / 60 | 0).padStart(2, '0') : (s / 86400 | 0) + 'j'; };
+const dur = (ms) => { const s = ms / 1000 | 0; return s < 60 ? s + ' s' : s < 3600 ? (s / 60 | 0) + ' min' : s < 86400 ? (s / 3600 | 0) + 'h' + String((s % 3600) / 60 | 0).padStart(2, '0') : (s / 86400 | 0) + 'j'; };
 const STATUS = { running: 'en ligne', stopped: 'arrêtée', crashed: 'plantée', restarting: 'redémarre' };
 
 // ---------- état ----------
-let apps = []; let gitState = { accounts: [] }; let info = {};
+let apps = []; let gitState = { accounts: [] }; let info = {}; const nav = $('#nav');
 const APP = window.DroidNodeApp || null; // pont fourni par l'app Android
 /** Bureau VNC de l'app (Antigravity…) : variable VNC_PASSWORD ; port VNC 5900 + DISPLAY_NUM. */
 const vncOf = (a) => {
@@ -758,10 +766,7 @@ const github = () => gitState.accounts.find((a) => a.host === 'github.com');
 
 async function loadGit() {
   try { gitState = await api('GET', '/api/git/accounts'); } catch (_) { return; }
-  const gh = github(); const chip = $('#gitChip');
-  if (gh) chip.innerHTML = `<span class="avatar">${esc(gh.login[0].toUpperCase())}</span><b>${esc(gh.login)}</b>`;
-  else if (gitState.accounts.length) chip.innerHTML = `${ic('key')}<b>${esc(gitState.accounts[0].host)}</b>`;
-  else chip.innerHTML = `${ic('key')}Connecter Git`;
+  if (view === 'settings') drawPage();
 }
 
 let lastRefresh = 0;
@@ -794,62 +799,77 @@ const origin = (a) => (a.container ? a.container.ref
   : a.source ? ({ archive: 'archive ' + (a.source.file || ''), url: a.source.url, npm: 'npm ' + a.source.npm, local: a.source.path }[a.source.type] || '')
   : a.template ? 'modèle ' + a.template : a.dir);
 const mainPort = (a) => (a.ports && a.ports[0] ? a.ports[0].port : a.status === 'running' ? a.port : null);
-/** Les deux façons d'ajouter, présentées pareil partout (accueil vide, bouton ＋, menu). */
-const kindCards = () => `<div class="kind">
-  <button class="tpl node" data-k="app">${kindAvatar('node')}<div class="grow"><b>App</b><span>Votre code, directement sur le téléphone : le langage est reconnu tout seul, les dépendances installées, l’app lancée et mise à jour comme sur un ordinateur.</span>
-    <ul><li>Node.js</li><li>Python</li><li>Rust</li><li>Go</li><li>PHP</li><li>Ruby</li><li>Java</li></ul></div></button>
-  <button class="tpl ct" data-k="ct" ${info.containers === false ? 'disabled' : ''}>${kindAvatar('ct')}<div class="grow"><b>Conteneur</b><span>${info.containers === false ? 'Indisponible sur cet appareil (proot introuvable).' : 'N’importe quelle image Docker, sans root ni machine virtuelle.'}</span>
-    <ul><li>EJBCA</li><li>Nginx</li><li>Redis</li><li>MariaDB</li><li>n8n</li><li>Debian…</li></ul></div></button>
-</div>`;
-const pickKind = (e) => { const it = e.target.closest('.kind .tpl'); if (!it || it.disabled) return false; if (it.dataset.k === 'ct') openAddContainer(); else openAddNode(); return true; };
+/** Ce qu'on peut ajouter, présenté pareil partout (accueil vide, bouton Ajouter). */
+const kindCards = () => { const no = info.containers === false; return `<div class="kind">
+  <button class="tpl" data-k="catalog" ${no ? 'disabled' : ''}><span class="av py">${ic('star')}</span><div class="grow"><b>Une app toute prête</b><span>${no ? 'Indisponible sur cet appareil (proot introuvable).' : 'Uptime Kuma, n8n, Vaultwarden, Gitea, bureau Debian… déjà réglées, en un geste.'}</span></div></button>
+  <button class="tpl" data-k="app">${kindAvatar('node')}<div class="grow"><b>Mon code</b><span>Depuis GitHub, un fichier .zip, un dossier ou un modèle. Le langage est reconnu tout seul.</span></div></button>
+  <button class="tpl" data-k="ct" ${no ? 'disabled' : ''}>${kindAvatar('ct')}<div class="grow"><b>Une image Docker</b><span>N’importe quelle image de Docker Hub ou d’ailleurs : Nginx, Redis, MariaDB…</span></div></button></div>
+  <button class="btn ghost block" data-k="stack" style="margin-top:8px" ${no ? 'disabled' : ''}><span class="ell">J’ai un fichier docker-compose.yml</span></button>`; };
+const pickKind = (e) => {
+  const it = e.target.closest('[data-k]'); if (!it || it.disabled) return false;
+  ({ catalog: openCatalog, app: openAddNode, ct: () => openAddContainer(), stack: () => openAddStack() })[it.dataset.k](); return true;
+};
 
 let filter = 'all'; let query = '';
 try { filter = localStorage.getItem('dn_filter') || 'all'; } catch (_) {}
-const shown = new Set(); let painted = false;
+const shown = new Set();
 
+/** Filtre et recherche : seulement quand il y a assez d'apps pour en avoir besoin. */
 function drawBar() {
   const bar = $('#appsBar');
-  if (!apps.length) { bar.innerHTML = ''; return; }
-  if (!$('#flt', bar)) {
-    bar.innerHTML = `<div class="overview">
-        <button class="ov tpl" data-f="all"><b id="ovRun"></b><span>en ligne</span></button>
-        <button class="ov tpl node" data-f="node"><b id="ovNode"></b><span>Node.js</span></button>
-        <button class="ov tpl py" data-f="py"><b id="ovPy"></b><span>Python</span></button>
-        <button class="ov tpl ct" data-f="ct" title="Conteneurs (images Docker)"><b id="ovCt"></b><span>Docker</span></button></div>
-      <div class="bar"><div class="seg" id="flt"><button data-f="all">Tout<b id="fAll"></b></button><button data-f="node">Node.js<b id="fNode"></b></button><button data-f="py">Python<b id="fPy"></b></button><button data-f="ct">Conteneurs<b id="fCt"></b></button></div>
-        <input id="appQ" type="search" placeholder="Rechercher…" autocomplete="off" autocapitalize="off" spellcheck="false" hidden></div>`;
+  const kinds = [['node', 'Code'], ['py', 'Python'], ['ct', 'Docker']].filter(([k]) => apps.some((a) => kindOf(a) === k));
+  const many = apps.length >= 6;
+  if (!many || kinds.length < 2 || !kinds.some(([k]) => k === filter)) filter = 'all';
+  if (!many) { query = ''; bar.innerHTML = ''; bar.dataset.k = ''; return; }
+  const k = kinds.map(([x]) => x).join();
+  if (bar.dataset.k !== k) {
+    bar.dataset.k = k;
+    bar.innerHTML = `<div class="bar"><input id="appQ" type="search" placeholder="Rechercher…" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(query)}">
+      ${kinds.length > 1 ? `<div class="seg" id="flt"><button data-f="all">Tout</button>${kinds.map(([x, l]) => `<button data-f="${x}">${l}</button>`).join('')}</div>` : ''}</div>`;
     bar.onclick = (e) => {
       const f = e.target.closest('[data-f]'); if (!f) return;
       filter = f.dataset.f; try { localStorage.setItem('dn_filter', filter); } catch (_) {}
-      shown.clear(); refresh();
+      shown.clear(); drawBar(); drawApps();
     };
-    $('#appQ', bar).oninput = (e) => { query = e.target.value.trim().toLowerCase(); shown.clear(); refresh(); };
+    $('#appQ', bar).oninput = (e) => { query = e.target.value.trim().toLowerCase(); shown.clear(); drawApps(); };
   }
-  const n = apps.filter((a) => kindOf(a) === 'node').length; const pyn = apps.filter((a) => kindOf(a) === 'py').length; const c = apps.filter((a) => a.container).length;
-  $('#ovRun', bar).textContent = `${apps.filter((a) => a.status === 'running').length}/${apps.length}`;
-  $('#ovNode', bar).textContent = n; $('#ovPy', bar).textContent = pyn; $('#ovCt', bar).textContent = c;
-  $('#fAll', bar).textContent = apps.length; $('#fNode', bar).textContent = n; $('#fPy', bar).textContent = pyn; $('#fCt', bar).textContent = c;
   bar.querySelectorAll('#flt button').forEach((x) => x.classList.toggle('on', x.dataset.f === filter));
-  $('#appQ', bar).hidden = apps.length < 5 && !query;
 }
 
 async function refresh() {
   lastRefresh = Date.now();
-  try { [apps, netState, tunState] = await Promise.all([api('GET', '/api/apps'), api('GET', '/api/network'), api('GET', '/api/tunnels').catch(() => tunState)]); $('#login').hidden = true; } catch (_) { return; }
+  try { [apps, netState, tunState] = await Promise.all([api('GET', '/api/apps'), api('GET', '/api/network'), api('GET', '/api/tunnels').catch(() => tunState)]); } catch (_) { return; }
   syncAppSheet();
   syncShortcuts(); checkLaunch();
+  const bad = apps.filter(broken).length; $('#navApps').textContent = bad || '';
+  drawBar(); drawApps(); if (view === 'share') drawPage();
+}
+/** App qui demande une action : plantée, installation ratée ou sans réponse. */
+const broken = (a) => !a.busy && (!!a.installError || a.status === 'crashed' || !!(a.health && a.health.ok === false));
+
+/** Une app dans la liste : son état en clair, ce qui demande une action, et un bouton pour l'ouvrir ou la lancer. */
+function appRow(a) {
+  const on = a.status === 'running' || a.status === 'restarting';
+  const need = (a.requiredSecrets || []).some((k) => !(a.secrets || {})[k]);
+  const st = broken(a) ? `<span class="ko">${esc(appState(a))}</span>` : a.busy ? esc(appState(a)) : a.status === 'running' ? `<span class="ok">en ligne</span>${a.uptime >= 60000 ? ` depuis ${dur(a.uptime)}` : ''}` : esc(appState(a));
+  const meta = [st, a.powerPaused ? '<span class="up">en pause (batterie)</span>' : '', need ? '<span class="up">mot de passe à fournir</span>' : '', a.updateAvailable ? '<span class="up">mise à jour disponible</span>' : ''].filter(Boolean).join(' · ');
+  const shared = (shareOf(a.name)?.enabled ? ` <span class="shd" title="Partagée sur le Wi-Fi">${ic('wifi')}</span>` : '') + (tunnelOf(a.name)?.url ? ` <span class="shd" title="Ouverte sur Internet">${ic('globe')}</span>` : '');
+  const web = a.status === 'running' && webPortOf(a);
+  return `<div class="item" data-n="${esc(a.name)}">
+      ${avatar(a)}
+      <div class="grow"><div class="title">${esc(a.name)}${on ? shared : ''}</div><div class="sub">${meta}</div></div>
+      ${a.status === 'running' && vncOf(a) ? '<button class="btn sm" data-vnc>Ouvrir</button>'
+        : web ? `<a class="btn sm" href="${portUrl(web)}" target="_blank" rel="noopener" aria-label="Ouvrir ${esc(a.name)}">Ouvrir</a>` : ''}
+      <button class="toggle" data-a="${on ? 'stop' : 'start'}" aria-label="${on ? 'Arrêter' : 'Démarrer'} ${esc(a.name)}" ${a.busy ? 'disabled' : ''}>${ic(on ? 'stop' : 'play')}</button>
+    </div>`;
+}
+const rows = new Map(); // nom → html affiché : seules les lignes qui changent sont redessinées
+function drawApps() {
   const el = $('#apps');
-  const running = apps.filter((a) => a.status === 'running').length;
-  $('#navApps').textContent = apps.length ? `${running}/${apps.length}` : '';
-  const cts = apps.filter((a) => a.container).length;
-  $('#navCt').textContent = cts || '';
-  const stk = new Set(apps.filter((a) => a.stack).map((a) => a.stack)).size; $('#navStacks').textContent = stk || '';
-  drawBar();
   if (!apps.length) {
     if (el.dataset.empty) return; // déjà affiché : pas de nouvelle animation
-    el.dataset.empty = 1;
-    el.innerHTML = `<div class="empty"><div class="logo">${ic('box')}</div><h2>Bienvenue dans StackDroid</h2><p>Faites tourner vos serveurs sur le téléphone, en arrière-plan.<br>Que voulez-vous ajouter ?</p><div class="start">${kindCards()}
-      <button class="btn block" data-cat style="margin-top:10px">${ic('star')}<span class="ell">Catalogue : Uptime Kuma, n8n, Vaultwarden, Gitea…</span></button></div></div>`;
+    el.dataset.empty = 1; rows.clear(); el.dataset.list = '';
+    el.innerHTML = `<div class="empty"><div class="logo">${ic('box')}</div><h2>Bienvenue dans StackDroid</h2><p>Vos apps et vos serveurs tournent sur ce téléphone, en arrière-plan.<br>Que voulez-vous ajouter ?</p><div class="start" style="display:block">${kindCards()}</div></div>`;
     let seenW = '1'; try { seenW = localStorage.getItem('dn_welcome'); } catch (_) {}
     if (!seenW && !dlg.open) openWelcome();
     return;
@@ -857,43 +877,39 @@ async function refresh() {
   delete el.dataset.empty;
   const list = apps.filter((a) => (filter === 'all' || kindOf(a) === filter)
     && (!query || `${a.name} ${origin(a)}`.toLowerCase().includes(query)));
-  if (!list.length) {
-    el.innerHTML = `<div class="empty" style="padding:36px 16px"><p>${query ? `Aucune app ne correspond à « ${esc(query)} ».` : filter === 'ct' ? 'Aucun conteneur pour l’instant.' : `Aucune app ${KIND_NAME[filter] || ''} pour l’instant.`}</p>
-      ${query ? '' : `<button class="btn" data-add="${filter}">${ic('plus')}${filter === 'ct' ? 'Nouveau conteneur' : `Nouvelle app ${KIND_NAME[filter] || ''}`}</button>`}</div>`;
+  const up = list.filter((a) => a.status === 'running').length;
+  const head = `${list.length} app${list.length > 1 ? 's' : ''} · ${up} en ligne`;
+  const key = JSON.stringify(list.map((a) => a.name));
+  if (el.dataset.list !== key || !$('.list', el)) {
+    el.dataset.list = key; rows.clear();
+    el.innerHTML = list.length ? `<div class="section">${head}</div><div class="list">${list.map((a) => { const h2 = appRow(a); rows.set(a.name, h2); return h2; }).join('')}</div>`
+      : `<div class="empty" style="padding:36px 16px"><p>Aucune app ne correspond${query ? ` à « ${esc(query)} »` : ''}.</p></div>`;
+    let k = 0;
+    el.querySelectorAll('.item').forEach((x) => { if (shown.has(x.dataset.n)) return; shown.add(x.dataset.n); x.classList.add('in'); x.style.setProperty('--i', k++); });
     return;
   }
-  let k = 0;
-  el.innerHTML = `<div class="section">${list.length} ${filter === 'ct' ? 'conteneur' : 'app'}${list.length > 1 ? 's' : ''} · ${list.filter((a) => a.status === 'running').length} en ligne</div><div class="list">${list.map((a) => {
-    const meta = [appState(a), portsText(a),
-      a.stats ? `${a.stats.cpu} % · ${Math.round(a.stats.rssMb)} Mo` : '', a.status === 'running' ? dur(a.uptime) : ''].filter(Boolean).map(esc).join(' · ');
-    const on = a.status === 'running' || a.status === 'restarting';
-    const fresh = !painted || !shown.has(a.name); shown.add(a.name);
-    const port = a.status === 'running' && mainPort(a);
-    return `<div class="item${fresh ? ' in' : ''}" style="--i:${fresh ? k++ : 0}" data-n="${esc(a.name)}">
-      ${avatar(a)}
-      <div class="grow"><div class="title">${esc(a.name)}</div><div class="sub">${meta}${shareOf(a.name)?.enabled ? ' · wi-fi' : ''}${tunnelOf(a.name)?.url ? ' · internet' : ''}${a.updateAvailable ? ' · <span class="up">maj dispo</span>' : ''}${a.stack ? ` · stack ${esc(a.stack)}` : ''}${a.powerPaused ? ' · <span class="up">pause batterie</span>' : ''}${(a.requiredSecrets || []).some((k2) => !(a.secrets || {})[k2]) ? ' · <span class="up">secret à fournir</span>' : ''}</div>
-        <div class="sub k">${esc(origin(a) || '')}</div></div>
-      ${a.status === 'running' && vncOf(a) ? `<button class="toggle go" data-vnc aria-label="Ouvrir le bureau">${ic('ext')}</button>`
-        : port && a.ports[0] && a.ports[0].web ? `<a class="toggle go" href="${portUrl(a.ports[0])}" target="_blank" rel="noopener" aria-label="Ouvrir ${esc(a.ports[0].title || 'l’interface web')}">${ic('ext')}</a>` : ''}
-      <button class="toggle" data-a="${on ? 'stop' : 'start'}" aria-label="${on ? 'Arrêter' : 'Démarrer'}">${ic(on ? 'stop' : 'play')}</button>
-    </div>`;
-  }).join('')}</div>`;
-  painted = true;
+  $('.section', el).textContent = head;
+  el.querySelectorAll('.item').forEach((x) => {
+    const a = list.find((y) => y.name === x.dataset.n); const h2 = appRow(a);
+    // bouton en cours d'action : il garde son animation, la ligne suivra au prochain passage
+    if (rows.get(a.name) === h2 || x.querySelector('.toggle .spin')) return;
+    rows.set(a.name, h2); x.outerHTML = h2;
+  });
 }
 $('#apps').addEventListener('click', (e) => {
   if (pickKind(e)) return;
-  if (e.target.closest('[data-cat]')) { openCatalog(); return; }
-  const add = e.target.closest('[data-add]'); if (add) { if (add.dataset.add === 'ct') openAddContainer(); else openAddNode(add.dataset.add === 'py' ? 'python' : 'node'); return; }
-  if (e.target.closest('a.toggle')) return; // lien « ouvrir » : laissé au navigateur
+  if (e.target.closest('a.btn')) return; // lien « Ouvrir » : laissé au navigateur
   const item = e.target.closest('.item'); if (!item) return;
   const n = item.dataset.n; const t = e.target.closest('.toggle');
-  if (t && t.hasAttribute('data-vnc')) { e.stopPropagation(); window.dnOpenViewer(apps.find((x) => x.name === n)); return; }
-  if (t) { e.stopPropagation(); act(t, () => api('POST', `/api/apps/${enc(n)}/${t.dataset.a}`)); }
+  if (e.target.closest('[data-vnc]')) { e.stopPropagation(); window.dnOpenViewer(apps.find((x) => x.name === n)); return; }
+  if (t) { e.stopPropagation(); if (!t.disabled) act(t, () => api('POST', `/api/apps/${enc(n)}/${t.dataset.a}`)); }
   else openApp(n);
 });
 
 // ---------- feuille ----------
 const dlg = $('#dlg'); let dlgTimer; let dlgStream = null;
+/** Actualisation régulière d'un écran, seulement s'il est encore affiché. */
+const every = (el, fn, ms) => { if (!el.isConnected || !dlg.open) return; clearInterval(dlgTimer); dlgTimer = setInterval(fn, ms); };
 const closeStream = () => { if (dlgStream) { dlgStream.close(); dlgStream = null; } };
 /** Ouvre (ou remplace) la feuille. opts : { icon: html, sub: texte sous le titre } */
 function sheet(title, html, opts = {}) {
@@ -902,9 +918,11 @@ function sheet(title, html, opts = {}) {
   $('#dlgT').textContent = title;
   $('#dlgI').innerHTML = opts.icon || '';
   const sub = $('#dlgS'); sub.textContent = opts.sub || ''; sub.hidden = !opts.sub;
-  const body = $('#dlgB'); body.innerHTML = html; body.scrollTop = 0;
+  // conteneur neuf : un écran précédent qui finit de charger écrit dans le sien, plus dans celui-ci
+  const box = $('#dlgB'); const body = document.createElement('div'); body.innerHTML = html;
+  box.replaceChildren(body); box.scrollTop = 0;
   if (!dlg.open) dlg.showModal();
-  else { body.style.animation = 'none'; void body.offsetHeight; body.style.animation = 'paneIn .2s var(--ease)'; }
+  else body.style.animation = 'paneIn .2s var(--ease)';
   return body;
 }
 // fermeture animée (la feuille redescend) ; une nouvelle feuille ouverte pendant ce temps l'annule
@@ -929,39 +947,48 @@ dlg.close = () => {
 })();
 $('#dlgX').onclick = () => dlg.close();
 dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
-dlg.addEventListener('close', () => { clearInterval(dlgTimer); closeStream(); appSheet = null; refresh(); });
+dlg.addEventListener('close', () => { if (dlg.open) return; $('#dlgB').replaceChildren(); clearInterval(dlgTimer); closeStream(); appSheet = null; refresh(); });
 
 /** État affiché sous le nom de l'app : opération en cours, sinon état réel (même logique que la liste). */
 const appState = (a) => (a.busy ? a.busy + '…' : a.installError ? (a.container ? 'création échouée' : 'installation échouée')
   : a.health && a.health.ok === false ? 'ne répond pas' : STATUS[a.status] || a.status);
-const appSub = (a) => `${appState(a)} · ${origin(a) || ''}`;
+const appSub = (a) => `${appState(a)}${origin(a) ? ` · ${origin(a)}` : ''}`;
 /** Fiche d'app ouverte : redessinée à chaque changement d'état (flux /api/stream), pas figée à l'ouverture. */
 let appSheet = null;
 
 /** Haut de la fiche (alertes, boutons, services) : tout ce qui dépend de l'état en direct de l'app. */
 function appTop(a) {
   const on = a.status === 'running' || a.status === 'restarting';
-  const port = a.status === 'running' && mainPort(a);
+  const web = a.status === 'running' && webPortOf(a);
   const dis = a.busy ? ' disabled' : ''; // pendant une installation, une mise à jour… : rien d'autre à lancer
   return `
     ${a.installError ? `<div class="card" style="margin:0 0 12px;border-color:var(--err)"><b>L’installation a échoué</b>
       <p class="hint" style="margin:6px 0 10px">${esc(a.installError)}<br>Détails dans les logs ci-dessous. Corrigez si besoin les Réglages, puis réessayez.</p>
       <button class="btn primary" id="aRetry"${dis}>${ic('restart')}Réessayer ${a.container ? 'la création' : 'l’installation'}</button>${a.container ? '' : '<div id="aNative"></div>'}</div>` : ''}
     ${(a.requiredSecrets || []).filter((k) => !(a.secrets || {})[k]).length ? `<div class="card warnbox" style="margin:0 0 12px"><b>À fournir pour démarrer</b>
-      <p class="hint" style="margin:6px 0 0">Ajoutez ${(a.requiredSecrets || []).filter((k) => !(a.secrets || {})[k]).map((k) => `<code>${esc(k)}</code>`).join(', ')} dans <b>Réglages → Secrets</b>, puis redémarrez.</p></div>` : ''}
-    ${a.lastUpdate && a.lastUpdate.rolledBack && a.lastUpdate.error ? `<div class="card errbox" style="margin:0 0 12px"><b>${ic('undo')} Mise à jour annulée automatiquement</b>
-      <p class="hint" style="margin:6px 0 0">${esc(a.lastUpdate.to.slice(0, 7))} : ${esc(a.lastUpdate.error)}. L’app est revenue à ${esc(a.lastUpdate.from.slice(0, 7))} et fonctionne.</p></div>` : ''}
+      <p class="hint" style="margin:6px 0 0">Ajoutez ${(a.requiredSecrets || []).filter((k) => !(a.secrets || {})[k]).map((k) => `<code>${esc(k)}</code>`).join(', ')} dans <b>Réglages → Mots de passe et clés</b>, puis démarrez.</p></div>` : ''}
+    ${a.lastUpdate && a.lastUpdate.rolledBack && a.lastUpdate.error && !hidden(updKey(a)) ? `<div class="card errbox" style="margin:0 0 12px"><div class="row"><b class="grow">${ic('undo')} Mise à jour annulée</b><button class="icon" id="aHide" aria-label="Masquer">${ic('x')}</button></div>
+      <p class="hint" style="margin:6px 0 0">${esc(String(a.lastUpdate.to).slice(0, 7))} : ${esc(a.lastUpdate.error)}. L’app est revenue à ${esc(String(a.lastUpdate.from).slice(0, 7))} et fonctionne.</p></div>` : ''}
+    ${a.updateAvailable && (a.repo || a.container) ? `<div class="card" style="margin:0 0 12px;padding:10px 10px 10px 16px"><div class="row"><span class="grow">Nouvelle version disponible</span><button class="btn sm primary" id="aPull2"${dis}>Mettre à jour</button></div></div>` : ''}
     <div class="actions">
+      ${a.status === 'running' && vncOf(a) ? `<button class="btn primary" id="aVnc">${ic('ext')}Ouvrir le bureau</button>` : web ? `<a class="btn primary" href="${portUrl(web)}" target="_blank" rel="noopener">${ic('ext')}Ouvrir</a>` : ''}
       <button class="btn ${on ? '' : 'go'}" id="aRun"${dis}>${ic(on ? 'stop' : 'play')}${on ? 'Arrêter' : 'Démarrer'}</button>
-      ${a.status === 'running' && vncOf(a) ? `<button class="btn primary" id="aVnc">${ic('ext')}Bureau</button>` : ''}
-      ${port && a.ports[0] && a.ports[0].web ? `<a class="btn" href="${portUrl(a.ports[0])}" target="_blank" rel="noopener">${ic('ext')}${vncOf(a) ? 'Navigateur' : 'Ouvrir'}</a>` : ''}
-      <button class="btn" id="aRestart"${dis}>${ic('restart')}Redémarrer</button>
-      ${canPin() ? `<button class="btn" id="aPin">${ic('home')}Écran d’accueil</button>` : ''}
-      ${a.repo || a.container ? `<button class="btn" id="aPull"${dis}>${ic('pull')}${a.container ? 'Mettre à jour l’image' : 'Mettre à jour'}</button>` : ''}
-      ${!a.repo && a.source ? `<button class="btn" id="aSrc"${dis}>${ic(a.source.type === 'archive' ? 'upload' : 'pull')}${{ archive: 'Nouvelle archive', url: 'Mettre à jour', npm: 'Mettre à jour', local: 'Synchroniser' }[a.source.type]}</button>` : ''}
+      <button class="btn dots" id="aDots" aria-label="Plus d’actions" aria-expanded="${!!(appSheet && appSheet.more)}">${ic('more')}</button>
+    </div>
+    <div id="aMore" ${appSheet && appSheet.more ? '' : 'hidden'}>
+      ${on ? `<button class="btn sm" id="aRestart"${dis}>${ic('restart')}Redémarrer</button>` : ''}
+      ${a.repo || a.container ? `<button class="btn sm" id="aPull"${dis}>${ic('pull')}Mettre à jour</button>` : ''}
+      ${!a.repo && a.source ? `<button class="btn sm" id="aSrc"${dis}>${ic(a.source.type === 'archive' ? 'upload' : 'pull')}${{ archive: 'Nouvelle archive', url: 'Mettre à jour', npm: 'Mettre à jour', local: 'Synchroniser' }[a.source.type]}</button>` : ''}
+      <button class="btn sm" id="aTerm">${ic('term')}Terminal</button>
+      ${canPin() ? `<button class="btn sm" id="aPin">${ic('home')}Écran d’accueil</button>` : ''}
+      ${web && vncOf(a) ? `<a class="btn sm" href="${portUrl(web)}" target="_blank" rel="noopener">${ic('ext')}Navigateur</a>` : ''}
+      ${a.status === 'running' ? `<button class="btn sm" id="aDiag">${ic('activity')}Tester la vitesse</button>` : ''}
     </div>
     ${a.ports && a.ports.length ? servicesCard(a) : ''}`;
 }
+/** Messages masqués par l'utilisateur (gardés sur cet appareil). */
+const updKey = (a) => `${a.name}:${a.lastUpdate.to}:${a.lastUpdate.at}`;
+const hidden = (k) => { try { return localStorage.getItem('dn_hide') === k; } catch (_) { return false; } };
 
 /** Branche les boutons du haut de la fiche (à refaire à chaque fois qu'il est redessiné). */
 function wireAppTop(n, a, b) {
@@ -972,10 +999,14 @@ function wireAppTop(n, a, b) {
   $('#aRetry', b) && ($('#aRetry', b).onclick = (e) => act(e.currentTarget, () => api('POST', u + '/reinstall'), 'Installation réussie').then(async () => { apps = await api('GET', '/api/apps').catch(() => apps); openApp(n, 'logs'); }));
   $('#aVnc', b) && ($('#aVnc', b).onclick = () => window.dnOpenViewer(a));
   $('#aDiag', b) && ($('#aDiag', b).onclick = () => openDiag(n));
-  $('#aNet', b) && ($('#aNet', b).onclick = () => openApp(n, 'settings'));
-  b.querySelectorAll('.svc [data-share]').forEach((x) => { x.onclick = (e) => act(e.currentTarget, () => api('POST', '/api/network/shares', { app: n, appPort: Number(x.dataset.share) }), 'Accessible sur le Wi-Fi').then(() => reopen(300)); });
-  b.querySelectorAll('.svc [data-cp]').forEach((x) => { x.onclick = () => x.dataset.cp && copy(x.dataset.cp, 'Adresse Wi-Fi copiée'); });
-  $('#aRestart', b).onclick = (e) => act(e.currentTarget, () => api('POST', u + '/restart'), 'Redémarrée');
+  $('#aNet', b) && ($('#aNet', b).onclick = () => openApp(n, 'settings', 'net'));
+  b.querySelectorAll('.svc [data-share]').forEach((x) => { x.onclick = (e) => act(e.currentTarget, () => shareWifi(a, Number(x.dataset.share)), 'Accessible sur le Wi-Fi').then(() => reopen(300)); });
+  b.querySelectorAll('.svc [data-cp]').forEach((x) => { x.onclick = () => copy(x.dataset.cp, 'Adresse copiée'); });
+  $('#aHide', b) && ($('#aHide', b).onclick = () => { try { localStorage.setItem('dn_hide', updKey(a)); } catch (_) {} $('#aHide', b).closest('.card').remove(); });
+  $('#aDots', b).onclick = () => { const m = $('#aMore', b); m.hidden = !m.hidden; $('#aDots', b).setAttribute('aria-expanded', !m.hidden); if (appSheet) appSheet.more = !m.hidden; };
+  $('#aTerm', b).onclick = () => xOpen(n);
+  $('#aPull2', b) && ($('#aPull2', b).onclick = () => $('#aPull', b).click());
+  $('#aRestart', b) && ($('#aRestart', b).onclick = (e) => act(e.currentTarget, () => api('POST', u + '/restart'), 'Redémarrée'));
   if ($('#aPull', b)) $('#aPull', b).onclick = async (e) => {
     const btn = e.currentTarget;
     const msg = (r) => r.updated ? `Mise à jour ${(r.from || '—').slice(0, 7)} → ${r.to.slice(0, 7)}` : 'Déjà à jour';
@@ -1005,27 +1036,47 @@ function syncAppSheet() {
   const icon = avatar(a); if (appSheet.icon !== icon) { $('#dlgI').innerHTML = icon; appSheet.icon = icon; }
   const html = appTop(a);
   // redessiné seulement si quelque chose a changé : un bouton en cours d'action garde son spinner
-  if (appSheet.top !== html) { top.innerHTML = html; appSheet.top = html; wireAppTop(appSheet.n, a, top); }
+  if (appSheet.top !== html && !top.querySelector('.actions .spin')) { top.innerHTML = html; appSheet.top = html; wireAppTop(appSheet.n, a, top); }
 }
 
 // ---------- détail d'une app ----------
-function openApp(n, tab = 'logs') {
+/** Ce qui sert moins souvent, rangé dans l'onglet « Plus ». */
+const moreTabs = (a) => [
+  a.container ? ['ct', 'layers', 'Conteneur', 'Image, ports, dossiers du téléphone, données gardées'] : ['git', 'branch', 'Git et versions', a.git || a.repo ? 'Mises à jour, retour arrière, commit et envoi' : 'Suivre les versions, publier sur GitHub'],
+  ['act', 'activity', 'Activité', 'Processeur, mémoire, disponibilité, événements'],
+  ...((a.database && a.database.enabled) || (a.sqlite || []).length ? [['db', 'db', 'Base de données', 'Voir et modifier les tables']] : []),
+  ['tasks', 'clock', 'Tâches planifiées', a.tasks ? `${a.tasks} tâche${a.tasks > 1 ? 's' : ''}` : 'Lancer une commande à heures fixes'],
+  ['term', 'term', 'Commandes', 'Lancer une commande dans l’app, historique'],
+];
+function paneMore(n, el, go) {
+  el.innerHTML = `<div class="list">${moreTabs(apps.find((x) => x.name === n)).map(([t, i, l, d]) => `<button class="rowb" data-t="${t}">${ic(i)}<span class="grow"><b>${l}</b><small>${esc(d)}</small></span>${ic('back')}</button>`).join('')}</div>`;
+  el.onclick = (e) => { const x = e.target.closest('[data-t]'); if (x) go(x.dataset.t); };
+}
+function openApp(n, tab = 'logs', focus = null) {
   const a = apps.find((x) => x.name === n); if (!a) return;
-  const top = appTop(a); const icon = avatar(a);
+  if (focus) (accOpen[n] || (accOpen[n] = new Set())).add(focus);
+  if (appSheet && appSheet.n !== n) appSheet = null;
+  const more = !!(appSheet && appSheet.more); const top = appTop(a); const icon = avatar(a);
   const b = sheet(n, `
     <div id="aTop">${top}</div>
-    <div class="tabs"><button data-t="logs">Logs</button><button data-t="act">Activité</button>${a.container ? '<button data-t="ct">Conteneur</button>' : '<button data-t="git">Git</button>'}<button data-t="files">Fichiers</button>${(a.database && a.database.enabled) || (a.sqlite || []).length ? '<button data-t="db">Base</button>' : ''}<button data-t="term">Terminal</button><button data-t="tasks">Tâches${a.tasks ? ` <span class="badge">${a.tasks}</span>` : ''}</button><button data-t="settings">Réglages</button></div>
+    <div class="tabs" style="margin-top:12px"><button data-t="logs">Logs</button><button data-t="files">Fichiers</button><button data-t="settings">Réglages</button><button data-t="more">Plus</button></div>
     <div id="pane"></div>`, { icon, sub: appSub(a) });
-  appSheet = { n, tab, top, icon };
+  appSheet = { n, tab, top, icon, more };
   wireAppTop(n, a, $('#aTop', b));
   const show = (t) => {
     if (appSheet && appSheet.n === n) appSheet.tab = t;
     clearInterval(dlgTimer); closeStream();
-    const pane = $('#pane', b); pane.style.animation = 'none'; void pane.offsetHeight; pane.style.animation = '';
-    b.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x.dataset.t === t));
-    const tb = b.querySelector('.tabs'); const on = tb.querySelector('.on'); // onglet actif toujours visible (petits écrans)
-    if (on) tb.scrollLeft = Math.max(0, Math.min(tb.scrollLeft, on.offsetLeft - 3), on.offsetLeft + on.offsetWidth + 3 - tb.clientWidth);
-    ({ logs: paneLogs, act: paneActivity, ct: paneContainer, git: paneGit, files: paneFiles, db: paneDb, term: paneTerm, tasks: paneTasks, settings: paneSettings })[t](n, $('#pane', b));
+    // panneau neuf : l'onglet quitté qui finit de charger n'écrit pas dans celui-ci
+    const pane = document.createElement('div'); pane.id = 'pane'; $('#pane', b).replaceWith(pane);
+    const sub = moreTabs(a).find((x) => x[0] === t);
+    b.querySelectorAll('.tabs [data-t]').forEach((x) => x.classList.toggle('on', x.dataset.t === (sub ? 'more' : t)));
+    let el = pane;
+    if (sub) {
+      pane.innerHTML = `<button class="backrow">${ic('back')}${sub[2]}</button><div></div>`;
+      pane.firstChild.onclick = () => show('more'); el = pane.lastChild;
+    }
+    setTimeout(() => { if (t === 'settings' && focus && el.isConnected) { const d = $(`[data-acc="${focus}"]`, el); if (d) d.scrollIntoView({ block: 'start', behavior: 'smooth' }); focus = null; } }, 60);
+    ({ logs: paneLogs, more: paneMore, act: paneActivity, ct: paneContainer, git: paneGit, files: paneFiles, db: paneDb, term: paneTerm, tasks: paneTasks, settings: paneSettings })[t](n, el, show);
   };
   b.querySelector('.tabs').onclick = (e) => e.target.dataset.t && show(e.target.dataset.t);
   show(tab);
@@ -1050,7 +1101,11 @@ function paneLogs(n, el) {
     const tab = el.closest('dialog') && el.closest('dialog').querySelector('.tabs [data-t="files"]');
     if (tab) tab.click(); else paneFiles(n, el);
   };
+  let later = null;
   const render = () => {
+    // texte en cours de sélection (pour le copier) : on attend qu'il soit relâché
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed && pre.contains(sel.anchorNode)) { if (!later) later = setTimeout(() => { later = null; if (pre.isConnected) render(); }, 800); return; }
     const atBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 40;
     if (text.trim()) pre.innerHTML = linkifyLogs(stripAnsi(text), app.container ? null : app.dir); else pre.textContent = 'Aucun log pour le moment.';
     if (atBottom || first) pre.scrollTop = pre.scrollHeight; first = false;
@@ -1494,9 +1549,9 @@ async function paneTerm(n, el) {
       st.text += r.out; st.next = r.next; st.done = r.done; st.code = r.code;
     } catch (e) { st.done = true; st.text += `\n${e.message}\n`; }
     render();
-    if (st.done) { clearInterval(dlgTimer); if (st.code !== 0) toast(`« ${st.command} » a échoué`, true); }
+    if (st.done) { if (el.isConnected) clearInterval(dlgTimer); if (st.code !== 0) toast(`« ${st.command} » a échoué`, true); }
   };
-  const follow = () => { clearInterval(dlgTimer); dlgTimer = setInterval(poll, 700); poll(); };
+  const follow = () => { every(el, poll, 700); poll(); };
 
   $('#tF', el).onsubmit = async (e) => {
     e.preventDefault();
@@ -1743,7 +1798,7 @@ async function paneTasks(n, el) {
       else if (confirm(`Supprimer la tâche « ${t.name} » ?`)) act(e.currentTarget, () => api('DELETE', `${u}/${id}`), 'Tâche supprimée').then(again);
     };
   });
-  if (list.some((t) => t.running)) dlgTimer = setInterval(() => { if (el.isConnected && !el.contains(document.activeElement)) { clearInterval(dlgTimer); again(); } }, 2500);
+  if (list.some((t) => t.running)) every(el, () => { if (el.isConnected && !el.contains(document.activeElement)) { clearInterval(dlgTimer); again(); } }, 2500);
 }
 
 /** Formulaire du tunnel Cloudflare nommé (adresse fixe). */
@@ -1767,36 +1822,44 @@ function bindNamedTunnel(box, n, after) {
   };
 }
 
+/** Sections ouvertes des réglages, par app : gardées quand l'écran se redessine. */
+const accOpen = {};
 function paneSettings(n, el) {
   const a = apps.find((x) => x.name === n); const u = '/api/apps/' + enc(n); const ct = a.container;
+  const open = accOpen[n] || (accOpen[n] = new Set());
+  const nenv = Object.keys(a.env || {}).length; const nsec = Object.keys(a.secrets || {}).length;
+  const missing = (a.requiredSecrets || []).filter((k) => !(a.secrets || {})[k]); if (missing.length) open.add('sec');
+  const sh = shareOf(n); const tun = tunnelOf(n); const p = a.power;
+  const acc = (id, icon, title, state, inner) => `<details class="acc" data-acc="${id}" ${open.has(id) ? 'open' : ''}><summary>${ic(icon)}${title}<i>${state}</i></summary><div>${inner}</div></details>`;
   el.innerHTML = `<form id="fSet">${ct ? ctSettingsForm(a) : `
-    <label class="f">Commande de lancement</label><input name="script" value="${esc(a.script)}">
-    <label class="f">Dossier du projet</label><input name="root" placeholder="racine du dépôt" value="${esc(a.root || '')}">
-    <div class="row"><div class="grow"><label class="f">Port</label><input name="port" type="number" inputmode="numeric" placeholder="auto" value="${esc(a.port || '')}"></div>
-      <div class="grow"><label class="f">Vérif. ${a.repo ? 'Git' : 'mises à jour'} (min)</label><input name="autoUpdate" type="number" min="0" inputmode="numeric" value="${a.autoUpdate || 0}"></div></div>
-    ${a.source && a.source.type === 'local' ? `<label class="f">Synchro auto avec ${esc(a.source.path)} (secondes, 0 = à la main)</label><input name="autoSync" type="number" min="0" inputmode="numeric" value="${a.autoSync || 0}">
-      <p class="hint" style="margin-top:4px">Modifiez le code avec votre éditeur préféré dans ce dossier : StackDroid recopie les changements et redémarre l’app.</p>` : ''}
-    ${a.source && a.source.type !== 'local' ? `<p class="hint" style="margin-top:4px">Source : ${esc({ archive: 'archive envoyée', url: 'archive en ligne', npm: 'paquet npm' }[a.source.type])} ${esc(a.source.npm ? a.source.npm + (a.source.version ? '@' + a.source.version : '') : a.source.url || a.source.file || '')}</p>` : ''}
-    <label class="f">Build après mise à jour</label><input name="build" placeholder="auto (npm run build s’il existe)" value="${esc(a.build || '')}">
-    <p class="hint" style="margin-top:4px">Port vide : l’app choisit le sien, comme sur un ordinateur ; StackDroid détecte les ports ouverts (80 → 8080, 443 → 8443 sur Android).</p>
-    `}
-    <label class="f">Variables d’environnement</label><textarea name="env" rows="3" placeholder="${ct ? 'TZ=Europe/Paris' : 'NODE_ENV=production'}">${esc(Object.entries(a.env || {}).map(([k, v]) => k + '=' + v).join('\n'))}</textarea>
-    ${(a.dotenv || []).length ? `<p class="hint">Fichier <code>.env</code> du projet lu aussi : ${a.dotenv.map((k) => `<code>${esc(k)}</code>`).join(' ')} (les variables ci-dessus et les secrets passent devant).</p>` : ''}
-    <div class="row"><div class="grow"><label class="f">Contrôle de santé</label><input name="healthPath" placeholder="/health (vide : désactivé)" value="${esc(a.healthPath || '')}" autocapitalize="off"></div>
-      <div style="width:110px"><label class="f">Toutes les (s)</label><input name="healthInterval" type="number" min="5" inputmode="numeric" value="${esc(a.healthInterval || 30)}"></div></div>
-    <p class="hint" style="margin-top:4px">L’app est redémarrée si cette page ne répond plus 3 fois de suite (erreur 5xx ou plus de 5 s). Une mise à jour qui la casse est annulée.</p>
-    <label class="check"><input type="checkbox" name="autostart" ${a.autostart ? 'checked' : ''}>Démarrer avec StackDroid</label>
-    <label class="check"><input type="checkbox" name="autorestart" ${a.autorestart ? 'checked' : ''}>Relancer en cas de plantage</label>
-    <button class="btn primary block">Enregistrer</button>
-    <p class="hint">Dossier : <span style="font-family:var(--mono)">${esc(a.dir)}</span></p>
+    <label class="f" style="margin-top:0">Commande de lancement</label><input name="script" value="${esc(a.script)}" autocapitalize="off" spellcheck="false">
+    <label class="f">Port</label><input name="port" type="number" inputmode="numeric" placeholder="automatique" value="${esc(a.port || '')}">`}
+    <label class="check"><input type="checkbox" class="switch" name="autostart" ${a.autostart ? 'checked' : ''}>Démarrer avec StackDroid</label>
+    <label class="check"><input type="checkbox" class="switch" name="autorestart" ${a.autorestart ? 'checked' : ''}>Relancer si elle plante</label>
+    ${acc('env', 'code', 'Variables d’environnement', nenv || '', `<textarea name="env" rows="4" placeholder="${ct ? 'TZ=Europe/Paris' : 'NODE_ENV=production'}" autocapitalize="off" spellcheck="false">${esc(Object.entries(a.env || {}).map(([k, v]) => k + '=' + v).join('\n'))}</textarea>
+      <p class="hint">Une par ligne : NOM=valeur.${(a.dotenv || []).length ? ` Le fichier <code>.env</code> du projet est lu aussi : ${a.dotenv.map((k) => `<code>${esc(k)}</code>`).join(' ')} (ces variables et les secrets passent devant).` : ''}</p>`)}
+    ${acc('adv', 'cog', 'Avancé', '', `${ct ? '' : `
+      <label class="f" style="margin-top:0">Dossier du projet</label><input name="root" placeholder="racine du dépôt" value="${esc(a.root || '')}" autocapitalize="off" spellcheck="false">
+      <label class="f">Commande de build</label><input name="build" placeholder="auto (npm run build s’il existe)" value="${esc(a.build || '')}" autocapitalize="off" spellcheck="false">
+      <label class="f">Chercher les mises à jour toutes les … minutes (0 = jamais)</label><input name="autoUpdate" type="number" min="0" inputmode="numeric" value="${a.autoUpdate || 0}">
+      ${a.source && a.source.type === 'local' ? `<label class="f">Recopier ${esc(a.source.path)} toutes les … secondes (0 = à la main)</label><input name="autoSync" type="number" min="0" inputmode="numeric" value="${a.autoSync || 0}">` : ''}`}
+      <div class="row"><div class="grow"><label class="f">Page à surveiller</label><input name="healthPath" placeholder="/health (vide : non)" value="${esc(a.healthPath || '')}" autocapitalize="off"></div>
+        <div style="width:110px"><label class="f">Toutes les (s)</label><input name="healthInterval" type="number" min="5" inputmode="numeric" value="${esc(a.healthInterval || 30)}"></div></div>
+      <p class="hint">L’app est redémarrée si cette page ne répond plus 3 fois de suite, et une mise à jour qui la casse est annulée.</p>
+      <p class="hint">Dossier : <span style="font-family:var(--mono);word-break:break-all">${esc(a.dir)}</span>${a.source && a.source.type !== 'local' ? `<br>Source : ${esc({ archive: 'archive envoyée', url: 'archive en ligne', npm: 'paquet npm' }[a.source.type])} ${esc(a.source.npm ? a.source.npm + (a.source.version ? '@' + a.source.version : '') : a.source.url || a.source.file || '')}` : ''}</p>
+      <button type="button" class="btn sm" id="${ct ? 'sRecreate' : 'sInst'}" style="margin-top:10px">${ic('restart')}${ct ? 'Recréer le conteneur' : 'Réinstaller les dépendances'}</button>`)}
+    <button class="btn primary block" style="margin-top:14px">Enregistrer</button>
   </form>
-  <div class="card" style="margin-top:16px"><h3>${ic('lock')}Secrets</h3><div id="appSec"></div></div>
-  <div class="card" style="margin-top:16px"><h3>${ic('db')}Base PostgreSQL</h3><div id="appDb"></div></div>
-  <div class="card" style="margin-top:16px"><h3>${ic('wifi')}Réseau local</h3><div id="appNet"></div></div>
-  <div class="card" style="margin-top:16px"><h3>${ic('globe')}Accès depuis Internet</h3><div id="appTun"></div></div>
-  <div class="card" style="margin-top:16px"><h3>${ic('zap')}Batterie</h3><div id="appPow"></div></div>
-  ${!ct && (a.lang || 'node') === 'node' ? `<div class="card" style="margin-top:16px"><h3>${ic('code')}Débogage</h3><div id="appDbg"></div></div>` : ''}
-  <div class="actions" style="margin-top:16px">${ct ? `<button class="btn sm" id="sRecreate">${ic('restart')}Recréer le conteneur</button>` : `<button class="btn sm" id="sInst">${a.lang === 'python' ? 'pip install' : 'npm install'}</button>`}<button class="btn sm danger" id="sDel">Supprimer ${ct ? 'le conteneur' : 'l’app'}</button></div>`;
+  <div class="section">Accès et données</div>
+  ${acc('wifi', 'wifi', 'Wi-Fi', sh && sh.enabled ? 'partagée' : 'non', '<div id="appNet"></div>')}
+  ${acc('net', 'globe', 'Internet', tun ? (tun.url ? 'ouverte' : 'en cours') : 'non', '<div id="appTun"></div>')}
+  ${acc('sec', 'lock', 'Mots de passe et clés (secrets)', missing.length ? '<span style="color:var(--warn)">à fournir</span>' : nsec || '', '<div id="appSec"></div>')}
+  ${acc('db', 'db', 'Base PostgreSQL', a.database && a.database.enabled ? 'activée' : 'non', '<div id="appDb"></div>')}
+  ${acc('pow', 'zap', 'Batterie', p ? [p.minBattery ? `pause sous ${p.minBattery} %` : '', p.chargingOnly ? 'si branché' : ''].filter(Boolean).join(' · ') : 'toujours active', '<div id="appPow"></div>')}
+  ${!ct && (a.lang || 'node') === 'node' ? acc('dbg', 'code', 'Débogage', a.inspector ? 'activé' : 'non', '<div id="appDbg"></div>') : ''}
+  <button class="btn block danger" id="sDel" style="margin-top:20px">${ic('trash')}Supprimer ${ct ? 'le conteneur' : 'l’app'}</button>`;
+  el.querySelectorAll('[data-acc]').forEach((x) => { x.ontoggle = () => (x.open ? open.add(x.dataset.acc) : open.delete(x.dataset.acc)); });
+  const invalid = (e) => { const d = e.target.closest('details'); if (d) d.open = true; }; $('#fSet', el).addEventListener('invalid', invalid, true);
   const reload = async (tab = 'settings') => { apps = await api('GET', '/api/apps').catch(() => apps); openApp(n, tab); };
   const drawSec = () => {
     const box = $('#appSec', el); const keys = Object.keys(a.secrets || {});
@@ -2518,13 +2581,10 @@ async function runInstall(body, kind, btn) {
 }
 
 // ---------- ajout ----------
-/** Premier choix, pour ne pas mélanger : une app Node.js, ou un conteneur. */
+/** Un seul choix, en clair : app toute prête, mon code, image Docker. */
 function openAdd() {
-  const b = sheet('Ajouter', `${kindCards()}<div class="kind" id="addMore" style="margin-top:10px">
-    <button class="tpl ct" data-m="catalog" ${info.containers === false ? 'disabled' : ''}><span class="av ct">${ic('star')}</span><div class="grow"><b>Catalogue</b><span>Uptime Kuma, n8n, Vaultwarden, Gitea, Home Assistant, et des bureaux Debian (Firefox, LibreOffice, GIMP…) déjà réglés, en un geste.</span></div></button>
-    <button class="tpl ct" data-m="stack" ${info.containers === false ? 'disabled' : ''}><span class="av ct">${ic('layers')}</span><div class="grow"><b>Stack</b><span>Plusieurs services ensemble à partir d’un fichier docker-compose.yml.</span></div></button></div>`);
-  b.querySelector('.kind').onclick = pickKind;
-  $('#addMore', b).onclick = (e) => { const x = e.target.closest('[data-m]'); if (!x || x.disabled) return; if (x.dataset.m === 'catalog') openCatalog(); else openAddStack(); };
+  const b = sheet('Ajouter une app', kindCards());
+  b.onclick = pickKind;
 }
 
 /** Langages d'app (hors conteneur) : un seul formulaire, le langage est reconnu dans le code récupéré. */
@@ -2532,8 +2592,9 @@ const LANG_LABEL = { node: 'Node.js', python: 'Python', rust: 'Rust', go: 'Go', 
 async function openAddNode() {
   await loadGit();
   const gh = github();
-  const b = sheet('Nouvelle app', `
-    <div class="tabs"><button data-s="repos" ${gh ? '' : 'hidden'}>Mes dépôts</button><button data-s="url">URL Git</button><button data-s="tpl">Modèle</button><button data-s="zip">Archive</button><button data-s="npm">npm</button><button data-s="dir">Dossier</button></div>
+  const b = sheet('Mon code', `
+    <label class="f" style="margin-top:0">D’où vient-il ?</label>
+    <div class="srcs">${[['repos', 'branch', 'Mes dépôts'], ['url', 'globe', 'Lien Git'], ['zip', 'archive', 'Fichier .zip'], ['dir', 'folder', 'Dossier'], ['tpl', 'star', 'Modèle'], ['npm', 'box', 'Paquet npm']].map(([k, i, l]) => `<button type="button" data-s="${k}" ${k === 'repos' && !gh ? 'hidden' : ''}>${ic(i)}${l}</button>`).join('')}</div>
     <form id="fAdd" autocomplete="off">
       <div id="srcRepos" hidden><input id="q" placeholder="Rechercher un dépôt…"><div class="repos" id="repoList"><p class="hint" style="padding:10px">Chargement…</p></div></div>
       <div id="srcUrl" hidden><input name="url" placeholder="utilisateur/projet ou https://…" inputmode="url"><p class="hint" id="probe">${gh || gitState.accounts.length ? 'Collez l’adresse du dépôt, public ou privé.' : 'Dépôt privé ? <a href="#" id="lnkGit">Connectez Git</a> d’abord.'}</p></div>
@@ -2560,8 +2621,8 @@ async function openAddNode() {
       </details>
       <label class="check"><input type="checkbox" name="start" checked>Démarrer après l’installation</label>
       <button class="btn primary block" id="addBtn">Installer</button>
-      <p class="hint">Le langage est reconnu tout seul : <b>Node.js</b> (package.json), <b>Python</b> (requirements.txt, pyproject.toml, *.py), <b>Rust</b> (Cargo.toml), <b>Go</b> (go.mod), <b>PHP</b> (composer.json), <b>Ruby</b> (Gemfile), <b>Java</b> (pom.xml). Un langage manquant est téléchargé une seule fois. Le clonage et l’installation peuvent prendre une minute : vous suivrez chaque étape.</p>
-    </form>`, { icon: kindAvatar('node'), sub: `Node.js${info.python ? ', Python ' + info.python : ', Python'}, Rust, Go, PHP, Ruby, Java · Git, modèle, archive, npm ou dossier` });
+      <p class="hint">Node.js, Python, Rust, Go, PHP, Ruby et Java sont reconnus tout seuls ; un langage manquant est téléchargé une seule fois.</p>
+    </form>`, { icon: kindAvatar('node') });
   const f = $('#fAdd', b); let src = gh ? 'repos' : 'url'; let probeT; let probeId = 0; let tpl = null;
   const TPL_ICON = { box: 'box', code: 'code', globe: 'globe', db: 'db', chat: 'chat', py: 'py' };
   api('GET', '/api/templates').then((all) => {
@@ -2584,7 +2645,7 @@ async function openAddNode() {
     $('#branchRow', b).hidden = s !== 'repos' && s !== 'url' || !f.branch.options.length;
     if (s === 'dir' && info.android) storagePerm($('#dirPerm', b));
   };
-  b.querySelector('.tabs').onclick = (e) => e.target.dataset.s && setSrc(e.target.dataset.s);
+  b.querySelector('.srcs').onclick = (e) => { const x = e.target.closest('[data-s]'); if (x) setSrc(x.dataset.s); };
   $('#lnkGit', b)?.addEventListener('click', (e) => { e.preventDefault(); openGitSettings(); });
   const autoName = (url) => { if (!f.name.value || f.name.dataset.auto) { f.name.value = (url.split(/[/:]/).pop() || '').replace(/\.git$/, '').replace(/[^\w.-]/g, '-'); f.name.dataset.auto = 1; } };
   f.name.oninput = () => delete f.name.dataset.auto;
@@ -2705,7 +2766,6 @@ async function openGitSettings() {
   $('#ghBtn', b) && ($('#ghBtn', b).onclick = (e) => act(e.currentTarget, () => api('POST', '/api/git/accounts', { host: 'github.com', token: $('#ghTok', b).value }), done((a) => `Connecté : ${a.login}`)));
   $('#oBtn', b).onclick = (e) => act(e.currentTarget, () => api('POST', '/api/git/accounts', { host: $('#oHost', b).value, username: $('#oUser', b).value || undefined, token: $('#oTok', b).value }), done((a) => `${a.host} ajouté`));
 }
-$('#gitChip').onclick = openGitSettings;
 
 // ---------- alertes externes ----------
 async function openAlerts() {
@@ -2843,61 +2903,109 @@ async function openNetwork() {
       if (r) toast('Interface partagée · copiez le lien avec token'); draw();
     };
   };
-  await draw(); dlgTimer = setInterval(draw, 3000);
+  await draw(); every(b, draw, 3000);
 }
-$('#btnNet').onclick = openNetwork;
 
-// ---------- menu ----------
-async function openSystem() {
-  let i = info; try { i = info = await api('GET', '/api/info'); } catch (_) {}
-  const b = sheet('StackDroid', `
-    <dl class="kv"><dt>Version</dt><dd>${esc(i.version)}</dd><dt>Node</dt><dd>${esc(i.node)}</dd><dt>Démon</dt><dd>pid ${esc(i.pid)} · ${dur((i.uptime || 0) * 1000)}</dd>
-      ${i.system && i.system.memTotalMb ? `<dt>Mémoire</dt><dd>${esc((i.system.memAvailableMb / 1024).toFixed(1))} Go libres sur ${esc((i.system.memTotalMb / 1024).toFixed(1))} Go · ${esc(i.system.cpus)} cœurs</dd>` : ''}
-      <dt>Inclus</dt><dd>${['PostgreSQL', 'cloudflared', 'proot (conteneurs)'].filter((x, k) => [i.postgres, i.cloudflared, i.containers][k]).join(', ') || '—'}</dd></dl>
-    <div class="section" style="margin-top:4px">Apparence</div>
-    <div class="seg" id="mTheme" style="display:flex;margin-bottom:16px"><button data-t="auto" style="flex:1">Automatique</button><button data-t="light" style="flex:1">${ic('sun')} Clair</button><button data-t="dark" style="flex:1">${ic('moon')} Sombre</button></div>
-    <div class="actions" style="flex-direction:column">
-      <button class="btn" id="mNews">${ic('star')}Quoi de neuf</button>
-      <button class="btn" id="mBk">${ic('archive')}Sauvegardes</button>
-      <button class="btn" id="mAi">${ic('zap')}Assistant IA</button>
-      <button class="btn" id="mDev">${ic('wifi')}Autres appareils</button>
-      <button class="btn" id="mPow">${ic('zap')}Batterie</button>
-      <button class="btn" id="mWel">${ic('star')}Guide de démarrage</button>
-      <button class="btn" id="mJournal">${ic('journal')}Journal du démon</button>
-      <button class="btn" id="mNet">${ic('wifi')}Réseau et partages</button>
-      <button class="btn" id="mAll">${ic('pull')}Mettre à jour toutes les apps</button>
-      <a class="btn" href="${RELEASES}" target="_blank" rel="noopener">${ic('restart')}Nouvelle version de StackDroid</a>
-      ${APP ? '' : '<button class="btn ghost" id="mOut">Oublier le token d’accès</button>'}
-    </div>
-    ${APP ? `<div class="section">Téléphone</div>
-    <div class="card">
-      <label class="check" style="margin:0"><input type="checkbox" class="switch" id="mBoot" ${APP.isBootEnabled() ? 'checked' : ''}><span class="grow">Démarrer avec le téléphone</span></label>
-      <p class="hint">Relance le serveur et les apps « Démarrer avec StackDroid » après un redémarrage.</p>
-      <div class="row" style="margin-top:14px"><div class="grow"><div class="title" style="font-size:14px">Économie de batterie</div>
-        <div class="hint" style="margin:0">${APP.isBatteryOptimized() ? 'Android peut couper les serveurs en veille' : 'Désactivée : les serveurs restent actifs'}</div></div>
-        ${APP.isBatteryOptimized() ? '<button class="btn sm" id="mBat">Autoriser</button>' : ''}</div>
-    </div>
-    <button class="btn block danger" id="mStop" style="margin-top:4px">Arrêter StackDroid et toutes les apps</button>` : ''}`);
-  if (APP) {
-    $('#mBoot', b).onchange = (e) => { APP.setBootEnabled(e.target.checked); toast(e.target.checked ? 'Démarrage auto activé' : 'Démarrage auto désactivé'); };
-    $('#mBat', b) && ($('#mBat', b).onclick = () => APP.requestBatteryExemption());
-    $('#mStop', b).onclick = () => { if (confirm('Arrêter StackDroid ? Toutes les apps seront arrêtées.')) APP.stopServer(); };
-  }
-  const drawTheme = () => { const cur = document.documentElement.dataset.theme || 'auto'; $('#mTheme', b).querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.t === cur)); };
-  $('#mTheme', b).onclick = (e) => {
-    const t = e.target.closest('[data-t]'); if (!t) return;
+// ---------- pages : Partage et Réglages ----------
+const rowb = (go, icon, title, sub, val = '') => `<button class="rowb" data-go="${go}">${ic(icon)}<span class="grow"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span>${val ? `<span class="val">${esc(val)}</span>` : ''}${ic('back')}</button>`;
+
+/** Qui peut ouvrir chaque app : ce téléphone, le Wi-Fi, Internet. */
+function sharePage() {
+  const ip = netState.addresses[0] && netState.addresses[0].ip;
+  const addr = (icon, url, extra) => `<div class="ad">${ic(icon)}<span class="grow"><a class="url" href="${esc(url)}" target="_blank" rel="noopener">${esc(url.replace(/^https?:\/\/|\/$/g, ''))}</a></span>${extra}<button class="icon" data-cp="${esc(url)}" aria-label="Copier l’adresse">${ic('copy')}</button><button class="icon" data-sh="${esc(url)}" aria-label="Envoyer l’adresse">${ic('upload')}</button></div>`;
+  const lock = (on) => (on ? `<span title="Protégée par mot de passe">${ic('lock')}</span>` : '<span class="up" style="color:var(--warn)">sans mot de passe</span>');
+  return `<h1 class="pt">Partage</h1><p class="lead">Vos apps ne sont visibles que sur ce téléphone, sauf si vous les ouvrez ici.</p>
+    <div class="list">${apps.map((a) => {
+      const w = shareOf(a.name); const t = tunnelOf(a.name); const ready = !!(a.port || (a.ports || []).length); const p = (a.ports || [])[0] || {};
+      const on = !!(w && w.enabled);
+      return `<div class="shr" data-n="${esc(a.name)}"><div class="row" style="flex-wrap:wrap;row-gap:10px"><div class="grow" style="min-width:110px"><div class="title">${esc(a.name)}</div>${ready ? '' : '<div class="hint" style="margin:0">Démarrez-la pour la partager</div>'}</div>
+        <button class="tog ${on ? 'on' : ''}" data-w aria-pressed="${on}" ${ready ? '' : 'disabled'}>${ic('wifi')}Wi-Fi</button><button class="tog ${t ? 'on' : ''}" data-i aria-pressed="${!!t}" ${ready || t ? '' : 'disabled'}>${ic('globe')}Internet</button></div>
+        ${on && w.error ? `<div class="hint err">${esc(w.error)}</div>` : on && ip ? addr('wifi', portUrl(p, ip, w.port), lock(w.protected)) : ''}
+        ${t ? (t.url ? addr('globe', t.url, lock(t.protected)) : `<div class="hint ${t.error ? 'err' : ''}">${esc(t.error || 'Ouverture en cours…')}</div>`) : ''}</div>`;
+    }).join('') || '<p class="hint" style="padding:16px;margin:0">Ajoutez d’abord une app.</p>'}</div>
+    ${apps.length && !ip ? '<p class="hint err" style="margin:8px 4px 0">Le téléphone n’est pas connecté au Wi-Fi.</p>' : ''}
+    <div class="section">Réglages du partage</div>
+    <div class="list">${rowb('net', 'wifi', 'Wi-Fi et relais', 'Mots de passe, piloter StackDroid depuis un ordinateur', ip || '')}${rowb('internet', 'globe', 'Accès Internet', 'Adresses ouvertes, mots de passe', String(tunState.tunnels.filter((t) => t.kind !== 'hooks').length || ''))}</div>
+    <details class="adv" ${advOpen.share ? 'open' : ''} data-adv="share"><summary>Outils avancés</summary><div class="list">
+      ${rowb('proxy', 'layers', 'Une seule adresse pour tout', 'Proxy : /blog, /api… sur un même port')}
+      ${rowb('status', 'activity', 'Page d’état publique', 'Montrer si vos services fonctionnent')}
+      ${rowb('devices', 'home', 'Autres appareils StackDroid', 'Surveiller vos autres téléphones')}</div></details>`;
+}
+
+function settingsPage() {
+  const gh = github(); const theme = document.documentElement.dataset.theme || 'auto'; const n = (f) => String(apps.filter(f).length || '');
+  const bat = !!(APP && APP.isBatteryOptimized && APP.isBatteryOptimized());
+  return `<h1 class="pt">Réglages</h1>
+    ${APP ? `<div class="section">Téléphone</div><div class="card" style="padding:14px 16px">
+      ${bat ? `<div class="row" style="margin-bottom:14px"><div class="grow"><b style="font-weight:500">Rester actif écran éteint</b><div class="hint" style="margin:0;color:var(--warn)">Android peut couper vos apps en veille</div></div><button class="btn sm primary" id="mBat">Autoriser</button></div>` : ''}
+      <label class="check" style="margin:0"><span class="grow">Démarrer avec le téléphone</span><input type="checkbox" class="switch" id="mBoot" ${APP.isBootEnabled() ? 'checked' : ''}></label></div>` : ''}
+    <div class="section">Général</div>
+    <div class="list">${rowb('backups', 'archive', 'Sauvegardes', 'Tout retrouver, ou changer de téléphone')}
+      ${rowb('alerts', 'bell', 'Alertes', 'Être prévenu si une app plante')}
+      ${rowb('git', 'key', 'Comptes Git', 'Accéder à vos dépôts privés', gh ? gh.login : gitState.accounts.length ? gitState.accounts[0].host : 'non connecté')}
+      ${rowb('ai', 'zap', 'Assistant IA', 'Explique les plantages et propose une correction', info.ai ? 'prêt' : '')}
+      ${rowb('power', 'zap', 'Batterie', 'Mettre des apps en pause quand elle baisse', info.battery ? `${info.battery.level} %` : '')}
+      ${rowb('updateAll', 'pull', 'Mettre à jour toutes les apps', '')}</div>
+    <div class="section">Apparence</div>
+    <div class="seg" id="mTheme" style="display:flex">${[['auto', 'Automatique', ''], ['light', 'Clair', ic('sun')], ['dark', 'Sombre', ic('moon')]].map(([t, l, i]) => `<button data-t="${t}" class="${t === theme ? 'on' : ''}" style="flex:1">${i}${l}</button>`).join('')}</div>
+    <details class="adv" ${advOpen.settings ? 'open' : ''} data-adv="settings"><summary>Outils avancés</summary><div class="list">
+      ${rowb('containers', 'layers', 'Conteneurs', 'Images Docker, place utilisée', n((a) => a.container))}
+      ${rowb('stacks', 'layers', 'Stacks', 'Plusieurs services ensemble (docker-compose)', String(new Set(apps.filter((a) => a.stack).map((a) => a.stack)).size || ''))}
+      ${rowb('db', 'db', 'Bases de données', 'PostgreSQL intégré')}
+      ${rowb('langs', 'code', 'Langages', 'Rust, Go, PHP, Ruby, Java…')}
+      ${rowb('journal', 'journal', 'Journal', 'Ce que fait StackDroid, pour comprendre un problème')}</div></details>
+    <div class="section">Aide</div>
+    <div class="list">${rowb('welcome', 'star', 'Guide de démarrage', '')}${rowb('news', 'star', 'Quoi de neuf', '', info.version ? `version ${info.version}` : '')}
+      <a class="rowb" href="${RELEASES}" target="_blank" rel="noopener">${ic('pull')}<span class="grow"><b>Chercher une nouvelle version</b></span>${ic('ext')}</a>${rowb('system', 'cog', 'À propos', '')}</div>
+    ${APP ? '<button class="btn block danger" id="mStop" style="margin-top:16px">Arrêter StackDroid et toutes les apps</button>' : '<button class="btn block ghost" id="mOut" style="margin-top:12px">Oublier le token de cet appareil</button>'}`;
+}
+
+let view = 'apps'; const advOpen = {}; const drawn = {};
+/** Redessine la page affichée si elle a changé (sauf pendant une action en cours). */
+function drawPage() {
+  const el = view === 'share' ? $('#pgShare') : view === 'settings' ? $('#pgSettings') : null; if (!el) return;
+  const html = view === 'share' ? sharePage() : settingsPage();
+  if (drawn[view] === html && el.firstChild) return;
+  if (el.querySelector('.spin')) return;
+  drawn[view] = html; el.innerHTML = html;
+  el.querySelectorAll('[data-adv]').forEach((x) => { x.ontoggle = () => { advOpen[x.dataset.adv] = x.open; }; });
+}
+function show(v) {
+  view = v; $('#pgApps').hidden = v !== 'apps'; $('#pgShare').hidden = v !== 'share'; $('#pgSettings').hidden = v !== 'settings';
+  nav.querySelectorAll('[data-v]').forEach((x) => { x.classList.toggle('on', x.dataset.v === v); if (x.dataset.v === v) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
+  window.scrollTo(0, 0); drawPage();
+}
+$('#pgShare').onclick = (e) => {
+  const cp = e.target.closest('[data-cp]'); if (cp) { copy(cp.dataset.cp, 'Adresse copiée'); return; }
+  const sh = e.target.closest('[data-sh]'); if (sh) { shareText('StackDroid', sh.dataset.sh); return; }
+  const box = e.target.closest('.shr'); const t = e.target.closest('.tog'); if (!box || !t || t.disabled) return;
+  const n = box.dataset.n; const a = apps.find((x) => x.name === n); if (!a) return;
+  if (t.hasAttribute('data-w')) {
+    const mine = netState.shares.filter((x) => x.app === n && x.enabled);
+    act(t, () => (mine.length ? Promise.all(mine.map((x) => api('PATCH', '/api/network/shares/' + x.id, { enabled: false }))) : shareWifi(a)), mine.length ? 'Partage Wi-Fi coupé' : 'Accessible sur le Wi-Fi').then(refresh);
+  } else if (tunnelOf(n)) {
+    if (confirm(`Fermer l’accès Internet à « ${n} » ? Son adresse ne marchera plus.`)) act(t, () => api('DELETE', '/api/tunnels/' + enc(n)), 'Accès Internet fermé').then(refresh);
+  } else openApp(n, 'settings', 'net'); // mot de passe conseillé : choisi avant d'ouvrir
+};
+$('#pgSettings').onclick = (e) => {
+  const t = e.target.closest('#mTheme [data-t]');
+  if (t) {
     if (t.dataset.t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t.dataset.t;
     try { localStorage.setItem('dn_theme', t.dataset.t); } catch (_) {}
-    drawTheme();
-  };
-  drawTheme();
-  $('#mJournal', b).onclick = openJournal;
-  $('#mNews', b).onclick = openWhatsNew;
-  $('#mBk', b).onclick = openBackups;
-  $('#mAi', b).onclick = openAiSettings; $('#mDev', b).onclick = openDevices; $('#mPow', b).onclick = openPower; $('#mWel', b).onclick = openWelcome;
-  $('#mNet', b).onclick = openNetwork;
-  $('#mAll', b).onclick = (e) => act(e.currentTarget, () => api('POST', '/api/update-all'), (r) => Object.entries(r).map(([k, v]) => `${k} : ${v.error ? 'erreur' : v.updated ? 'mise à jour' : 'à jour'}`).join(' · ') || 'Aucune app Git');
-  $('#mOut', b) && ($('#mOut', b).onclick = () => { try { localStorage.removeItem('dn_token'); } catch (_) {} location.reload(); });
+    drawPage(); return;
+  }
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.id === 'mBat') { APP.requestBatteryExemption(); setTimeout(drawPage, 4000); }
+  else if (b.id === 'mStop') { if (confirm('Arrêter StackDroid ? Toutes les apps seront arrêtées.')) APP.stopServer(); }
+  else if (b.id === 'mOut') { try { localStorage.removeItem('dn_token'); } catch (_) {} location.reload(); }
+};
+$('#pgSettings').onchange = (e) => { if (e.target.id === 'mBoot') { APP.setBootEnabled(e.target.checked); toast(e.target.checked ? 'Démarrage auto activé' : 'Démarrage auto désactivé'); } };
+
+async function openSystem() {
+  let i = info; try { i = info = await api('GET', '/api/info'); } catch (_) {}
+  sheet('À propos', `<dl class="kv"><dt>Version</dt><dd>${esc(i.version)}</dd><dt>Node.js</dt><dd>${esc(i.node)}</dd><dt>En marche</dt><dd>depuis ${dur((i.uptime || 0) * 1000)} (processus ${esc(i.pid)})</dd>
+      ${i.system && i.system.memTotalMb ? `<dt>Mémoire</dt><dd>${esc((i.system.memAvailableMb / 1024).toFixed(1))} Go libres sur ${esc((i.system.memTotalMb / 1024).toFixed(1))} Go · ${esc(i.system.cpus)} cœurs</dd>` : ''}
+      <dt>Inclus</dt><dd>${['PostgreSQL', 'cloudflared', 'proot (conteneurs)'].filter((x, k) => [i.postgres, i.cloudflared, i.containers][k]).join(', ') || '—'}</dd></dl>`);
 }
 
 // ---------- diagnostic de vitesse ----------
@@ -2914,7 +3022,7 @@ async function openDiag(n) {
       <b>${ok ? 'Aucun bridage détecté par Android' : 'Ralentissement détecté'}</b>
       ${ok ? '<p class="hint" style="margin:6px 0 0">Si l’app paraît lente malgré des temps de réponse bas, la lenteur vient de son interface dans le navigateur.</p>'
         : `<ul style="margin:8px 0 0;padding-left:18px">${d.verdict.map((v) => `<li>${esc(v)}</li>`).join('')}</ul>
-           <p class="hint" style="margin:8px 0 0">Menu → Système et téléphone → Économie de batterie : <b>Autoriser</b>. Sur Xiaomi/Redmi/POCO : Paramètres → Applications → StackDroid → Économiseur de batterie : <b>Aucune restriction</b> et <b>Démarrage automatique</b> activé.</p>`}
+           <p class="hint" style="margin:8px 0 0">Réglages → Rester actif écran éteint : <b>Autoriser</b>. Sur Xiaomi/Redmi/POCO : Paramètres → Applications → StackDroid → Économiseur de batterie : <b>Aucune restriction</b> et <b>Démarrage automatique</b> activé.</p>`}
     </div>
     <div class="section">Temps de réponse (depuis le téléphone)</div>
     <div class="list">${d.http.map((h) => `<div class="item"><div class="grow"><div class="title">127.0.0.1:${h.port}${esc(h.path)}</div>
@@ -2950,14 +3058,14 @@ async function openLanguages() {
   };
   const track = (id) => {
     follow = { id, next: 0, text: '' };
-    clearInterval(dlgTimer);
     const poll = async () => {
-      let r; try { r = await api('GET', `/api/languages/jobs/${id}?from=${follow.next}`); } catch (e) { clearInterval(dlgTimer); return; }
+      let r; try { r = await api('GET', `/api/languages/jobs/${id}?from=${follow.next}`); } catch (e) { if (b.isConnected) clearInterval(dlgTimer); return; }
+      if (!b.isConnected) return;
       follow.text += r.out; follow.next = r.next;
       const pre = $('#lgOut', b); if (pre) { pre.hidden = false; pre.textContent = follow.text; pre.scrollTop = pre.scrollHeight; }
       if (r.done) { clearInterval(dlgTimer); toast(r.code === 0 ? 'Langage installé' : 'Installation échouée', r.code !== 0); const keep = follow.text; await draw(); const p2 = $('#lgOut', b); if (p2) { p2.hidden = false; p2.textContent = keep; } follow = null; }
     };
-    dlgTimer = setInterval(poll, 1000); poll(); draw();
+    every(b, poll, 1000); poll(); draw();
   };
   draw();
 }
@@ -3081,7 +3189,7 @@ async function paneActivity(n, el) {
   $('#hRange', el).onclick = (e) => { const x = e.target.closest('[data-r]'); if (!x) return; range = x.dataset.r; try { localStorage.setItem('dn_hrange', range); } catch (_) {} drawHist(); };
   await draw(); drawEv(); drawHist();
   let k = 0;
-  dlgTimer = setInterval(() => { draw(); drawEv(); if (++k % 24 === 0) drawHist(); }, 2500);
+  every(el, () => { draw(); drawEv(); if (++k % 24 === 0) drawHist(); }, 2500);
 }
 
 async function setSharePassword(btn, x) {
@@ -3115,7 +3223,7 @@ async function openInternet() {
         <input id="iPw" type="password" placeholder="Mot de passe (conseillé)" autocomplete="new-password" style="margin-top:8px">
         <button class="btn primary block" id="iOn" style="margin-top:10px">${ic('globe')}Ouvrir l’accès</button>` : ''}
       ${hooks ? `<p class="hint">Webhooks (mise à jour instantanée) : ${hooks.url ? esc(hooks.url.replace('https://', '')) : esc(hooks.error || 'ouverture…')}</p>` : ''}
-      <p class="hint">L’adresse « trycloudflare » change quand StackDroid redémarre. Pour une adresse fixe avec votre domaine : <b>Réglages de l’app → Accès depuis Internet → Adresse fixe</b>. Ne partagez une app sans mot de passe que si elle a sa propre connexion.</p>`;
+      <p class="hint">L’adresse « trycloudflare » change quand StackDroid redémarre. Pour une adresse fixe avec votre domaine : <b>Réglages de l’app → Internet → Adresse fixe</b>. Ne partagez une app sans mot de passe que si elle a sa propre connexion.</p>`;
     b.querySelectorAll('[data-cp]').forEach((x) => { x.onclick = () => copy(x.dataset.cp, 'Adresse copiée'); });
     b.querySelectorAll('[data-d]').forEach((x) => { x.onclick = (e) => act(e.currentTarget, () => api('DELETE', x.dataset.k === 'status' ? '/api/status-page/tunnel' : x.dataset.k === 'proxy' ? '/api/proxy/tunnel' : '/api/tunnels/' + enc(x.dataset.d)), 'Accès fermé').then(draw); });
     $('#iOn', b) && ($('#iOn', b).onclick = (e) => {
@@ -3124,7 +3232,7 @@ async function openInternet() {
       act(e.currentTarget, () => api('PUT', '/api/tunnels/' + enc($('#iApp', b).value), { password: pw }), 'Ouverture du tunnel…').then(draw);
     });
   };
-  await draw(); dlgTimer = setInterval(draw, 2500);
+  await draw(); every(b, draw, 2500);
 }
 
 // ---------- sauvegardes ----------
@@ -3207,7 +3315,7 @@ async function openCatalog() {
       const have = x.kind === 'stack' ? false : apps.some((a) => a.catalog === x.id);
       return `<button class="tpl" data-id="${esc(x.id)}" ${info.containers === false ? 'disabled' : ''}><small>${esc(x.category)}${x.kind === 'stack' ? ` · ${x.services} services` : ''}</small><b>${esc(x.title)}${have ? ' <span class="badge">installée</span>' : ''}</b><span>${esc(x.description)}</span></button>`;
     }).join('')}</div>
-    <p class="hint">Un logiciel graphique absent ? <b>Bureau Debian</b> accepte n’importe quel paquet Debian, en plein écran ou dans un bureau complet. Un service absent ? <b>Créer → Conteneur</b> accepte n’importe quelle image Docker, et <b>Stack</b> un fichier docker-compose.</p></div>`;
+    <p class="hint">Un logiciel graphique absent ? <b>Bureau Debian</b> accepte n’importe quel paquet Debian, en plein écran ou dans un bureau complet. Un service absent ? <b>Ajouter → Une image Docker</b> accepte n’importe quelle image.</p></div>`;
   $('#catBox', b).onclick = (e) => {
     const t = e.target.closest('[data-id]'); if (!t || t.disabled) return;
     const x = list.find((y) => y.id === t.dataset.id);
@@ -3244,7 +3352,7 @@ async function openStacks() {
     $('#sCat', b).onclick = openCatalog;
     b.querySelector('.list').onclick = (e) => { const it = e.target.closest('[data-s]'); if (it) openStack(it.dataset.s); };
   };
-  await draw(); dlgTimer = setInterval(draw, 3000);
+  await draw(); every(b, draw, 3000);
 }
 
 function openAddStack(prefill = '') {
@@ -3297,7 +3405,7 @@ async function openStack(name) {
   const b = sheet(name, '<p class="hint">Chargement…</p>', { icon: `<span class="av ct">${ic('layers')}</span>`, sub: 'stack' });
   const u = '/api/stacks/' + enc(name);
   const draw = async () => {
-    let s; try { s = await api('GET', u); } catch (e) { b.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; clearInterval(dlgTimer); return; }
+    let s; try { s = await api('GET', u); } catch (e) { b.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; if (b.isConnected) clearInterval(dlgTimer); return; }
     if (!dlg.open || $('#dlgT').textContent !== name) return;
     const busy = s.state !== 'ready' && s.state !== 'error';
     $('#dlgS').textContent = busy ? s.state + '…' : `${s.running}/${s.total} en ligne`; $('#dlgS').hidden = false;
@@ -3319,7 +3427,7 @@ async function openStack(name) {
       if (await act(e.currentTarget, () => api('DELETE', u + (files ? '?files=1' : '')), 'Stack supprimée')) openStacks();
     };
   };
-  await draw(); dlgTimer = setInterval(draw, 2500);
+  await draw(); every(b, draw, 2500);
 }
 
 // ---------- proxy inverse : un port pour toutes les apps ----------
@@ -3419,7 +3527,7 @@ async function openDevices() {
       $('[data-rm]', card).onclick = () => { if (confirm('Retirer cet appareil de la liste ? (rien n’est supprimé sur l’appareil)')) act(null, () => api('DELETE', `/api/devices/${id}`), 'Appareil retiré').then(draw); };
     });
   };
-  await draw(); dlgTimer = setInterval(draw, 10000);
+  await draw(); every(b, draw, 10000);
 }
 
 // ---------- assistant IA : réglages ----------
@@ -3460,7 +3568,7 @@ async function openPower() {
     <div class="section">Apps économes</div>
     <div class="list">${apps.map((a) => { const x = p.apps.find((y) => y.name === a.name); return `<div class="item" data-n="${esc(a.name)}">${avatar(a)}<div class="grow"><div class="title">${esc(a.name)}</div>
       <div class="sub">${x ? [x.minBattery ? `pause sous ${x.minBattery} %` : '', x.chargingOnly ? 'seulement branché' : ''].filter(Boolean).join(' · ') : 'toujours active'}${x && x.paused ? ` · <span class="up">en pause (${esc(x.paused.why)})</span>` : ''}</div></div></div>`; }).join('') || '<p class="hint" style="padding:14px">Aucune app.</p>'}</div>
-    <p class="hint">Réglez chaque app dans <b>Réglages → Batterie</b>. ${APP && APP.isBatteryOptimized && APP.isBatteryOptimized() ? 'Pensez aussi à autoriser StackDroid à fonctionner en arrière-plan (Système et téléphone → Économie de batterie).' : ''}</p>`;
+    <p class="hint">Réglez chaque app dans <b>Réglages → Batterie</b>. ${APP && APP.isBatteryOptimized && APP.isBatteryOptimized() ? 'Pensez aussi à autoriser StackDroid à fonctionner en arrière-plan (Réglages → Rester actif écran éteint).' : ''}</p>`;
   b.querySelector('.list').onclick = (e) => { const it = e.target.closest('[data-n]'); if (it) openApp(it.dataset.n, 'settings'); };
 }
 
@@ -3788,36 +3896,47 @@ function xMenu() {
 $('#xBack').onclick = xHide;
 $('#xNew').onclick = xNewMenu;
 $('#xMenu').onclick = xMenu;
-$('#btnTerm').onclick = () => xOpen(null);
 
-// ---------- menu latéral ----------
-const nav = $('#nav'); const shade = $('#navShade');
-const navOpen = (on) => { nav.classList.toggle('open', on); shade.classList.toggle('open', on); };
-$('#btnNav').onclick = () => navOpen(true);
-shade.onclick = () => navOpen(false);
-nav.querySelectorAll('.ni,.nh').forEach((x, i) => x.style.setProperty('--i', i));
-const NAV = { langs: openLanguages, addApp: () => openAddNode(), addOther: () => openAddNode(), apps: () => {}, terminal: () => xOpen(null), addNode: () => openAddNode(), addPy: () => openAddNode(), addCt: () => openAddContainer(), containers: openContainers, alerts: openAlerts, db: openDatabases, net: openNetwork, internet: openInternet, git: openGitSettings, backups: openBackups, journal: openJournal, system: openSystem, add: openAdd,
-  catalog: openCatalog, addStack: () => openAddStack(), stacks: openStacks, proxy: openProxy, status: openStatusPage, devices: openDevices, power: openPower, ai: openAiSettings,
-  updateAll: () => act(null, () => api('POST', '/api/update-all'), (r) => Object.entries(r).map(([k, v]) => `${k} : ${v.error ? 'erreur' : v.updated ? 'mise à jour' : 'à jour'}`).join(' · ') || 'Aucune app Git') };
-nav.addEventListener('click', (e) => {
-  const b = e.target.closest('[data-go]'); if (!b) return;
-  navOpen(false);
+// ---------- navigation ----------
+nav.onclick = (e) => {
+  const b = e.target.closest('[data-v]'); if (!b) return;
   if (dlg.open) dlg.close();
-  NAV[b.dataset.go]();
-});
+  if (b.dataset.v === 'term') { xOpen(null); return; }
+  if (!$('#term').hidden) xHide();
+  if ($('#login').hidden) show(b.dataset.v);
+};
+const NAV = { langs: openLanguages, containers: openContainers, alerts: openAlerts, db: openDatabases, net: openNetwork, internet: openInternet, git: openGitSettings, backups: openBackups, journal: openJournal, system: openSystem,
+  stacks: openStacks, proxy: openProxy, status: openStatusPage, devices: openDevices, power: openPower, ai: openAiSettings, news: openWhatsNew, welcome: openWelcome,
+  updateAll: (btn) => act(btn, () => api('POST', '/api/update-all'), (r) => Object.entries(r).map(([k, v]) => `${k} : ${v.error ? 'erreur' : v.updated ? 'mise à jour' : 'à jour'}`).join(' · ') || 'Aucune app à mettre à jour (Git, archive en ligne ou npm)') };
+$('main').addEventListener('click', (e) => { const b = e.target.closest('.rowb[data-go]'); if (b) NAV[b.dataset.go](b); });
 
-$('#tokBtn').onclick = () => { token = $('#tokIn').value.trim(); try { localStorage.setItem('dn_token', token); } catch (_) {} refresh(); loadGit(); live(); };
+$('#tokBtn').onclick = () => {
+  // un lien complet collé marche aussi
+  const v = $('#tokIn').value.trim(); token = (v.match(/token=([^&\s]+)/) || [])[1] || v; if (!token) return;
+  refused = null; $('#tokMsg').textContent = ''; $('#login').hidden = true; try { localStorage.setItem('dn_token', token); } catch (_) {}
+  show(view); boot();
+};
+$('#tokIn').onkeydown = (e) => { if (e.key === 'Enter') $('#tokBtn').click(); };
+function boot() {
+refresh(); loadGit(); live();
 api('GET', '/api/info').then((i) => {
-  info = i; $('#ver').textContent = i.version; $('#navFoot').textContent = `v${i.version} · Node ${i.node}`;
+  info = i; drawPage();
   // nouvelle version installée : on montre ses nouveautés une fois
   let seen = null; try { seen = localStorage.getItem('dn_seen_version'); localStorage.setItem('dn_seen_version', i.version); } catch (_) {}
   if (seen && seen !== i.version && !dlg.open) openWhatsNew();
 }).catch(() => {});
+}
 // bouton retour Android : ferme d'abord la feuille ouverte
-window.dnBack = () => { if (!$('#term').hidden) { if (!$('#xPop').hidden) $('#xPop').hidden = true; else xHide(); return true; } if (dlg.open) { dlg.close(); return true; } if (nav.classList.contains('open')) { navOpen(false); return true; } return false; };
-refresh(); loadGit(); live();
+window.dnBack = () => { if (!$('#term').hidden) { if (!$('#xPop').hidden) $('#xPop').hidden = true; else xHide(); return true; } if (dlg.open) { dlg.close(); return true; } if (view !== 'apps') { show('apps'); return true; } return false; };
+boot();
 // filet de sécurité : le flux en direct déclenche les rafraîchissements ; sans lui, toutes les 3 s
-setInterval(() => { if (!document.hidden && (!liveOk || Date.now() - lastRefresh > 15000)) refresh(); }, 3000);
+let liveTry = Date.now();
+setInterval(() => {
+  if (document.hidden || (!APP && (!token || refused === token))) return;
+  if (!liveOk || Date.now() - lastRefresh > 15000) refresh();
+  // flux perdu pour de bon (démon redémarré…) : rouvert
+  if (!liveOk && Date.now() - liveTry > 10000) { liveTry = Date.now(); live(); }
+}, 3000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); }); // retour au premier plan : état à jour tout de suite
 </script>
 </body>

@@ -1,7 +1,22 @@
 # Notes de version
 
 Les nouveautés de chaque version de StackDroid. L'app les affiche une fois après une mise à jour
-(menu **Système → Quoi de neuf**).
+(**Réglages → Quoi de neuf**).
+
+## 1.10.0 — 2026-12-22
+
+- **Interface simplifiée.** Quatre onglets remplacent le menu d'une vingtaine d'entrées : **Apps**, **Partage**, **Terminal** et **Réglages**. Les fonctions rares sont rangées sous « Outils avancés » ; aucune n'a disparu.
+- **Accueil plus clair** : l'état de chaque app en toutes lettres, un bouton **Ouvrir**, un bouton démarrer ou arrêter. La recherche n'apparaît qu'à partir de six apps, et une pastille signale celles qui ont un problème.
+- **Partage** : le Wi-Fi et Internet s'activent app par app au même endroit, avec l'adresse à copier.
+- **Fiche d'une app allégée** : Logs, Fichiers, Réglages et Plus. Dans les réglages, l'essentiel d'abord, le reste dans des sections à ouvrir.
+- **Ajouter** ne pose plus qu'une question : une app toute prête, mon code, ou une image Docker.
+- **La liste des apps ne se perd plus** si le téléphone s'éteint pendant un enregistrement : la dernière bonne copie est reprise, et le fichier abîmé est gardé.
+- **Les sauvegardes restaurent tout** : tâches planifiées, batterie, débogage, source du projet, secrets et stacks étaient oubliés.
+- **Redémarrage automatique** : une app dont la relance échoue est marquée « plantée » au lieu de rester « redémarrage » pour toujours, et une commande introuvable ne laisse plus un état faux.
+- **Projets dans un sous-dossier** : tâches planifiées, terminal et mesures utilisent le bon dossier. Les dépendances PHP, Ruby, Go, Rust et Java sont réinstallées quand une mise à jour les change.
+- **Batterie** : une app démarrée à la main pendant une pause n'est plus arrêtée aussitôt.
+- **Écrans qui se mélangeaient** : quitter un écran pendant son chargement n'écrase plus le suivant, et sélectionner du texte dans les logs n'est plus interrompu.
+- **Page ouverte sans token** : elle ne se bloque plus elle-même 10 minutes à force d'essayer ; un mauvais token est signalé clairement.
 
 ## 1.9.11 — 2026-12-14
 

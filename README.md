@@ -42,10 +42,10 @@ vos serveurs Node.js — directement sur le téléphone, **sans Termux ni rien d
 - Logs en direct, terminal par app, journal du démon, interface claire/sombre
 
 <p align="center">
-  <img src="docs/screenshots/apps.png" width="190" alt="Liste des apps : état, port, processeur et mémoire">
+  <img src="docs/screenshots/apps.png" width="190" alt="Liste des apps : état, ouvrir, démarrer ou arrêter">
   <img src="docs/screenshots/activite.png" width="190" alt="Activité d'une app : courbes processeur et mémoire, santé">
   <img src="docs/screenshots/modeles.png" width="190" alt="Nouvelle app depuis un modèle">
-  <img src="docs/screenshots/internet.png" width="190" alt="Accès depuis Internet par tunnel, avec mot de passe">
+  <img src="docs/screenshots/internet.png" width="190" alt="Partage de chaque app sur le Wi-Fi ou Internet">
 </p>
 
 ## Installation
@@ -60,16 +60,16 @@ vos serveurs Node.js — directement sur le téléphone, **sans Termux ni rien d
 > `android-latest`), désinstallez-la ou arrêtez-la : elle n'est plus nécessaire.
 
 La première ouverture prend quelques secondes (extraction du moteur Node.js).
-Pour une nouvelle version : menu **⋯ → Nouvelle version de StackDroid**, installez l'APK
+Pour une nouvelle version : onglet **Réglages → Nouvelle version de StackDroid**, installez l'APK
 par-dessus (vos apps et réglages sont conservés si la clé de signature est configurée, voir
 « Clé de signature » plus bas).
 
-> Dans le menu **⋯**, touchez **Économie de batterie → Autoriser** : sinon Android peut
+> Dans l'onglet **Réglages**, sur **Rester actif écran éteint**, touchez **Autoriser** : sinon Android peut
 > suspendre les serveurs quand l'écran est éteint.
 
 ## Ajouter un serveur
 
-Touchez **＋ → App** : un seul formulaire pour tous les langages. Le langage est reconnu dans le code
+Touchez **Ajouter → Mon code** : un seul formulaire pour tous les langages. Le langage est reconnu dans le code
 récupéré (Node.js, Python, Rust, Go, PHP, Ruby, Java : voir plus bas) et les bonnes commandes sont choisies
 toutes seules. Sources possibles :
 
@@ -80,7 +80,7 @@ toutes seules. Sources possibles :
 - **Modèle** — une app prête à modifier, sans dépôt : serveur Node.js, API Express, site statique,
   API + PostgreSQL, bot Telegram (sans dépendance), bot Discord, serveur Python, API Flask (chaque modèle
   indique son langage). Un bot demande son token dans
-  **Réglages → Secrets** avant de démarrer ;
+  **Réglages → Mots de passe et clés** avant de démarrer ;
 - **Archive** — un fichier `.zip`, `.tar.gz` ou `.tgz` choisi sur le téléphone (Téléchargements, Drive…), ou
   l'adresse d'une archive en ligne (lien « Download ZIP » de GitHub/GitLab, archive d'une release ;
   `github.com/moi/projet` suffit). Le dossier racine de l'archive (`projet-main/`) est retiré tout seul ;
@@ -133,7 +133,7 @@ l'exécution et un `package-lock.json` versionné.
 
 ## Python (sans conteneur)
 
-Touchez **＋ → App**, comme pour Node.js : dépôt Git, archive, dossier du téléphone ou modèle (**Serveur Python**, sans
+Touchez **Ajouter → Mon code**, comme pour Node.js : dépôt Git, archive, dossier du téléphone ou modèle (**Serveur Python**, sans
 rien à installer ; **API Flask**). Un projet Python est reconnu tout seul (`requirements.txt`,
 `pyproject.toml`, fichiers `.py`, sans `package.json`). StackDroid crée un environnement virtuel (`.venv`) et
 lance `pip install`, puis la bonne commande :
@@ -154,7 +154,7 @@ pour Android ne s'installent pas (pas de compilateur sur le téléphone) ; les p
 ## Langages : Rust, Go, PHP, Ruby, Java, C/C++
 
 Node.js et Python sont intégrés à l'APK. Les autres langages se téléchargent **une seule fois, à la
-demande** (menu **Langages**, ou automatiquement à l'ajout d'un projet) : ce sont les paquets Android du
+demande** (**Réglages → Outils avancés → Langages**, ou automatiquement à l'ajout d'un projet) : ce sont les paquets Android du
 projet Termux (Termux n'est pas nécessaire), installés dans l'espace de StackDroid par
 `src/termux_install.py` (dépendances résolues, préfixe réécrit comme pour Node.js, Python et PostgreSQL).
 
@@ -168,11 +168,11 @@ projet Termux (Termux n'est pas nécessaire), installés dans l'espace de StackD
 
 Les ports ouverts sont détectés automatiquement (lus dans `/proc`), une base PostgreSQL est fournie si le
 projet utilise un pilote PostgreSQL (sqlx, tokio-postgres, pgx, pg…), et `cargo`, `go`, `php`… marchent
-dans le Terminal. **C / C++** (clang, make, cmake) s'installe aussi depuis le menu Langages.
+dans le Terminal. **C / C++** (clang, make, cmake) s'installe aussi depuis cet écran.
 
 ## Terminal
 
-Bouton **terminal** en haut (ou menu **Terminal**, ou onglet **Terminal** d'une app) : un vrai terminal
+Onglet **Terminal** (ou **⋯ → Terminal** dans une app) : un vrai terminal
 (pseudo-terminal), où `vim`, `nano`, `top`, `htop`, la complétion et les couleurs marchent.
 
 - **Téléphone** : shell dans le dossier personnel, avec `node`, `npm`, `python3`, `pip` ;
@@ -193,7 +193,7 @@ pour le partage Wi-Fi et l'accès Internet.
 
 ## Conteneurs (images Docker)
 
-Touchez **＋ → Conteneur** (ou menu **Conteneurs**) : indiquez une image — `keyfactor/ejbca-ce`,
+Touchez **Ajouter → Une image Docker** : indiquez une image — `keyfactor/ejbca-ce`,
 `nginx:alpine`, `redis`, `ghcr.io/moi/app:1.0`, une adresse `hub.docker.com/r/…`, ou même une commande
 `docker pull …` collée telle quelle — ou touchez une des images proposées. **Vérifier** se fait tout seul
 pendant la saisie : variante pour le téléphone, taille à télécharger, ports, dossiers de données.
@@ -264,7 +264,7 @@ Limites à connaître :
 
 ## Catalogue d'apps
 
-Menu **Créer → Catalogue d'apps** (ou ＋ → Catalogue) : Uptime Kuma, n8n, Vaultwarden, Gitea, Home
+**Ajouter → Une app toute prête** : Uptime Kuma, n8n, Vaultwarden, Gitea, Home
 Assistant, File Browser, Adminer, Redis, MariaDB, Mosquitto, Nginx, WordPress (avec sa base). Chaque
 entrée est déjà réglée pour le téléphone : image publiée pour ARM, port ≥ 1024 (Vaultwarden sur 8000,
 File Browser sur 8081…), dossiers de données gardés, mots de passe générés et rangés dans les
@@ -304,7 +304,7 @@ seulement, environ 1,2 Go une fois installé.
 
 ## Stacks (docker-compose)
 
-Menu **Créer → Stack** : collez un fichier `docker-compose.yml` (ou son adresse, un lien GitHub
+**Ajouter → J'ai un fichier docker-compose.yml** : collez un fichier `docker-compose.yml` (ou son adresse, un lien GitHub
 « blob » suffit, ou choisissez le fichier). StackDroid montre les services dans leur ordre de démarrage,
 demande les variables `${VAR}` à renseigner (mots de passe laissés vides : générés), puis crée un
 conteneur par service et les démarre dans l'ordre de `depends_on` (chacun attend que ceux dont il
@@ -334,14 +334,14 @@ sous-processus, avec les 5 dernières minutes en courbe (touchez la courbe pour 
 santé, pendant que StackDroid tournait), barres de disponibilité, processeur et mémoire sur la période.
 Une mesure par minute gardée 24 h, une moyenne par heure gardée 30 jours.
 
-**Page d'état publique** (menu **Accès → Page d'état publique**) : une page sans token, à donner à vos
+**Page d'état publique** (**Partage → Outils avancés → Page d'état publique**) : une page sans token, à donner à vos
 utilisateurs, qui montre si chaque service choisi est en ligne avec 30 jours de disponibilité (aucun
 port, aucun log, aucune adresse). Partagez-la sur le Wi-Fi ou publiez-la sur Internet d'un geste.
 Version JSON : `/status.json`.
 
 **Batterie** (Réglages de l'app → Batterie) : mise en pause sous un seuil (10 à 50 %) ou quand le
 téléphone est débranché, reprise toute seule au seuil + 5 % ou au branchement. Démarrer l'app à la main
-pendant une pause est respecté. Vue d'ensemble : menu **Entretien → Batterie**.
+pendant une pause est respecté. Vue d'ensemble : **Réglages → Batterie**.
 
 **Contrôle de santé** (Réglages → Contrôle de santé, ex. `/health`) : StackDroid interroge cette page
 toutes les 30 s ; après 3 échecs de suite (erreur 5xx ou plus de 5 s sans réponse), l'app est
@@ -357,14 +357,14 @@ en ligne. Ajoutez le **widget StackDroid** à l'écran d'accueil (état de chaqu
 StackDroid embarque un vrai PostgreSQL (paquet Termux, comme Node.js). Une app qui utilise un pilote
 PostgreSQL (`pg`, `postgres`, Prisma…) et n'a pas sa propre `DATABASE_URL` reçoit automatiquement sa
 base et un rôle non superutilisateur : `DATABASE_URL`, `DATABASE_SSL=0` et `PG*` dans son environnement
-et dans son Terminal (`psql` y fonctionne). Menu **Bases de données** : état, bases et tailles, adresse à
+et dans son Terminal (`psql` y fonctionne). **Réglages → Outils avancés → Bases de données** : état, bases et tailles, adresse à
 copier ; **Réglages** d'une app : activer/désactiver sa base. PostgreSQL écoute sur 127.0.0.1:5432
 (superutilisateur à mot de passe aléatoire), démarre avec la première app qui en a besoin et est relancé
 s'il s'arrête. Supprimer une app « avec ses fichiers » supprime aussi sa base.
 
 ### Explorer et modifier la base
 
-Onglet **Base** d'une app (ou bouton **Explorer** du menu **Bases de données**) :
+Onglet **Base** d'une app (ou bouton **Explorer** de l'écran **Bases de données**) :
 
 - **Tables** : tables et vues avec leur taille ; touchez-en une pour voir ses lignes (50 par page),
   triez en touchant un en-tête, filtrez sur toutes les colonnes, copiez la page en CSV ;
@@ -388,7 +388,7 @@ continuer de tourner pendant ce temps.
 
 ## Secrets et fichier .env
 
-**Réglages → Secrets** : mots de passe, tokens, clés d'API. Donnés à l'app comme variables
+**Réglages → Mots de passe et clés** : mots de passe, tokens, clés d'API. Donnés à l'app comme variables
 d'environnement, ils ne sont plus jamais réaffichés (l'API ne renvoie que leurs noms). Le fichier
 `.env` du projet est lu aussi ; ordre de priorité : `.env` < variables des Réglages < secrets.
 
@@ -517,7 +517,7 @@ GitHub, avec son adresse « noreply »).
 
 ## Réseau : ouvrir les apps depuis les autres appareils
 
-Icône **Wi-Fi** en haut, ou **Réglages → Réseau local** d'une app. Un partage ouvre un port sur le
+Onglet **Partage → Wi-Fi**, ou **Réglages → Wi-Fi** d'une app. Un partage ouvre un port sur le
 Wi-Fi et le relaie vers l'app (même si elle n'écoute que sur `127.0.0.1`) ou vers un autre appareil
 (`192.168.1.50:80`…). Chaque partage affiche son adresse (`http://192.168.1.23:13000`),
 les connexions en cours et le volume échangé. Seuls les appareils du réseau local sont acceptés,
@@ -530,7 +530,7 @@ Conseillé dès que le réseau n'est pas le vôtre.
 
 ### Proxy : un seul port pour toutes les apps
 
-Menu **Accès → Proxy** : un port (8088 par défaut) sert toutes les apps, chacune à son adresse —
+**Partage → Outils avancés → Proxy** : un port (8088 par défaut) sert toutes les apps, chacune à son adresse —
 par chemin (`http://téléphone:8088/blog/` → app « blog », préfixe retiré ou gardé) ou par nom d'hôte
 (`api.maison.lan`). WebSocket compris, en-têtes `X-Forwarded-*` transmis, redirections corrigées.
 Réseau local seulement par défaut, mot de passe au choix, et **un seul tunnel Internet** (adresse https)
@@ -538,7 +538,7 @@ pour publier toutes les apps du proxy. Une règle disparaît avec son app.
 
 ### Plusieurs téléphones
 
-Menu **Accès → Autres appareils** : collez le « lien avec token » d'un autre téléphone StackDroid
+**Partage → Outils avancés → Autres appareils** : collez le « lien avec token » d'un autre téléphone StackDroid
 (Réseau et partages → Piloter StackDroid depuis un autre appareil). Vous voyez ses apps, leur état,
 processeur et mémoire, et vous les démarrez ou arrêtez d'ici ; **Ouvrir** affiche son interface complète.
 C'est le démon qui interroge l'autre appareil : le token ne quitte pas le téléphone. Les deux appareils
@@ -575,7 +575,7 @@ sauvegardes.
 
 ## Alertes hors du téléphone
 
-Menu **Alertes** : StackDroid prévient aussi sur **ntfy** (le plus simple : l'app ntfy et un sujet secret),
+**Réglages → Alertes** : StackDroid prévient aussi sur **ntfy** (le plus simple : l'app ntfy et un sujet secret),
 **Telegram** (votre bot), **Discord** (webhook d'un salon) ou un **webhook** HTTP à vous, quand une app plante,
 ne répond plus, qu'une mise à jour est annulée, qu'une installation ou une tâche échoue. Niveau au choix (problèmes
 seulement, chaque plantage, ou tout). **Envoyer un test** vérifie chaque canal. Les tokens ne sont jamais
@@ -583,13 +583,13 @@ réaffichés, et une même alerte n'est pas répétée plus d'une fois toutes le
 
 ## Accès depuis Internet
 
-Menu **Accès Internet**, ou **Réglages → Accès depuis Internet** d'une app : StackDroid ouvre un tunnel
+Onglet **Partage → Internet**, ou **Réglages → Internet** d'une app : StackDroid ouvre un tunnel
 Cloudflare « rapide » (gratuit, sans compte) et affiche une adresse `https://…trycloudflare.com`
 qui mène à l'app depuis n'importe où, en 4G comme à l'autre bout du monde, sans ouvrir de port sur la
 box. Un **mot de passe** est conseillé (demandé par le navigateur). L'adresse change quand StackDroid
 redémarre. `cloudflared` (paquet Termux) est inclus dans l'APK.
 
-**Adresse fixe avec votre domaine** (Réglages → Accès depuis Internet → Adresse fixe) : créez un tunnel
+**Adresse fixe avec votre domaine** (Partage → Accès Internet → Adresse fixe) : créez un tunnel
 « Cloudflared » gratuit dans [Cloudflare Zero Trust](https://one.dash.cloudflare.com/) (domaine géré par
 Cloudflare), collez la commande d'installation affichée (elle contient le token) et votre adresse
 (`api.mondomaine.fr`). StackDroid indique alors le **service** à mettre dans « Public hostname » :
@@ -598,7 +598,7 @@ Le token reste sur le téléphone (jamais affiché, ni dans la liste des process
 
 ## Sauvegardes
 
-Menu **Sauvegardes** : un fichier `.dnbackup` contient les apps et leurs réglages, les fichiers des
+**Réglages → Sauvegardes** : un fichier `.dnbackup` contient les apps et leurs réglages, les fichiers des
 apps sans Git (créées depuis un modèle), les bases PostgreSQL (`pg_dump`), les partages et, si vous
 le cochez, les secrets et comptes Git. **Enregistrer** le copie où vous voulez (Téléchargements,
 Drive…). **Restaurer** (sur ce téléphone ou un nouveau) ajoute ce qui manque : re-clone les dépôts,
@@ -616,7 +616,7 @@ stockage pour en restaurer une sur ce téléphone ou un nouveau.
 
 ## Journal du démon
 
-Menu **⋯ → Journal du démon** : démarrages et plantages des apps, mises à jour Git, partages et
+**Réglages → Outils avancés → Journal du démon** : démarrages et plantages des apps, mises à jour Git, partages et
 connexions refusées, actions effectuées, erreurs. Filtres Tout / Infos / Alertes / Erreurs et recherche.
 
 ## Ce qui fonctionne, ce qui ne fonctionne pas

@@ -406,7 +406,7 @@ class Manager {
     this.scheduleAutoUpdate(name);
     this.scheduleSync(name);
     if (opts.start && !this.missingSecrets(this.apps[name]).length) await this.start(name);
-    else if (opts.start) this.sys(name, `Pas démarrée : secret(s) à fournir (${this.missingSecrets(this.apps[name]).join(', ')}) dans Réglages → Secrets`);
+    else if (opts.start) this.sys(name, `Pas démarrée : secret(s) à fournir (${this.missingSecrets(this.apps[name]).join(', ')}) dans Réglages → Mots de passe et clés`);
     return this.view(name);
   }
 
@@ -818,7 +818,7 @@ class Manager {
     const rt = this.runtime(name);
     if (rt.child) return this.view(name);
     const missing = this.missingSecrets(app);
-    if (missing.length) throw Object.assign(new Error(`Secret à fournir avant de démarrer : ${missing.join(', ')} (Réglages → Secrets)`), { status: 400 });
+    if (missing.length) throw Object.assign(new Error(`Secret à fournir avant de démarrer : ${missing.join(', ')} (Réglages → Mots de passe et clés)`), { status: 400 });
     // app ajoutée avant la détection des sous-dossiers : son dossier de projet est cherché une fois
     if (!app.container && app.root === undefined && fs.existsSync(app.dir)) { this.detectRootOf(app); this.save(); }
     // dépendances d'abord : installation précédente ratée, ou node_modules absent
@@ -839,7 +839,7 @@ class Manager {
       if (rt.child) return this.view(name);
     }
     if (!fs.existsSync(app.dir)) throw new Error(`Dossier introuvable : ${app.dir}`);
-    if (!app.container && !fs.existsSync(this.cwd(app))) throw Object.assign(new Error(`Dossier du projet introuvable : ${app.root} (Réglages → Dossier du projet)`), { status: 400 });
+    if (!app.container && !fs.existsSync(this.cwd(app))) throw Object.assign(new Error(`Dossier du projet introuvable : ${app.root} (Réglages → Avancé → Dossier du projet)`), { status: 400 });
     await this.prepareDatabase(app).catch((e) => { this.sys(name, `ÉCHEC PostgreSQL : ${e.message}`); throw e; });
     if (rt.child) return this.view(name);
     clearTimeout(rt.restartTimer);
