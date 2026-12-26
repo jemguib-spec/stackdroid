@@ -196,6 +196,7 @@ class Stacks {
     this.stacks = {};
     try { this.stacks = JSON.parse(fs.readFileSync(FILE, 'utf8')).stacks || {}; } catch (_) { /* aucune */ }
     this.busy = {};
+    this.at = {}; // service en cours pendant une création ou une mise à jour : { i, n, app }
     this.work = {}; // opération de fond en cours, par stack
   }
   save() { fs.mkdirSync(HOME, { recursive: true }); writeJson(FILE, { stacks: this.stacks }); }
@@ -205,17 +206,23 @@ class Stacks {
     return s;
   }
 
+  /** Avancement d'ensemble (0 à 99) : services finis, plus la part faite de celui en cours. null si inconnu. */
+  progress(name) {
+    const at = this.busy[name] && this.at[name]; if (!at) return null;
+    const rt = this.manager.rt[at.app];
+    return Math.min(99, Math.floor((100 * (at.i + ((rt && rt.busy && rt.progress) || 0) / 100)) / at.n));
+  }
   view(name) {
     const s = this.get(name); const m = this.manager;
     const services = s.order.map((svc) => {
       const app = appName(name, svc);
       if (!m.apps[app]) return { service: svc, app, missing: true };
       const v = m.view(app);
-      return { service: svc, app, status: v.busy ? 'busy' : v.installError ? 'failed' : v.status, busy: v.busy || null, image: v.container ? v.container.ref : null, ports: v.ports, error: v.installError || null, stats: v.stats };
+      return { service: svc, app, status: v.busy ? 'busy' : v.installError ? 'failed' : v.status, busy: v.busy || null, progress: v.progress, image: v.container ? v.container.ref : null, ports: v.ports, error: v.installError || null, stats: v.stats };
     });
     const running = services.filter((x) => x.status === 'running').length;
     return {
-      name, createdAt: s.createdAt, services, running, total: services.length, state: this.busy[name] || s.state || 'ready', error: s.error || null,
+      name, createdAt: s.createdAt, services, running, total: services.length, state: this.busy[name] || s.state || 'ready', progress: this.progress(name), error: s.error || null,
       warnings: s.warnings || [], git: s.git ? { repo: s.git.repo, branch: s.git.branch, file: s.git.file, commit: s.git.commit } : null, variables: Object.fromEntries(Object.keys(s.variables || {}).map((k) => [k, MASK])), compose: s.compose, catalog: s.catalog || null, last: s.last || null, note: s.note || null,
     };
   }
@@ -289,21 +296,21 @@ class Stacks {
     const gone = () => this.stacks[name] !== st; // supprimée pendant sa création : on s'arrête là
     const work = this.creating = this.work[name] = (async () => {
       try {
-        for (const svc of plan.order) {
+        for (const [i, svc] of plan.order.entries()) {
           if (gone()) return;
-          const p = plan.services[svc];
+          const p = plan.services[svc]; this.at[name] = { i, n: plan.order.length, app: appName(name, svc) };
           this.busy[name] = `création de ${svc}`; bus.changed('*');
           await this.addService(name, p, fresh);
           if (gone()) return;
           st.applied[svc] = p; this.save();
         }
-        delete this.busy[name];
+        delete this.busy[name]; delete this.at[name];
         st.state = 'ready'; delete st.error; this.save();
         delete this.work[name]; // créée : on peut déjà l'arrêter pendant qu'elle démarre
         if (start) await this.start(name);
       } catch (e) {
         if (gone()) return;
-        delete this.busy[name];
+        delete this.busy[name]; delete this.at[name];
         st.state = 'error'; st.error = e.message; this.save();
         log.error('stacks', `Stack « ${name} » : ${e.message}`);
       }
@@ -369,7 +376,7 @@ class Stacks {
       let error = null;
       try { await fn(results, gone); } catch (e) { error = e.message; }
       if (gone()) return;
-      delete this.busy[name]; delete s.pending;
+      delete this.busy[name]; delete this.at[name]; delete s.pending;
       const failed = Object.entries(results).filter(([, r]) => r.error);
       if (!error && failed.length) error = failed.map(([k, r]) => `${k} : ${r.error}`).join('\n');
       if (error) { s.error = error; log.error('stacks', `Stack « ${name} » : ${error}`); }
@@ -577,9 +584,9 @@ class Stacks {
       if (d.plan.missing.length) throw new Error(`Variable(s) à renseigner : ${d.plan.missing.join(', ')} (Modifier le fichier)`);
       this.setCompose(name, compose, d);
       await this.apply(name, d, { results, gone, removeApp });
-      for (const svc of s.order) {
+      for (const [i, svc] of s.order.entries()) {
         if (gone()) return;
-        const app = appName(name, svc); const a = m.apps[app];
+        const app = appName(name, svc); const a = m.apps[app]; this.at[name] = { i, n: s.order.length, app };
         // déjà fait à l'instant : nouvelle image installée, ou erreur
         if (!a || (results[svc] && (results[svc].error || results[svc].added || ['image', 'build', 'install'].some((k) => (d.changed[svc] || []).includes(k))))) continue;
         const built = !!a.container.build;
@@ -595,7 +602,7 @@ class Stacks {
   async remove(name, { files = false, removeApp } = {}) {
     const s = this.get(name); const m = this.manager;
     // oubliée d'abord : une création ou une modification en cours s'arrête au lieu d'ajouter d'autres services
-    delete this.stacks[name]; delete this.busy[name];
+    delete this.stacks[name]; delete this.busy[name]; delete this.at[name];
     this.save();
     const errors = [];
     const sweep = async () => {

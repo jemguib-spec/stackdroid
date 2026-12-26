@@ -54,6 +54,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await p.evaluate(() => { document.querySelector('.item[data-n=site]').marque = 1; return refresh(); });
     assert.ok(await p.evaluate(() => document.querySelector('.item[data-n=site]').marque === 1));
     console.log('✔ liste : état en clair, bouton Ouvrir, lignes stables');
+    // avancement : le pourcentage bouge sur place, à côté de la barre
+    let pct = 41; const busyApp = async (r) => { const x = await (await r.fetch()).json(); Object.assign(x.find((a) => a.name === 'site'), { busy: 'téléchargement de l’image', progress: pct }); await r.fulfill({ json: x }); };
+    await p.route(/\/api\/apps$/, busyApp); await p.evaluate(() => refresh()); await p.waitForSelector('.item[data-n=site] .pctb');
+    assert.strictEqual(await p.textContent('.item[data-n=site] .pctb b'), '41 %'); await p.evaluate(() => { document.querySelector('.item[data-n=site]').marque = 2; });
+    pct = 42; await p.evaluate(() => refresh()); assert.strictEqual(await p.textContent('.item[data-n=site] .pctb b'), '42 %');
+    assert.strictEqual(await p.evaluate(() => { const x = document.querySelector('.item[data-n=site]'); return x.marque + x.querySelector('.prog i').style.width; }), '242%');
+    await p.unroute(/\/api\/apps$/, busyApp); await p.evaluate(() => refresh()); await p.waitForSelector('.item[data-n=site] .pctb', { state: 'detached' });
+    console.log('✔ avancement : barre et pourcentage mis à jour sans redessiner la ligne');
 
     // ---------- fiche d'app : tous les onglets ----------
     await p.click('.item[data-n=site] .title');

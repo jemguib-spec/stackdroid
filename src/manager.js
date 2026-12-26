@@ -98,14 +98,14 @@ class Manager {
     return app;
   }
   runtime(name) {
-    if (!this.rt[name]) this.rt[name] = { status: 'stopped', pid: null, startedAt: null, restarts: 0, lastExit: null, busy: null };
+    if (!this.rt[name]) this.rt[name] = { status: 'stopped', pid: null, startedAt: null, restarts: 0, lastExit: null, busy: null, progress: null };
     return this.rt[name];
   }
 
   view(name) {
     const app = this.get(name);
     const rt = this.runtime(name);
-    const { child, stopping, restartTimer, healthTimer, portHints, ...pub } = rt;
+    const { child, stopping, restartTimer, healthTimer, portHints, progressTimer, ...pub } = rt;
     const ports = rt.status === 'running' ? this.ports(name) : [];
     const database = app.database && app.database.enabled
       ? { enabled: true, db: app.database.db || null, user: app.database.user || null, url: this.usesPostgres(app) ? postgres.url(app) : null, overridden: !!this.userEnv(app).DATABASE_URL }
@@ -228,12 +228,27 @@ class Manager {
     const rt = this.runtime(name);
     if (rt.busy) throw Object.assign(new Error(`Opération déjà en cours : ${rt.busy}`), { status: 409 });
     if (this.held && this.held.has(name)) throw Object.assign(new Error('Sauvegarde de cette app en cours : réessayez juste après'), { status: 409 });
-    rt.busy = label;
+    rt.busy = label; rt.progress = null;
     bus.changed(name);
     // gardée pour que remove() attende la fin de l'opération avant d'effacer le dossier
-    const p = (async () => { try { return await fn(); } finally { rt.busy = null; rt.pending = null; bus.changed(name); } })();
+    const p = (async () => { try { return await fn(); } finally { rt.busy = null; rt.progress = null; rt.pending = null; bus.changed(name); } })();
     rt.pending = p;
     return p;
+  }
+
+  /**
+   * Avancement de l'opération en cours, entre from et to (en %), à appeler avec une part de 0 à 1.
+   * Ne recule jamais, et reste sous 100 tant que l'opération n'est pas finie.
+   */
+  progress(name, from, to) {
+    const rt = this.runtime(name);
+    return (part) => {
+      const pct = Math.max(0, Math.min(99, Math.floor(from + (to - from) * Math.min(1, part))));
+      if (!rt.busy || !Number.isFinite(pct) || pct <= (rt.progress ?? -1)) return;
+      rt.progress = pct;
+      // l'interface relit la liste à chaque annonce : deux par seconde suffisent
+      if (!rt.progressTimer) { rt.progressTimer = setTimeout(() => { rt.progressTimer = null; bus.changed(name); }, 500); rt.progressTimer.unref(); }
+    };
   }
 
   /**
@@ -439,13 +454,16 @@ class Manager {
     if (app.container) return this.containerSetup(name);
     // seuls les dossiers clonés par StackDroid (dans APPS_DIR) peuvent être effacés / reclonés
     const owned = app.dir.startsWith(APPS_DIR + path.sep);
+    // part de chaque étape : récupération du code, dépendances, build (s'il y en a un)
+    const fetched = this.progress(name, 0, 25);
     try {
       if (owned && app.repo && !(await git.isRepo(app.dir))) {
         fs.rmSync(app.dir, { recursive: true, force: true });
         this.sys(name, `git clone ${app.repo}${app.branch ? ` (branche ${app.branch})` : ''}`);
-        await git.clone(app.repo, app.dir, app.branch);
+        await git.clone(app.repo, app.dir, app.branch, fetched);
       }
-      if (owned && app.source && !(fs.existsSync(app.dir) && fs.readdirSync(app.dir).length)) await this.fetchSource(name, app.dir);
+      if (owned && app.source && !(fs.existsSync(app.dir) && fs.readdirSync(app.dir).length)) await this.fetchSource(name, app.dir, { onProgress: fetched });
+      fetched(1);
       if (await git.isRepo(app.dir)) {
         app.git = true;
         if (!app.repo) app.repo = await git.remoteUrl(app.dir);
@@ -461,7 +479,9 @@ class Manager {
       // comme sur un ordinateur : npm run build s'il existe (null = automatique, '' = aucun build)
       if (app.build == null) app.build = this.detectBuild(wd);
       this.save();
-      if (install) await this.installDeps(name, true);
+      const ready = app.build ? 75 : 95;
+      if (install) await this.installDeps(name, true, this.progress(name, 25, ready));
+      this.progress(name, 25, ready)(1);
       if (app.build) await this.exec(name, app.build, this.cwd(app), this.appEnv(app));
       if (app.installError) { delete app.installError; this.save(); }
       this.sys(name, 'Installation terminée');
@@ -500,7 +520,23 @@ class Manager {
     return this.withBusy(name, 'installation', () => this.setup(name, true));
   }
 
-  async installDeps(name, inner = false) {
+  /**
+   * Suit une installation npm (0 à 1) : paquets du package-lock.json déjà écrits dans node_modules.
+   * Sans fichier de verrouillage, leur nombre n'est pas connu d'avance : rien n'est annoncé.
+   */
+  watchNpm(dir, onProgress) {
+    let list = [];
+    try {
+      const { packages } = JSON.parse(fs.readFileSync(path.join(dir, 'package-lock.json'), 'utf8'));
+      list = Object.entries(packages || {}).filter(([p, v]) => p.includes('node_modules/') && !v.link && !v.optional && !p.split('/').includes('..')).map(([p]) => path.join(dir, p, 'package.json'));
+    } catch (_) { /* pas de verrouillage */ }
+    if (!list.length) return () => {};
+    const total = list.length;
+    const t = setInterval(() => { list = list.filter((f) => !fs.existsSync(f)); onProgress((total - list.length) / total); }, 1000);
+    return () => clearInterval(t);
+  }
+
+  async installDeps(name, inner = false, onProgress = null) {
     const app = this.get(name);
     const run = async () => {
       const wd = this.cwd(app);
@@ -523,7 +559,8 @@ class Manager {
       }
       if (!fs.existsSync(path.join(wd, 'package.json'))) { this.sys(name, 'Pas de package.json, rien à installer'); return; }
       const cmd = fs.existsSync(path.join(wd, 'package-lock.json')) ? 'npm ci || npm install' : 'npm install --no-package-lock';
-      await this.exec(name, cmd, wd);
+      const done = onProgress ? this.watchNpm(wd, onProgress) : () => {};
+      try { await this.exec(name, cmd, wd); } finally { done(); }
     };
     return inner ? run() : this.withBusy(name, 'npm install', run);
   }
@@ -1291,7 +1328,7 @@ class Manager {
   }
 
   /** Télécharge / copie la source de l'app dans `dir` (keep : dossiers de données à ne pas écraser). */
-  async fetchSource(name, dir, { keep = null, upload = null, prefetched = null } = {}) {
+  async fetchSource(name, dir, { keep = null, upload = null, prefetched = null, onProgress } = {}) {
     const app = this.get(name); const src = app.source;
     if (src.type === 'local') {
       this.sys(name, `Copie depuis le dossier du téléphone ${src.path}`);
@@ -1310,13 +1347,13 @@ class Manager {
       buf = fs.readFileSync(file); hint = id;
     } else if (src.type === 'url') {
       if (prefetched) buf = prefetched;
-      else { this.sys(name, `Téléchargement de ${src.url}`); ({ buf } = await sources.download(src.url)); }
+      else { this.sys(name, `Téléchargement de ${src.url}`); ({ buf } = await sources.download(src.url, { onProgress })); }
       hint = src.url;
       src.hash = crypto.createHash('sha1').update(buf).digest('hex');
     } else if (src.type === 'npm') {
       const r = await sources.npmResolve(src.npm);
       this.sys(name, `Paquet npm ${r.name}@${r.version}`);
-      ({ buf } = await sources.download(r.tarball)); hint = 'x.tgz';
+      ({ buf } = await sources.download(r.tarball, { onProgress })); hint = 'x.tgz';
       src.version = r.version; src.package = r.name;
     }
     const entries = sources.readArchive(buf, hint);
@@ -1645,15 +1682,15 @@ class Manager {
         this.sys(name, `Image ${c.ref} : lecture du registre`);
         info = await containers.inspect(c.ref);
         this.sys(name, `Variante ${info.platform} · ${info.layers.length} couche(s) · ${containers.fmt(info.size)} compressés`);
-        await containers.pullLayers(info, { log: (m) => this.sys(name, m) });
+        await containers.pullLayers(info, { log: (m) => this.sys(name, m), onProgress: this.progress(name, 0, 70) });
       } else {
         // couches effacées du cache (nettoyage) : retéléchargées à l'identique
-        await containers.pullLayers({ ref: containers.parseRef(c.ref), layers: c.image.layers }, { log: (m) => this.sys(name, m) });
+        await containers.pullLayers({ ref: containers.parseRef(c.ref), layers: c.image.layers }, { log: (m) => this.sys(name, m), onProgress: this.progress(name, 0, 70) });
       }
       if (!built) {
         const layers = info ? info.layers : c.image.layers;
         this.sys(name, 'Création du système de fichiers du conteneur');
-        await containers.buildRootfs({ layers }, tmp, { log: (m) => this.sys(name, m) });
+        await containers.buildRootfs({ layers }, tmp, { log: (m) => this.sys(name, m), onProgress: this.progress(name, 70, 98) });
       }
       const wasRunning = !!this.runtime(name).child;
       if (wasRunning) await this.stop(name);
@@ -1751,7 +1788,7 @@ class Manager {
       if (!(await git.isRepo(src))) {
         containers.rmrf(src);
         this.sys(name, `git clone ${b.repo}${b.branch ? ` (branche ${b.branch})` : ''}`);
-        await git.clone(b.repo, src, b.branch);
+        await git.clone(b.repo, src, b.branch, this.progress(name, 0, 10));
       } else if (pull) {
         this.sys(name, 'git pull');
         await git.pull(src);
@@ -1778,7 +1815,7 @@ class Manager {
     const t0 = Date.now();
     const r = await dockerfileMod.build({
       context, dockerfile, target: b.target || null, args: b.args || {}, dest, work: path.join(app.dir, 'build.tmp'),
-      log: (m) => this.sys(name, m), output: (m) => this.log(name, `${m}\n`),
+      log: (m) => this.sys(name, m), output: (m) => this.log(name, `${m}\n`), onProgress: this.progress(name, b.repo ? 10 : 0, 98),
     });
     for (const w of r.warnings) this.sys(name, `Attention : ${w}`);
     this.sys(name, `Image construite en ${Math.round((Date.now() - t0) / 1000)} s (${r.steps} étape(s), base ${r.from || '—'})`);

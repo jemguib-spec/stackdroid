@@ -24,9 +24,9 @@ function device(name, port) {
       const r = await fetch(`http://127.0.0.1:${port}${p}`, { method, headers: { Authorization: `Bearer tok-${name}` }, body: body && JSON.stringify(body) });
       const j = await r.json(); if (!r.ok) throw new Error(j.error); return j;
     },
-    async up() {
+    async up(env = {}) {
       const out = fs.openSync(path.join(tmp, `${name}.log`), 'a');
-      d.p = spawn(process.execPath, [path.join(__dirname, '..', 'src', 'server.js')], { env: { ...process.env, DROIDNODE_HOME: home, DROIDNODE_SYNC_MS: '300', DROIDNODE_LINK_CHECK_MS: '1500', DROIDNODE_PG_PORT: String(port + 7), DROIDNODE_HOOKS_PORT: String(port + 8) }, stdio: ['ignore', out, out] });
+      d.p = spawn(process.execPath, [path.join(__dirname, '..', 'src', 'server.js')], { env: { ...process.env, DROIDNODE_HOME: home, DROIDNODE_SYNC_MS: '300', DROIDNODE_LINK_CHECK_MS: '1500', DROIDNODE_PG_PORT: String(port + 7), DROIDNODE_HOOKS_PORT: String(port + 8), ...env }, stdio: ['ignore', out, out] });
       await until(`${name} démarré`, () => d.api('GET', '/api/info'));
     },
     async down(sig = 'SIGTERM') { const p = d.p; await new Promise((r) => { p.once('exit', r); p.kill(sig); }); },
@@ -216,6 +216,33 @@ async function daemons() {
     // (même machine : T récupère comme « orphelin » le processus de P, d'où le « restarting » possible)
     await T.start(); assert.ok(['running', 'restarting'].includes((await P.app()).status)); assert.strictEqual(await P.sync(), null);
     ok('synchronisation arrêtée d’un côté : chaque appareil garde sa copie, indépendante');
+
+    // ---------- app demandée avant la fin de la première copie ----------
+    const busy = path.join(tmp, 'src3'); fs.mkdirSync(busy);
+    fs.writeFileSync(path.join(busy, 'package.json'), '{"name":"ecrit","scripts":{"start":"node s.js"}}');
+    fs.writeFileSync(path.join(busy, 's.js'), "setInterval(() => require('fs').appendFileSync('journal', 'x'), 20); require('http').createServer((q, r) => r.end('ok')).listen(process.env.PORT);");
+    await T.api('POST', '/api/apps', { name: 'ecrit', dir: busy, port: 18787, start: true }); await until('écrit', () => fs.existsSync(path.join(busy, 'journal')));
+    await T.api('POST', '/api/sync', { key: 'app:ecrit', link: P.link }); await until('installée', async () => (await P.app('ecrit')).port === 18787); await P.api('PATCH', '/api/apps/ecrit', { port: 18788 });
+    await T.down(); await assert.rejects(P.start('ecrit'), /pas encore toutes arrivées/);
+    await P.down(); await P.up({ DROIDNODE_SYNC_OPEN_MS: '1' }); await T.up(); await T.start('ecrit'); await until('contact', async () => (await P.sync('ecrit')).peerRunning);
+    const wait = await P.start('ecrit'); assert.ok(wait.pending); assert.match(wait.message, /toute seule/); const size = fs.statSync(path.join(busy, 'journal')).size;
+    await until('ouverte ici toute seule', async () => (await P.app('ecrit')).status === 'running' && (await T.app('ecrit')).status === 'stopped' && !(await P.sync('ecrit')).opening);
+    assert.ok(fs.statSync(P.file('journal', 'ecrit')).size >= size);
+    ok('ouverte avant la fin de la première copie : fermée là-bas, données complètes, démarrée ici toute seule');
+
+    // ---------- avancement d'une grosse première copie, vu des deux côtés ----------
+    const heavy = path.join(tmp, 'src4'); fs.mkdirSync(heavy); fs.writeFileSync(path.join(heavy, 'package.json'), '{"name":"lourde","scripts":{"start":"node s.js"}}'); fs.writeFileSync(path.join(heavy, 's.js'), '');
+    for (let i = 0; i < 6; i++) fs.writeFileSync(path.join(heavy, `f${i}`), crypto.randomBytes(40 * 1024 * 1024));
+    await T.api('POST', '/api/apps', { name: 'lourde', dir: heavy }); await T.api('POST', '/api/sync', { key: 'app:lourde', link: P.link });
+    const seen = { T: [], P: [] };
+    await until('copiée', async () => {
+      for (const [k, d] of [['T', T], ['P', P]]) { const s = await d.sync('lourde').catch(() => null); if (s && s.pct != null && s.pct !== seen[k].at(-1)?.pct) seen[k].push(s); }
+      return (await T.sync('lourde')).state === 'ok' && (await P.sync('lourde')).state === 'ok';
+    }, 90000);
+    for (const [k, l] of Object.entries(seen)) { const p = l.map((s) => s.pct); assert.ok(p.length >= 2, `${k} : ${p}`); assert.deepStrictEqual(p, [...p].sort((a, b) => a - b)); assert.ok(p.at(-1) <= 99); }
+    assert.ok(seen.T.some((s) => /^\d+ %, .* sur 252 Mo|^\d+ %, .* sur 251,\d Mo/.test(s.progress)), seen.T.map((s) => s.progress).join(' | '));
+    assert.strictEqual((await P.sync('lourde')).pct, null);
+    ok(`première copie : pourcentage sur les deux appareils (ici ${seen.T.map((s) => s.pct).slice(0, 6).join(', ')}… %, là-bas ${seen.P.map((s) => s.pct).slice(0, 6).join(', ')}… %)`);
   } catch (e) {
     for (const d of [T, P]) { try { console.error(`--- ${d.name}\n${fs.readFileSync(path.join(d.home, 'logs', '_daemon.log'), 'utf8').slice(-3500)}`); console.error(JSON.stringify(await d.sync())); } catch (_) { /* arrêté */ } }
     throw e;

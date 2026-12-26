@@ -250,7 +250,7 @@ const routes = [
   ['POST', /^\/api\/stacks\/([^/]+)\/preview$/, async (m, b) => stacks.preview(m[1], { compose: b.compose, variables: b.variables || {} })],
   ['GET', /^\/api\/stacks\/([^/]+)$/, async (m) => stacks.view(m[1])],
   ['POST', /^\/api\/stacks\/([^/]+)\/(start|stop|restart|update)$/, async (m, b) => {
-    if (m[2] === 'start' || m[2] === 'restart') await sync.acquire(`stack:${m[1]}`);
+    if (m[2] === 'start' || m[2] === 'restart') { const wait = await sync.acquire(`stack:${m[1]}`); if (wait) return wait; }
     return stacks[m[2]](m[1], { force: !!(b && b.force), removeApp });
   }],
   ['DELETE', /^\/api\/stacks\/([^/]+)$/, async (m, b, url) => { await sync.forgetStack(m[1]); return stacks.remove(m[1], { files: url.searchParams.get('files') === '1', removeApp }); }],
@@ -441,9 +441,9 @@ const routes = [
   ['GET', /^\/api\/backups\/([^/]+)$/, async (m) => (backup.isFull(m[1]) ? full.preview(backup.file(m[1])) : backup.preview(m[1]))],
   ['DELETE', /^\/api\/backups\/([^/]+)$/, async (m) => { backup.remove(m[1]); return { ok: true }; }],
   ['POST', /^\/api\/backups\/([^/]+)\/restore$/, async (m, b) => (backup.isFull(m[1]) ? { job: await full.restore(backup.file(m[1]), { mode: b.mode, clone: !!b.clone }) } : backup.restore(m[1], { overwriteDatabases: !!b.overwriteDatabases }))],
-  ['POST', /^\/api\/apps\/([^/]+)\/start$/, async (m) => { power.manualStart(m[1]); await sync.acquire(sync.keyOf(m[1])); return manager.start(m[1]); }],
+  ['POST', /^\/api\/apps\/([^/]+)\/start$/, async (m) => { power.manualStart(m[1]); return (await sync.acquire(sync.keyOf(m[1]))) || manager.start(m[1]); }],
   ['POST', /^\/api\/apps\/([^/]+)\/stop$/, async (m) => manager.stop(m[1])],
-  ['POST', /^\/api\/apps\/([^/]+)\/restart$/, async (m) => { await sync.acquire(sync.keyOf(m[1])); return manager.restart(m[1]); }],
+  ['POST', /^\/api\/apps\/([^/]+)\/restart$/, async (m) => (await sync.acquire(sync.keyOf(m[1]))) || manager.restart(m[1])],
   ['POST', /^\/api\/apps\/([^/]+)\/install$/, async (m) => { await manager.installDeps(m[1]); return { ok: true }; }],
   ['POST', /^\/api\/apps\/([^/]+)\/reinstall$/, async (m) => { await manager.reinstall(m[1]); return manager.view(m[1]); }],
   ['POST', /^\/api\/apps\/([^/]+)\/recreate$/, async (m) => { await manager.recreateContainer(m[1]); return manager.view(m[1]); }],

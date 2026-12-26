@@ -207,15 +207,16 @@ async function inspect(input, { auth = null } = {}) {
 // ---------- couches ----------
 const blobPath = (digest) => path.join(BLOBS, digest.replace(':', '-'));
 
-/** Télécharge les couches manquantes dans le cache (empreinte vérifiée). log(message) : progression. */
-async function pullLayers(info, { log = () => {}, auth = null } = {}) {
+/** Télécharge les couches manquantes dans le cache (empreinte vérifiée). log(message) : étapes ; onProgress(0 à 1) : octets reçus. */
+async function pullLayers(info, { log = () => {}, auth = null, onProgress = () => {} } = {}) {
   fs.mkdirSync(BLOBS, { recursive: true });
   const reg = new Registry(info.ref, auth);
+  const total = info.layers.reduce((n, l) => n + (l.size || 0), 0) || 1; let before = 0;
   let i = 0;
   for (const l of info.layers) {
     i++;
     const out = blobPath(l.digest);
-    if (fs.existsSync(out) && fs.statSync(out).size === l.size) { log(`Couche ${i}/${info.layers.length} déjà présente (${fmt(l.size)})`); continue; }
+    if (fs.existsSync(out) && fs.statSync(out).size === l.size) { log(`Couche ${i}/${info.layers.length} déjà présente (${fmt(l.size)})`); before += l.size; onProgress(before / total); continue; }
     log(`Téléchargement de la couche ${i}/${info.layers.length} (${fmt(l.size)})`);
     const res = await reg.fetch(reg.blobUrl(l.digest));
     const tmp = `${out}.${process.pid}.part`;
@@ -226,21 +227,23 @@ async function pullLayers(info, { log = () => {}, auth = null } = {}) {
       for await (const chunk of res.body) {
         const b = Buffer.from(chunk);
         hash.update(b); fs.writeSync(fd, b); got += b.length;
+        onProgress((before + got) / total);
         if (l.size > 8e6 && got / l.size >= next) { log(`  … ${Math.round(next * 100)} %`); next += 0.25; }
       }
     } finally { fs.closeSync(fd); }
     if ('sha256:' + hash.digest('hex') !== l.digest) { fs.rmSync(tmp, { force: true }); throw err(`Couche ${i} corrompue pendant le téléchargement : réessayez`, 502); }
-    fs.renameSync(tmp, out);
+    fs.renameSync(tmp, out); before += got;
   }
 }
 
 function fmt(n) { return n >= 1e9 ? (n / 1e9).toFixed(1) + ' Go' : n >= 1e6 ? (n / 1e6).toFixed(1) + ' Mo' : Math.max(1, Math.round(n / 1e3)) + ' Ko'; }
 
-/** Flux décompressé d'une couche (gzip, zstd ou tar brut, d'après les premiers octets). */
-function layerStream(file) {
+/** Flux décompressé d'une couche (gzip, zstd ou tar brut, d'après les premiers octets). onRead(octets lus du fichier). */
+function layerStream(file, onRead = null) {
   const fd = fs.openSync(file, 'r'); const head = Buffer.alloc(4);
   fs.readSync(fd, head, 0, 4, 0); fs.closeSync(fd);
   const src = fs.createReadStream(file, { highWaterMark: 1 << 20 });
+  if (onRead) { const t = setInterval(() => onRead(src.bytesRead), 250); src.once('close', () => clearInterval(t)); }
   if (head[0] === 0x1f && head[1] === 0x8b) return src.pipe(zlib.createGunzip());
   if (head.readUInt32LE(0) === 0xfd2fb528) {
     if (!zlib.createZstdDecompress) throw err('Couche compressée en zstd : nécessite Node.js 22.15 ou plus récent', 422);
@@ -452,13 +455,17 @@ async function applyLayer(stream, root) {
 const isLink = (p) => { try { return fs.lstatSync(p).isSymbolicLink(); } catch (_) { return false; } };
 
 /** Construit un rootfs neuf à partir des couches du cache (dans dest, qui doit ne pas exister). */
-async function buildRootfs(info, dest, { log = () => {} } = {}) {
+/** onProgress(0 à 1) : part des couches (compressées) déjà lue. */
+async function buildRootfs(info, dest, { log = () => {}, onProgress = () => {} } = {}) {
   rmrf(dest);
   fs.mkdirSync(dest, { recursive: true });
+  const total = info.layers.reduce((n, l) => n + fs.statSync(blobPath(l.digest)).size, 0) || 1; let before = 0;
   let i = 0;
   for (const l of info.layers) {
     i++;
-    const s = await applyLayer(layerStream(blobPath(l.digest)), dest);
+    const file = blobPath(l.digest); const size = fs.statSync(file).size;
+    const s = await applyLayer(layerStream(file, (read) => onProgress((before + read) / total)), dest);
+    before += size; onProgress(before / total);
     log(`Couche ${i}/${info.layers.length} extraite : ${s.files} fichier(s), ${s.dirs} dossier(s), ${s.links} lien(s)${s.removed ? `, ${s.removed} supprimé(s)` : ''}`);
   }
   // indispensables au lancement

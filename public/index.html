@@ -211,6 +211,9 @@ dialog.drag{transition:none}
 .prog{height:6px;border-radius:99px;background:var(--hover);overflow:hidden;margin:4px 0 6px}
 .prog i{display:block;height:100%;width:0;border-radius:inherit;background:var(--fg);transition:width .4s var(--ease)}
 .prog.ok i{background:var(--ok)}.prog.err i{background:var(--err)}
+/* avancement chiffré : barre et pourcentage côte à côte */
+.pctb{display:flex;align-items:center;gap:10px;margin:4px 0 6px}.pctb .prog{flex:1;margin:0}.pctb b{font:500 13px var(--mono);min-width:4ch;text-align:right}
+.pctb.big{margin:0 0 14px}.item .pctb{margin:5px 0 0}.item .prog{height:4px}.item .pctb b{font-size:12px;line-height:1.2;color:var(--mut)}
 .prog.ind i{width:35%!important;animation:ind 1.3s ease-in-out infinite}
 @keyframes ind{from{transform:translateX(-100%)}to{transform:translateX(290%)}}
 .tail{font:11.5px/1.5 var(--mono);color:var(--mut);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;height:132px;overflow:auto;white-space:pre-wrap;word-break:break-all}
@@ -676,7 +679,7 @@ async function launchApp(n) {
   try {
     if (a.status !== 'running' && a.status !== 'restarting') {
       toast(`Démarrage de ${n}…`);
-      try { await api('POST', `/api/apps/${enc(n)}/start`); } catch (e) { toast(e.message, true); openApp(n, 'logs'); return; }
+      try { const r = await api('POST', `/api/apps/${enc(n)}/start`); if (r && r.pending) { toast(r.message); return; } } catch (e) { toast(e.message, true); openApp(n, 'logs'); return; }
     }
     const t0 = Date.now(); let said = 0;
     while (Date.now() - t0 < 300000) { // une grosse app (conteneur) peut mettre quelques minutes
@@ -704,7 +707,7 @@ async function launchApp(n) {
 async function act(btn, fn, ok) {
   const html = btn && btn.innerHTML;
   if (btn) { btn.disabled = true; btn.innerHTML = ic('loader', 'spin'); }
-  try { const r = await fn(); if (ok) toast(typeof ok === 'function' ? ok(r) : ok); refresh(); return r ?? true; }
+  try { const r = await fn(); if (r && r.pending && r.message) { toast(r.message); clearTimeout(toast.t); toast.t = setTimeout(() => { $('#toast').className = 'toast'; }, 6000); } else if (ok) toast(typeof ok === 'function' ? ok(r) : ok); refresh(); return r ?? true; }
   catch (e) { toast(e.message, true); return null; }
   finally { if (btn && btn.isConnected) { btn.disabled = false; btn.innerHTML = html; } }
 }
@@ -865,16 +868,33 @@ function appRow(a) {
   const on = a.status === 'running' || a.status === 'restarting';
   const need = (a.requiredSecrets || []).some((k) => !(a.secrets || {})[k]);
   const st = broken(a) ? `<span class="ko">${esc(appState(a))}</span>` : a.busy ? esc(appState(a)) : a.status === 'running' ? `<span class="ok">en ligne</span>${a.uptime >= 60000 ? ` depuis ${dur(a.uptime)}` : ''}` : esc(appState(a));
-  const meta = [st, a.powerPaused ? '<span class="up">en pause (batterie)</span>' : '', need ? '<span class="up">mot de passe à fournir</span>' : '', a.updateAvailable ? '<span class="up">mise à jour disponible</span>' : ''].filter(Boolean).join(' · ');
+  const copy = !a.busy && syncPct(a) != null && !/copie/.test(st) ? esc(syncWhat(a.sync)) : '';
+  const meta = [st, copy, a.powerPaused ? '<span class="up">en pause (batterie)</span>' : '', need ? '<span class="up">mot de passe à fournir</span>' : '', a.updateAvailable ? '<span class="up">mise à jour disponible</span>' : ''].filter(Boolean).join(' · ');
   const shared = (shareOf(a.name)?.enabled ? ` <span class="shd" title="Partagée sur le Wi-Fi">${ic('wifi')}</span>` : '') + (tunnelOf(a.name)?.url ? ` <span class="shd" title="Ouverte sur Internet">${ic('globe')}</span>` : '');
   const web = a.status === 'running' && webPortOf(a);
   return `<div class="item" data-n="${esc(a.name)}">
       ${avatar(a)}
-      <div class="grow"><div class="title">${esc(a.name)}${on ? shared : ''}</div><div class="sub">${meta}</div></div>
+      <div class="grow"><div class="title">${esc(a.name)}${on ? shared : ''}</div><div class="sub">${meta}</div>${pctBar(progOf(a))}</div>
       ${a.status === 'running' && vncOf(a) ? '<button class="btn sm" data-vnc>Ouvrir</button>'
         : web ? `<a class="btn sm" href="${portUrl(web)}" target="_blank" rel="noopener" aria-label="Ouvrir ${esc(a.name)}">Ouvrir</a>` : ''}
       <button class="toggle" data-a="${on ? 'stop' : 'start'}" aria-label="${on ? 'Arrêter' : 'Démarrer'} ${esc(a.name)}" ${a.busy ? 'disabled' : ''}>${ic(on ? 'stop' : 'play')}</button>
     </div>`;
+}
+/** Avancement affiché pour une app (0 à 100), ou null si rien n'est en cours ou si on ne peut pas le mesurer. */
+const progOf = (a) => (a.busy ? a.progress : syncPct(a)) ?? null;
+/** Copie en cours vers ou depuis l'autre appareil : son avancement, et ce qu'elle fait. */
+const syncPct = (a) => (a.sync && !a.sync.conflict && ['syncing', 'installing'].includes(a.sync.state) ? a.sync.pct : null) ?? null;
+const syncWhat = (s) => (s.state === 'installing' ? `installation sur ${s.peer}` : s.last ? 'synchronisation' : 'première copie');
+/** « · 42 % » pour une stack ou un service ; vide si l'avancement n'est pas connu. */
+const pctText = (x) => (x.progress == null ? '' : ` · ${x.progress} %`);
+/** Barre et pourcentage, hors du texte : il reste lisible quand un nom long est coupé. */
+const pctBar = (p, cls = '') => (p == null ? '' : `<div class="pctb ${cls}"><div class="prog"><i style="width:${p}%"></i></div><b>${p} %</b></div>`);
+/** Html où seul un pourcentage a bougé : mis à jour sur place (la barre glisse, l'appui en cours n'est pas perdu). */
+const bare = (h) => h.replace(/\d+ ?%/g, '%');
+function patchPct(el, html) {
+  const t = document.createElement('div'); t.innerHTML = html;
+  const next = t.querySelectorAll('.sub,.prog>i,.pctb>b'); const cur = el.querySelectorAll('.sub,.prog>i,.pctb>b');
+  cur.forEach((x, i) => { if (x.tagName === 'I') x.style.width = next[i].style.width; else if (x.innerHTML !== next[i].innerHTML) x.innerHTML = next[i].innerHTML; });
 }
 const rows = new Map(); // nom → html affiché : seules les lignes qui changent sont redessinées
 function drawApps() {
@@ -906,7 +926,8 @@ function drawApps() {
     const a = list.find((y) => y.name === x.dataset.n); const h2 = appRow(a);
     // bouton en cours d'action : il garde son animation, la ligne suivra au prochain passage
     if (rows.get(a.name) === h2 || x.querySelector('.toggle .spin')) return;
-    rows.set(a.name, h2); x.outerHTML = h2;
+    const same = bare(rows.get(a.name) || '') === bare(h2); rows.set(a.name, h2);
+    if (same) patchPct(x, h2); else x.outerHTML = h2;
   });
 }
 $('#apps').addEventListener('click', (e) => {
@@ -963,8 +984,10 @@ dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
 dlg.addEventListener('close', () => { if (dlg.open) return; $('#dlgB').replaceChildren(); clearInterval(dlgTimer); closeStream(); appSheet = null; refresh(); });
 
 /** État affiché sous le nom de l'app : opération en cours, sinon état réel (même logique que la liste). */
-const appState = (a) => (a.busy ? a.busy + '…' : a.installError ? (a.container ? 'création échouée' : 'installation échouée')
-  : a.sync && a.sync.conflict ? 'données à choisir' : a.sync && a.sync.holder === 'peer' && a.status === 'stopped' ? `${a.sync.peerRunning ? 'ouverte sur' : 'synchronisée avec'} ${a.sync.peer}`
+const appState = (a) => (a.busy ? `${a.busy}…` : a.installError ? (a.container ? 'création échouée' : 'installation échouée')
+  : a.sync && a.sync.conflict ? 'données à choisir' : a.sync && a.sync.opening ? 's’ouvrira ici après la copie'
+  : a.sync && !a.sync.last && a.sync.holder === 'peer' && ['syncing', 'installing'].includes(a.sync.state) && a.status === 'stopped' ? 'première copie en cours'
+  : a.sync && a.sync.holder === 'peer' && a.status === 'stopped' ? `${a.sync.peerRunning ? 'ouverte sur' : 'synchronisée avec'} ${a.sync.peer}`
   : a.health && a.health.ok === false ? 'ne répond pas' : STATUS[a.status] || a.status);
 const appSub = (a) => `${appState(a)}${origin(a) ? ` · ${origin(a)}` : ''}`;
 /** Fiche d'app ouverte : redessinée à chaque changement d'état (flux /api/stream), pas figée à l'ouverture. */
@@ -976,6 +999,7 @@ function appTop(a) {
   const web = a.status === 'running' && webPortOf(a);
   const dis = a.busy ? ' disabled' : ''; // pendant une installation, une mise à jour… : rien d'autre à lancer
   return `
+    ${pctBar(progOf(a), 'big')}
     ${a.installError ? `<div class="card" style="margin:0 0 12px;border-color:var(--err)"><b>L’installation a échoué</b>
       <p class="hint" style="margin:6px 0 10px">${esc(a.installError)}<br>Détails dans les logs ci-dessous. Corrigez si besoin les Réglages, puis réessayez.</p>
       <button class="btn primary" id="aRetry"${dis}>${ic('restart')}Réessayer ${a.container ? 'la création' : 'l’installation'}</button>${a.container ? '' : '<div id="aNative"></div>'}</div>` : ''}
@@ -1050,7 +1074,7 @@ function syncAppSheet() {
   const icon = avatar(a); if (appSheet.icon !== icon) { $('#dlgI').innerHTML = icon; appSheet.icon = icon; }
   const html = appTop(a);
   // redessiné seulement si quelque chose a changé : un bouton en cours d'action garde son spinner
-  if (appSheet.top !== html && !top.querySelector('.actions .spin')) { top.innerHTML = html; appSheet.top = html; wireAppTop(appSheet.n, a, top); }
+  if (appSheet.top !== html && bare(appSheet.top || '') === bare(html)) { patchPct(top, html); appSheet.top = html; } else if (appSheet.top !== html && !top.querySelector('.actions .spin')) { top.innerHTML = html; appSheet.top = html; wireAppTop(appSheet.n, a, top); }
 }
 
 // ---------- détail d'une app ----------
@@ -2480,8 +2504,7 @@ async function askFresh(name, stack = false) {
   return !!r.data && !confirm(`Les données de l’ancienne « ${name} » sont encore sur le téléphone.\n\nOK : les reprendre (les anciens mots de passe restent valables).\nAnnuler : repartir de zéro ; elles sont mises de côté, pas effacées.`);
 }
 /**
- * Lance l'ajout et montre chaque étape en direct (logs de l'app), avec une barre de progression
- * pour les conteneurs (couches téléchargées puis extraites). Une erreur immédiate (nom déjà pris,
+ * Lance l'ajout et montre chaque étape en direct (logs de l'app), avec l'avancement en pourcentage. Une erreur immédiate (nom déjà pris,
  * image invalide…) laisse le formulaire ouvert.
  */
 async function runInstall(body, kind, btn) {
@@ -2504,7 +2527,7 @@ async function runInstall(body, kind, btn) {
   const subj = body.image || body.repo || (body.containerBuild && `${String(body.containerBuild.repo).replace(/^https:\/\//, '').replace(/\.git$/, '')} · ${body.containerBuild.dockerfile}`) || (body.template && 'modèle ' + body.template) || (body.npm && 'npm ' + body.npm) || body.archiveName || body.archiveUrl || body.local || body.dir || '';
   const b = sheet(body.name, `
     <div class="steps">${steps.map((x) => `<div class="step" data-s="${x.id}"><span class="ic"></span><div class="grow"><b>${esc(x.t)}</b><small></small></div></div>`).join('')}</div>
-    <div class="prog ind" id="iProg"><i></i></div>
+    <div class="pctb"><div class="prog ind" id="iProg"><i></i></div><b id="iPct"></b></div>
     <p class="hint" id="iMsg" style="margin:0 2px 12px">${kind === 'ct' ? 'Le téléchargement peut prendre plusieurs minutes pour une grosse image. Vous pouvez fermer : il continue en arrière-plan.' : 'Vous pouvez fermer : l’installation continue en arrière-plan.'}</p>
     <div class="tail" id="iTail"></div>
     <div class="actions" style="margin-top:14px" id="iAct"></div>`, { icon: kindAvatar(kind), sub: `${kind === 'ct' ? 'Création du conteneur' : 'Installation'} · ${subj}` });
@@ -2523,7 +2546,10 @@ async function runInstall(body, kind, btn) {
     });
     if (detail != null && b.querySelectorAll('.step')[i]) b.querySelectorAll('.step')[i].querySelector('small').textContent = detail;
   };
-  const setPct = (v) => { pct = Math.max(pct, Math.min(100, v)); prog.classList.remove('ind'); prog.firstChild.style.width = pct + '%'; };
+  const setPct = (v) => { pct = Math.max(pct, Math.min(100, v)); prog.classList.remove('ind'); prog.firstChild.style.width = pct + '%'; $('#iPct', b).textContent = Math.floor(pct) + ' %'; };
+  // mesuré par StackDroid (octets reçus, paquets installés, étapes faites), relu à chaque annonce
+  const measure = () => { const x = !settled && apps.find((y) => y.name === body.name); if (x && x.busy && x.progress != null) setPct(x.progress); };
+  measure(); every(b, measure, 500);
   setStep(0);
   const feed = (text) => {
     for (const raw of text.split('\n')) {
@@ -2531,15 +2557,6 @@ async function runInstall(body, kind, btn) {
       tail.textContent += line + '\n';
       for (let i = Math.max(0, cur); i < steps.length; i++) if (steps[i].re.test(line)) { if (i !== cur) { cur = i; reached.add(i); setStep(i); } break; }
       if (cur >= 0) setStep(cur, 'on', line.slice(0, 140));
-      if (kind === 'ct') {
-        let m = line.match(/couche (\d+)\/(\d+)/i);
-        if (m && /Téléchargement|déjà présente/.test(line)) setPct(5 + 60 * (m[1] - 1) / m[2]);
-        if (m && /extraite/.test(line)) setPct(65 + 30 * m[1] / m[2]);
-        if ((m = line.match(/… (\d+) %/))) setPct(pct + 1);
-        if (/Variante/.test(line)) setPct(5);
-        if (body.containerBuild && (m = line.match(/^Étape (\d+)\/(\d+)/))) setPct(10 + 85 * m[1] / m[2]);
-        if (/Démarrage du conteneur/.test(line)) setPct(97);
-      }
     }
     if (tail.textContent.length > 20000) tail.textContent = tail.textContent.slice(-15000);
     tail.scrollTop = tail.scrollHeight;
@@ -3436,7 +3453,7 @@ async function openStacks() {
     if (!dlg.open || $('#dlgT').textContent !== 'Stacks') return;
     b.innerHTML = `<p class="hint" style="margin-top:0">Une stack lance plusieurs conteneurs qui travaillent ensemble (site + base de données + cache…), à partir d’un fichier <code>docker-compose.yml</code>. Chaque service joint les autres par son nom (<code>db</code>, <code>redis</code>…), comme avec Docker.</p>
       <div class="list">${list.map((s) => `<div class="item" data-s="${esc(s.name)}"><span class="av ct">${ic('layers')}<span class="dot ${s.state !== 'ready' ? (s.state === 'error' ? 'crashed' : 'busy') : s.running === s.total && s.total ? 'running' : s.running ? 'restarting' : 'stopped'}"></span></span>
-        <div class="grow"><div class="title">${esc(s.name)}</div><div class="sub">${s.state === 'ready' ? `${s.running}/${s.total} en ligne` : esc(s.state === 'error' ? 'erreur' : s.state)} · ${s.services.map((x) => esc(x.service)).join(', ')}</div></div></div>`).join('') || '<p class="hint" style="padding:14px">Aucune stack pour l’instant.</p>'}</div>
+        <div class="grow"><div class="title">${esc(s.name)}</div><div class="sub">${s.state === 'ready' ? `${s.running}/${s.total} en ligne` : esc(s.state === 'error' ? 'erreur' : s.state) + pctText(s)} · ${s.services.map((x) => esc(x.service)).join(', ')}</div></div></div>`).join('') || '<p class="hint" style="padding:14px">Aucune stack pour l’instant.</p>'}</div>
       <div class="actions" style="margin-top:12px"><button class="btn primary" id="sNew" ${info.containers === false ? 'disabled' : ''}>${ic('plus')}Nouvelle stack</button><button class="btn" id="sCat">${ic('star')}Catalogue</button></div>`;
     $('#sNew', b).onclick = () => openAddStack();
     $('#sCat', b).onclick = openCatalog;
@@ -3540,15 +3557,16 @@ async function openStack(name) {
     let s; try { s = await api('GET', u); } catch (e) { b.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; if (b.isConnected) clearInterval(dlgTimer); return; }
     if (!b.isConnected || !dlg.open) return;
     const busy = s.state !== 'ready' && s.state !== 'error';
-    $('#dlgS').textContent = busy ? s.state + '…' : `${s.running}/${s.total} en ligne`; $('#dlgS').hidden = false;
+    $('#dlgS').textContent = busy ? `${s.state}…` : `${s.running}/${s.total} en ligne`; $('#dlgS').hidden = false;
     b.innerHTML = `${s.error && !busy ? `<div class="card errbox"><b>Erreur</b><p class="hint" style="margin:6px 0 0;white-space:pre-line">${esc(s.error)}</p></div>` : ''}
+      ${busy ? pctBar(s.progress, 'big') : ''}
       <div class="actions"><button class="btn go" data-a="start" ${busy ? 'disabled' : ''}>${ic('play')}Démarrer</button><button class="btn" data-a="stop" ${busy ? 'disabled' : ''}>${ic('stop')}Arrêter</button>
         <button class="btn" data-a="restart" ${busy ? 'disabled' : ''}>${ic('restart')}Redémarrer</button><button class="btn" data-a="update" ${busy ? 'disabled' : ''}>${ic('pull')}Mettre à jour</button></div>
       <button class="btn block" id="kEdit" style="margin-top:8px" ${busy ? 'disabled' : ''}>${ic('code')}Modifier le docker-compose.yml</button>
       ${busy ? '' : stackResult(s)}
       <div class="section">Services</div>
       <div class="list">${s.services.map((x) => `<div class="item" data-n="${esc(x.app)}" ${x.missing ? 'style="opacity:.5;cursor:default"' : ''}><span class="av ct">${ic('layers')}<span class="dot ${esc(x.status === 'failed' ? 'crashed' : x.status || '')}"></span></span>
-        <div class="grow"><div class="title">${esc(x.service)}</div><div class="sub">${x.missing ? 'supprimé' : esc(x.busy ? x.busy + '…' : STACK_STATE[x.status] || x.status)}${(x.ports || []).length ? ' · ' + x.ports.map((p) => ':' + p.port).join(' ') : ''}${x.stats ? ` · ${x.stats.cpu} % · ${Math.round(x.stats.rssMb)} Mo` : ''}</div><div class="sub k">${esc(x.image || '')}</div></div>
+        <div class="grow"><div class="title">${esc(x.service)}</div><div class="sub">${x.missing ? 'supprimé' : esc(x.busy ? `${x.busy}…${pctText(x)}` : STACK_STATE[x.status] || x.status)}${(x.ports || []).length ? ' · ' + x.ports.map((p) => ':' + p.port).join(' ') : ''}${x.stats ? ` · ${x.stats.cpu} % · ${Math.round(x.stats.rssMb)} Mo` : ''}</div><div class="sub k">${esc(x.image || '')}</div></div>
         ${(x.ports || []).find((p) => p.web) ? `<a class="toggle go" href="${portUrl(x.ports.find((p) => p.web))}" target="_blank" rel="noopener" aria-label="Ouvrir">${ic('ext')}</a>` : ''}</div>`).join('')}</div>
       ${s.warnings.length ? `<div class="card warnbox" style="margin-top:12px"><b>Adapté au téléphone</b><p class="hint" style="margin:6px 0 0">${s.warnings.map(esc).join('<br>')}</p></div>` : ''}
       <div class="actions" style="margin-top:16px"><button class="btn sm" id="kForce" ${busy ? 'disabled' : ''}>${ic('restart')}Tout reconstruire</button><button class="btn sm danger" id="kDel">Supprimer la stack</button></div>`;
@@ -3663,6 +3681,7 @@ function drawSync(n, box, a) {
     }
     const u = '/api/sync/' + enc(s.key); const c = s.conflict;
     box.innerHTML = `<p style="margin-top:0"><b>${esc(s.peer)}</b><br>${esc(SYNC_STATE[s.state] || s.state)}${s.progress ? ` · ${esc(s.progress)}` : ''}${s.state === 'ok' ? ` · ${s.holder === 'me' ? 'données tenues par cet appareil' : `données tenues par ${esc(s.peer)}`}` : ''}</p>
+      ${['syncing', 'installing'].includes(s.state) ? pctBar(s.pct, 'big') : ''}
       ${s.link ? `<p class="hint">${linkText(s.link, s.peer)}</p>` : ''}
       ${s.error ? `<p class="hint err">${esc(s.error)}</p>` : ''}${s.warn ? `<p class="hint" style="color:var(--warn)">${esc(s.warn)}</p>` : ''}
       ${c ? `<div class="card errbox" style="margin:0 0 12px"><b>Quelles données garder ?</b><p class="hint">Les autres seront mises de côté, pas effacées.</p>

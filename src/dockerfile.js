@@ -245,9 +245,10 @@ function neededStages(df, targetIdx) {
 /**
  * Construit l'image décrite par dockerfile (chemin) avec le dossier context.
  * dest : dossier rootfs à créer ; work : dossier de travail (effacé à la fin). log : étapes ; output : sortie des RUN.
+ * onProgress(0 à 1) : étapes faites, pondérées par leur durée habituelle ; exact pendant le téléchargement d'une image.
  * Renvoie { config, layers, size, from, warnings, steps }.
  */
-async function build({ context, dockerfile, target = null, args = {}, dest, work, log = () => {}, output = null }) {
+async function build({ context, dockerfile, target = null, args = {}, dest, work, log = () => {}, output = null, onProgress = () => {} }) {
   if (!fs.existsSync(dockerfile)) throw bad(`Dockerfile introuvable : ${dockerfile}`);
   if (!fs.existsSync(context) || !fs.statSync(context).isDirectory()) throw bad(`Dossier de build introuvable : ${context}`);
   const df = parse(fs.readFileSync(dockerfile, 'utf8'));
@@ -267,6 +268,14 @@ async function build({ context, dockerfile, target = null, args = {}, dest, work
   const states = []; const layers = new Map(); const pulled = {};
   const total = [...need].reduce((n, i) => n + 1 + df.stages[i].steps.length, 0);
   let stepNo = 0;
+  const heavy = (step) => ({ RUN: 4, COPY: 1, ADD: 1 }[step.cmd] || 0.1);
+  const local = (stage, si) => { const f = expand(stage.from, globalArgs); const j = byName(f); return (j != null && j < si) || f.toLowerCase() === 'scratch'; };
+  const fromWeight = (stage, si) => (local(stage, si) ? 1 : 6);
+  const weights = [...need].reduce((n, i) => n + fromWeight(df.stages[i], i) + df.stages[i].steps.reduce((x, step) => x + heavy(step), 0), 0);
+  let past = 0; let now = 0;
+  /** Étape suivante : la précédente est finie. */
+  const enter = (w) => { past += now; now = w; onProgress(past / weights); };
+  const within = (f) => onProgress((past + now * f) / weights);
   containers.rmrf(work);
   fs.mkdirSync(work, { recursive: true });
 
@@ -276,10 +285,10 @@ async function build({ context, dockerfile, target = null, args = {}, dest, work
     log(`Image ${ref} : lecture du registre`);
     const info = await containers.inspect(ref);
     log(`Variante ${info.platform} · ${info.layers.length} couche(s) · ${containers.fmt(info.size)} compressés`);
-    await containers.pullLayers(info, { log });
+    await containers.pullLayers(info, { log, onProgress: (f) => within(f * 0.6) });
     for (const l of info.layers) layers.set(l.digest, l);
     const dir = path.join(work, 'img-' + crypto.createHash('sha1').update(ref).digest('hex').slice(0, 12));
-    await containers.buildRootfs(info, path.join(dir, 'rootfs'), { log });
+    await containers.buildRootfs(info, path.join(dir, 'rootfs'), { log, onProgress: (f) => within(0.6 + f * 0.3) });
     pulled[ref] = { dir, info };
     return pulled[ref];
   };
@@ -294,6 +303,7 @@ async function build({ context, dockerfile, target = null, args = {}, dest, work
         shell: ['/bin/sh', '-c'], cmdFromBase: false, from: null, root, dir: sdir,
       };
       const from = expand(stage.from, globalArgs);
+      enter(fromWeight(stage, si));
       log(`Étape ${++stepNo}/${total} : FROM ${from}${stage.name ? ` AS ${stage.name}` : ''}`);
       const prev = byName(from);
       if (stage.platform && !/^\$/.test(stage.platform)) warnings.push(`FROM --platform=${stage.platform} ignoré : variante ${globalArgs.TARGETPLATFORM} utilisée`);
@@ -319,6 +329,7 @@ async function build({ context, dockerfile, target = null, args = {}, dest, work
 
       for (const step of stage.steps) {
         const label = `${step.cmd} ${Object.entries(step.flags).map(([k, v]) => `--${k}${v === true ? '' : '=' + v} `).join('')}${step.args.replace(/\s+/g, ' ')}`.slice(0, 160);
+        enter(heavy(step));
         log(`Étape ${++stepNo}/${total} : ${label}`);
         try {
           switch (step.cmd) {

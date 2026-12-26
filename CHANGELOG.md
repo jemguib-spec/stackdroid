@@ -3,6 +3,16 @@
 Les nouveautés de chaque version de StackDroid. L'app les affiche une fois après une mise à jour
 (**Réglages → Quoi de neuf**).
 
+## 1.14.0 — 2026-12-26
+
+- **L'avancement s'affiche en pourcentage à la création d'une app**, dans la liste et dans sa fiche : téléchargement et extraction de l'image, étapes du Dockerfile, récupération du code, paquets npm. Une stack affiche l'avancement de l'ensemble et de chaque service.
+- **Pareil pour la synchronisation**, sur les deux appareils : installation de l'app là-bas, puis première copie (« 42 %, 672 Mo sur 1,6 Go »). Une copie interrompue reprend où elle en était.
+
+## 1.13.1 — 2026-12-26
+
+- **Synchronisation : Démarrer marche aussi pendant la première copie.** L'app se ferme sur l'autre appareil, ses dernières données arrivent, puis elle s'ouvre toute seule ici. Avant, StackDroid répondait « Première copie en cours » et il fallait l'arrêter à la main là-bas.
+- Une app dont les données ne sont pas encore toutes arrivées ne démarre plus à vide si l'autre appareil devient injoignable.
+
 ## 1.13.0 — 2026-12-26
 
 - **Relier deux appareils avec un QR code** : **Partage → Outils avancés → Autres appareils**, affichez-le sur l'un et scannez-le avec l'autre. La liaison chiffrée se met en place toute seule dans les deux sens, sans nom de domaine ni serveur à vous. Le QR code ne sert qu'une fois, pendant 5 minutes, et ne contient pas le token.
