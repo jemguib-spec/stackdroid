@@ -172,7 +172,7 @@ function badge(st) {
 }
 function printApps(apps) {
   if (!apps.length) { console.log('Aucune app. Ajoutez-en une : stackdroid add <nom> <url-git>'); return; }
-  const rows = apps.map((a) => [a.name, badge(a.status) + (a.busy ? ` ${C.y}(${a.busy}…)${C.x}` : ''), a.pid || '-',
+  const rows = apps.map((a) => [a.name, badge(a.status) + (a.busy ? ` ${C.y}(${a.busy}…${a.progress == null ? '' : ` ${a.progress} %`})${C.x}` : ''), a.pid || '-',
     (a.ports && a.ports.length ? a.ports.map((p) => p.port).join(',') : a.port) || '-', a.status === 'running' ? dur(a.uptime) : '-',
     a.stats ? `${a.stats.cpu}%` : '-', a.stats ? `${Math.round(a.stats.rssMb)} Mo` : '-', a.branch || '-', a.script]);
   const head = ['NOM', 'ÉTAT', 'PID', 'PORT', 'UPTIME', 'CPU', 'MÉM', 'BRANCHE', 'COMMANDE'];

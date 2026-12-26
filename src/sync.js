@@ -20,6 +20,7 @@ const { HOME, APPS_DIR, loadConfig, writeJson } = require('./paths');
 const { Unit, merge } = require('./sync-store');
 const { addOptions, KEPT } = require('./backup');
 const devices = require('./devices');
+const containers = require('./containers');
 const log = require('./logger');
 const bus = require('./events');
 
@@ -37,6 +38,7 @@ const OPS = ['ping', 'state', 'manifest', 'missing', 'commit', 'stop', 'start', 
 
 const err = (msg, status = 400, code) => Object.assign(new Error(msg), { status, ...(code ? { code } : {}) });
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
+const size1 = (n) => containers.fmt(n).replace('.', ',');
 const retry = (e) => e.code === 'BUSY' || e.code === 'CHANGED';
 
 class Sync {
@@ -60,15 +62,20 @@ class Sync {
     const r = this.get(key); const t = this.live(key); const online = Date.now() - t.seen < SEEN_MS + 2000;
     const settled = ['conflict', 'installing', 'error'].includes(t.state);
     return {
-      key, peer: this.peer(r), device: r.device || null, link: devices.linkState(r.device || t.device), holder: r.holder, state: online || settled ? t.state : 'offline', progress: t.progress || null, error: t.error || null, warn: t.warn || null,
+      key, peer: this.peer(r), device: r.device || null, link: devices.linkState(r.device || t.device), holder: r.holder, state: online || settled ? t.state : 'offline', progress: t.progress || null, pct: (t.state === 'installing' ? this.installPct(key) : null) ?? t.pct ?? null, error: t.error || null, warn: t.warn || null,
       conflict: t.conflict || null, last: r.last || null, onConflict: r.onConflict || 'ask', outside: this.unit(key).outside(), kept: this.unit(key).kept(), peerRunning: !!t.peerRunning, opening: !!t.want,
     };
   }
+  /** Avancement de l'installation de l'app ici, avant sa première copie. */
+  installPct(key) {
+    const u = this.unit(key); if (u.kind === 'stack') return this.stacks.progress(u.name);
+    const rt = this.manager.rt[u.name]; return rt && rt.busy ? rt.progress : null;
+  }
   list() { return Object.keys(this.recs).map((k) => this.view(k)); }
   set(key, patch) {
-    const t = this.live(key); const was = `${t.state}|${t.error}|${t.warn}|${t.progress}`;
+    const t = this.live(key); const was = `${t.state}|${t.error}|${t.warn}|${t.progress}|${t.pct}`;
     Object.assign(t, patch);
-    if (was !== `${t.state}|${t.error}|${t.warn}|${t.progress}`) for (const n of this.unit(key).members()) bus.changed(n);
+    if (was !== `${t.state}|${t.error}|${t.warn}|${t.progress}|${t.pct}`) for (const n of this.unit(key).members()) bus.changed(n);
   }
   say(key, msg) { const n = this.unit(key).members()[0]; if (n) this.manager.sys(n, msg); else log.info('synchro', `${key} : ${msg}`); }
 
@@ -162,7 +169,7 @@ class Sync {
     const failed = apps.find((a) => a.installError);
     if (t.installError || failed) out.installError = t.installError || failed.installError;
     const busy = u.members().map((n) => this.manager.runtime(n).busy).find(Boolean);
-    if (!out.exists || t.installing || busy) return { ...out, installing: !!(t.installing || busy || !out.exists) };
+    if (!out.exists || t.installing || busy) return { ...out, installing: !!(t.installing || busy || !out.exists), pct: this.installPct(key) };
     out.rev = apps.map((a) => (a.container ? a.container.ref : a.git ? this.head(a) : '')).join(' ');
     try { const m = await u.exclusive(() => u.scan({ fresh })); Object.assign(out, { hash: m.hash, latest: m.latest, native: u.native(m) }); } catch (e) { if (!retry(e)) throw e; out.busy = true; }
     return out;
@@ -211,7 +218,7 @@ class Sync {
       if (resolved) t.resolve = null;
       if (wantError && t.want) { t.want = 0; if (t.waiting) t.wantError = wantError; else { this.say(key, `Ouverture ici impossible : ${wantError}`); bus.emitEvent('sync-open', this.unit(key).members()[0], `« ${this.unit(key).name} » n’a pas pu s’ouvrir ici : ${wantError}`, { level: 'warn', notify: true }); } }
       if (onConflict) r.onConflict = onConflict;
-      this.set(key, { state: s.state, progress: s.progress || null, error: s.error || null, warn: s.warn || null });
+      this.set(key, { state: s.state, progress: s.progress || null, pct: s.pct ?? null, error: s.error || null, warn: s.warn || null });
     }
     const k = `${key} ${ticket}`;
     let job = this.tickets.get(k);
@@ -303,7 +310,7 @@ class Sync {
     };
   }
   /** once : joint aussi les nouvelles à ne donner qu'une fois (réponse à une demande). */
-  status(key, once = true) { const t = this.live(key); const r = this.get(key); const s = { state: t.state, progress: t.progress, error: t.error, warn: t.warn, conflict: t.conflict || null, onConflict: r.onConflict, peerRunning: this.running(key) }; if (!once) return s; if (t.resolved) { s.resolved = true; t.resolved = false; } if (t.wantError) { s.wantError = t.wantError; t.wantError = null; } return s; }
+  status(key, once = true) { const t = this.live(key); const r = this.get(key); const s = { state: t.state, progress: t.progress, pct: t.pct, error: t.error, warn: t.warn, conflict: t.conflict || null, onConflict: r.onConflict, peerRunning: this.running(key) }; if (!once) return s; if (t.resolved) { s.resolved = true; t.resolved = false; } if (t.wantError) { s.wantError = t.wantError; t.wantError = null; } return s; }
   exclusive(key, fn) { const t = this.live(key); const p = (t.lock || Promise.resolve()).then(async () => { t.syncing = true; try { return await fn(); } finally { t.syncing = false; } }); t.lock = p.catch(() => {}); return p; }
 
   /** Envoie les données de src vers dst (seulement ce qui manque), puis les met en place d'un coup. */
@@ -314,12 +321,19 @@ class Sync {
     const size = {}; for (const f of [...Object.values(m.files), ...Object.values(m.pg)]) f.c.forEach((h, i) => { size[h] = Math.min(1048576, f.s - i * 1048576); });
     const { missing } = await dst.call('missing', { manifest: m });
     const total = missing.reduce((n, h) => n + size[h], 0); let done = 0;
+    // première copie : part de l'app déjà là-bas (une reprise ne repart pas de zéro) ; ensuite, part du transfert
+    const whole = r.base ? total : Object.values(size).reduce((a, b) => a + b, 0);
+    const step = (text) => {
+      const pct = Math.max(r.base ? 0 : t.pct || 0, Math.min(99, Math.floor((100 * (whole - total + done)) / whole)));
+      if (total > BATCH && (pct !== t.pct || text)) this.set(key, { state: 'syncing', pct, progress: text || `${pct} %, ${size1(whole - total + done)} sur ${size1(whole)}` });
+    };
     for (let i = 0; i < missing.length;) {
       const l = []; let n = 0;
       while (i < missing.length && l.length < 500 && (!l.length || n + size[missing[i]] <= BATCH)) { l.push(missing[i]); n += size[missing[i]]; i++; }
-      if (total > BATCH) this.set(key, { state: 'syncing', progress: `${Math.floor((done * 100) / total)} %` });
+      step();
       await dst.put(await src.get(l)); done += n;
     }
+    step('mise en place');
     const wasRunning = D.running; let res;
     if (wasRunning) {
       await dst.call('stop', { why: `Mise à jour des données depuis ${dst.who === 'me' ? this.peer(r) : devices.selfName()}` });
@@ -335,7 +349,7 @@ class Sync {
       throw e;
     }
     if (!other) this.setBase(key, src.who === 'me' ? { local: m.hash, remote: res.hash } : { local: res.hash, remote: m.hash }, m);
-    this.set(key, { progress: null });
+    this.set(key, { progress: null, pct: null });
     t.next = Date.now() + Math.min(5 * 60e3, (Date.now() - t0) * 3);
     log.debug('synchro', `${key} : ${dst.who === 'me' ? 'reçu' : 'envoyé'} ${Math.ceil(total / 1024)} Ko en ${Date.now() - t0} ms`);
     return res.hash;
@@ -411,7 +425,8 @@ class Sync {
   }
   ready(key, L, R) {
     if (R.installError) throw err(`Installation impossible sur ${this.peer(this.get(key))} : ${R.installError}`, 409);
-    if (R.installing || L.installing) { this.set(key, { state: this.get(key).base ? 'waiting' : 'installing', error: null }); return false; }
+    if (R.installing || L.installing) { this.set(key, { state: this.get(key).base ? 'waiting' : 'installing', error: null, progress: null, pct: (R.installing ? R.pct : L.pct) ?? null }); return false; }
+    if (this.live(key).state === 'installing') this.set(key, { state: 'syncing', progress: null, pct: null });
     return true;
   }
 
@@ -482,9 +497,9 @@ class Sync {
     } catch (e) {
       if (!this.recs[key]) return;
       if (e.code === 'GONE') { this.say(key, e.message); this.drop(key); return; }
-      if (retry(e)) { this.set(key, { progress: null }); return; }
-      if (e.code === 'CONFLICT') { this.set(key, { state: 'conflict', progress: null }); return; }
-      this.set(key, { state: e.code === 'OFFLINE' ? 'offline' : 'error', error: e.code === 'OFFLINE' ? null : e.message, progress: null });
+      if (retry(e)) { if (this.recs[key].base) this.set(key, { progress: null, pct: null }); return; }
+      if (e.code === 'CONFLICT') { this.set(key, { state: 'conflict', progress: null, pct: null }); return; }
+      this.set(key, { state: e.code === 'OFFLINE' ? 'offline' : 'error', error: e.code === 'OFFLINE' ? null : e.message, progress: null, pct: null });
       if (e.code !== 'OFFLINE') { t.next = Date.now() + TICK * 6; if (t.logged !== e.message) log.warn('synchro', `${key} : ${e.message}`); t.logged = e.message; }
     } finally { clearInterval(beat); }
   }

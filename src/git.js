@@ -100,10 +100,14 @@ const probe = wrap(async (input) => {
   return { url, branches, defaultBranch: def || branches[0] || null, empty: !branches.length };
 });
 
-const clone = wrap(async (url, dir, branch) => {
+/** Avancement d'un clone (0 à 1) d'après les phases annoncées par Git. */
+const CLONE_PHASES = { 'Counting objects': [0, 0.1], 'Compressing objects': [0.1, 0.2], 'Receiving objects': [0.2, 0.6], 'Resolving deltas': [0.6, 0.8], 'Updating workdir': [0.8, 1] };
+const cloneProgress = (fn) => ({ phase, loaded, total }) => { const p = CLONE_PHASES[phase]; if (p && total) fn(p[0] + (p[1] - p[0]) * Math.min(1, loaded / total)); };
+
+const clone = wrap(async (url, dir, branch, onProgress = () => {}) => {
   checkUrl(url);
   if (branch) checkRef(branch);
-  await igit.clone({ fs, http, dir, url, ref: branch || undefined, singleBranch: false, ...auth(url) });
+  await igit.clone({ fs, http, dir, url, ref: branch || undefined, singleBranch: false, onProgress: cloneProgress(onProgress), ...auth(url) });
 });
 
 /**

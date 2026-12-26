@@ -125,7 +125,7 @@ function extractTo(entries, dir, { keep = null } = {}) {
 }
 
 // ---------- téléchargements ----------
-async function download(url, { limit = MAX_ARCHIVE, headers = {} } = {}) {
+async function download(url, { limit = MAX_ARCHIVE, headers = {}, onProgress = () => {} } = {}) {
   let u;
   try { u = new URL(url); } catch (_) { throw err('Adresse invalide'); }
   if (!/^https?:$/.test(u.protocol)) throw err('Seules les adresses http(s) sont acceptées');
@@ -134,7 +134,7 @@ async function download(url, { limit = MAX_ARCHIVE, headers = {} } = {}) {
   const len = Number(res.headers.get('content-length') || 0);
   if (len > limit) throw err('Archive trop grosse', 413);
   const chunks = []; let size = 0;
-  for await (const c of res.body) { size += c.length; if (size > limit) throw err('Archive trop grosse', 413); chunks.push(Buffer.from(c)); }
+  for await (const c of res.body) { size += c.length; if (size > limit) throw err('Archive trop grosse', 413); chunks.push(Buffer.from(c)); if (len) onProgress(Math.min(1, size / len)); }
   return { buf: Buffer.concat(chunks), name: path.basename(u.pathname), type: res.headers.get('content-type') || '' };
 }
 
