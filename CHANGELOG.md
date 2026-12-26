@@ -3,6 +3,10 @@
 Les nouveautés de chaque version de StackDroid. L'app les affiche une fois après une mise à jour
 (**Réglages → Quoi de neuf**).
 
+## 1.10.1 — 2026-12-26
+
+- **Antigravity s'installe de nouveau.** Google a renommé le programme dans son archive (version 2.43.1), et la création du conteneur s'arrêtait juste après le téléchargement, sans explication. L'ancien et le nouveau nom sont acceptés, et si le programme reste introuvable, le journal dit pourquoi.
+
 ## 1.10.0 — 2026-12-22
 
 - **Interface simplifiée.** Quatre onglets remplacent le menu d'une vingtaine d'entrées : **Apps**, **Partage**, **Terminal** et **Réglages**. Les fonctions rares sont rangées sous « Outils avancés » ; aucune n'a disparu.

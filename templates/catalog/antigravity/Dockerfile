@@ -22,6 +22,8 @@ RUN apt-get update \
 
 # Dernière version publiée par Google (son service de mise à jour), archive officielle :
 # storage.googleapis.com/antigravity-public/antigravity-hub/<version>-<build>/linux-<arm|x64>/
+# Le programme s'appelait « antigravity », puis « antigravity-app » (2.43.1) : les deux noms sont acceptés,
+# et /usr/local/bin/antigravity (lancé par app.sh) mène au bon
 ARG ANTIGRAVITY_VERSION=latest
 RUN set -e; \
     case "$(dpkg --print-architecture)" in arm64) p=linux-arm ;; amd64) p=linux-x64 ;; \
@@ -32,12 +34,15 @@ RUN set -e; \
     mkdir -p /opt/antigravity; \
     curl -fSL --retry 3 "https://storage.googleapis.com/antigravity-public/antigravity-hub/$rel/$p/Antigravity.tar.gz" \
       | tar -xz -C /opt/antigravity --strip-components=1; \
-    test -x /opt/antigravity/antigravity; \
+    bin=""; for b in antigravity antigravity-app; do \
+      if [ -f "/opt/antigravity/$b" ] && [ -x "/opt/antigravity/$b" ]; then bin="/opt/antigravity/$b"; break; fi; done; \
+    if [ -z "$bin" ]; then echo "Programme Antigravity introuvable dans l'archive $rel (téléchargement incomplet, ou fichier renommé par Google). Contenu :"; ls -l /opt/antigravity; exit 1; fi; \
+    echo "Programme : $bin"; \
     echo "$rel" > /opt/antigravity/version; \
     icon="$(find /opt/antigravity/resources -maxdepth 4 -type f -name '*.png' \( -path '*/linux/*' -o -name 'antigravity.png' -o -name 'code.png' \) 2>/dev/null | head -1)"; \
     mkdir -p /usr/share/pixmaps; \
     if [ -n "$icon" ]; then cp "$icon" /usr/share/pixmaps/stackdroid-icon.png; echo "Logo : $icon"; fi; \
-    ln -sf /opt/antigravity/antigravity /usr/local/bin/antigravity
+    ln -sf "$bin" /usr/local/bin/antigravity
 
 # bureau commun (desktop/) : page noVNC, Firefox sans bac à sable (impossible sans root) pour la
 # connexion Google ouverte par Antigravity ; le lien est aussi donné dans les logs de l'app
