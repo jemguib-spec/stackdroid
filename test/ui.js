@@ -89,7 +89,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     console.log('✔ partage : Wi-Fi en un geste, Internet avec mot de passe proposé');
 
     // ---------- toutes les entrées des pages ----------
-    for (const [v, list] of [['share', ['net', 'internet', 'proxy', 'status', 'devices']], ['settings', ['backups', 'alerts', 'git', 'ai', 'power', 'containers', 'stacks', 'db', 'langs', 'journal', 'news', 'welcome', 'system']]]) {
+    for (const [v, list] of [['share', ['net', 'internet', 'proxy', 'status', 'devices']], ['settings', ['update', 'backups', 'alerts', 'git', 'ai', 'power', 'containers', 'stacks', 'db', 'langs', 'journal', 'news', 'welcome', 'system']]]) {
       await p.click(`[data-v=${v}]`); await p.click('.adv > summary:visible');
       for (const g of list) {
         await p.click(`.rowb[data-go=${g}]`); await p.waitForSelector('#dlg[open]'); await p.waitForFunction(() => document.querySelector('#dlgB').textContent.trim().length > 20, null, { timeout: 15000 });

@@ -522,7 +522,7 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
       <p class="hint err" id="tokMsg"></p>
     </div>
   </div>
-  <div id="pgApps"><div id="appsBar"></div><div id="apps"></div></div>
+  <div id="pgApps"><div id="updCard"></div><div id="appsBar"></div><div id="apps"></div></div>
   <div id="pgShare" hidden></div>
   <div id="pgSettings" hidden></div>
 </main>
@@ -763,7 +763,7 @@ window.dnOpenViewer = (a) => {
   else APP.openVnc(v.port, v.password, a.name, v.scale, web ? portUrl(web) : '', a.name);
   return true;
 };
-const RELEASES = 'https://github.com/jemguib-spec/npm/releases/latest';
+const RELEASES = 'https://github.com/jemguib-spec/stackdroid/releases/latest';
 /** Partage un texte (app Android : choix de l'app ; navigateur : partage du système, sinon copie). */
 async function shareText(title, text) {
   text = String(text || '').slice(-200000); // limite d'Android pour un partage
@@ -854,11 +854,11 @@ function drawBar() {
 
 async function refresh() {
   lastRefresh = Date.now();
-  try { [apps, netState, tunState] = await Promise.all([api('GET', '/api/apps'), api('GET', '/api/network'), api('GET', '/api/tunnels').catch(() => tunState)]); } catch (_) { return; }
+  try { [apps, netState, tunState, upd] = await Promise.all([api('GET', '/api/apps'), api('GET', '/api/network'), api('GET', '/api/tunnels').catch(() => tunState), api('GET', '/api/update').catch(() => upd)]); } catch (_) { return; }
   syncAppSheet();
   syncShortcuts(); checkLaunch();
   const bad = apps.filter(broken).length; $('#navApps').textContent = bad || '';
-  drawBar(); drawApps(); if (view === 'share') drawPage();
+  drawUpdate(); drawBar(); drawApps(); if (view === 'share' || view === 'settings') drawPage();
 }
 /** App qui demande une action : plantée, installation ratée ou sans réponse. */
 const broken = (a) => !a.busy && (!!a.installError || a.status === 'crashed' || !!(a.health && a.health.ok === false));
@@ -2981,7 +2981,8 @@ function settingsPage() {
       ${bat ? `<div class="row" style="margin-bottom:14px"><div class="grow"><b style="font-weight:500">Rester actif écran éteint</b><div class="hint" style="margin:0;color:var(--warn)">Android peut couper vos apps en veille</div></div><button class="btn sm primary" id="mBat">Autoriser</button></div>` : ''}
       <label class="check" style="margin:0"><span class="grow">Démarrer avec le téléphone</span><input type="checkbox" class="switch" id="mBoot" ${APP.isBootEnabled() ? 'checked' : ''}></label></div>` : ''}
     <div class="section">Général</div>
-    <div class="list">${rowb('backups', 'archive', 'Sauvegardes', 'Tout retrouver, ou changer de téléphone')}
+    <div class="list">${rowb('update', 'pull', 'Mise à jour de StackDroid', updText())}
+      ${rowb('backups', 'archive', 'Sauvegardes', 'Tout retrouver, ou changer de téléphone')}
       ${rowb('alerts', 'bell', 'Alertes', 'Être prévenu si une app plante')}
       ${rowb('git', 'key', 'Comptes Git', 'Accéder à vos dépôts privés', gh ? gh.login : gitState.accounts.length ? gitState.accounts[0].host : 'non connecté')}
       ${rowb('ai', 'zap', 'Assistant IA', 'Explique les plantages et propose une correction', info.ai ? 'prêt' : '')}
@@ -2996,8 +2997,7 @@ function settingsPage() {
       ${rowb('langs', 'code', 'Langages', 'Rust, Go, PHP, Ruby, Java…')}
       ${rowb('journal', 'journal', 'Journal', 'Ce que fait StackDroid, pour comprendre un problème')}</div></details>
     <div class="section">Aide</div>
-    <div class="list">${rowb('welcome', 'star', 'Guide de démarrage', '')}${rowb('news', 'star', 'Quoi de neuf', '', info.version ? `version ${info.version}` : '')}
-      <a class="rowb" href="${RELEASES}" target="_blank" rel="noopener">${ic('pull')}<span class="grow"><b>Chercher une nouvelle version</b></span>${ic('ext')}</a>${rowb('system', 'cog', 'À propos', '')}</div>
+    <div class="list">${rowb('welcome', 'star', 'Guide de démarrage', '')}${rowb('news', 'star', 'Quoi de neuf', '', info.version ? `version ${info.version}` : '')}${rowb('system', 'cog', 'À propos', '')}</div>
     ${APP ? '<button class="btn block danger" id="mStop" style="margin-top:16px">Arrêter StackDroid et toutes les apps</button>' : '<button class="btn block ghost" id="mOut" style="margin-top:12px">Oublier le token de cet appareil</button>'}`;
 }
 
@@ -3041,6 +3041,79 @@ $('#pgSettings').onclick = (e) => {
   else if (b.id === 'mOut') { try { localStorage.removeItem('dn_token'); } catch (_) {} location.reload(); }
 };
 $('#pgSettings').onchange = (e) => { if (e.target.id === 'mBoot') { APP.setBootEnabled(e.target.checked); toast(e.target.checked ? 'Démarrage auto activé' : 'Démarrage auto désactivé'); } };
+
+// ---------- nouvelle version de StackDroid ----------
+let upd = {}; let installing = null; // { state, message } : suivi de l'installation, envoyé par l'app Android
+/** Installation possible ici : l'interface ouverte dans un navigateur ne peut pas installer. */
+const canInstall = !!(APP && APP.installUpdate);
+const updText = () => (upd.job && upd.job.state === 'running' ? `Téléchargement : ${upd.job.pct} %`
+  : !upd.available ? `Version ${esc(upd.current || info.version || '')}${upd.checkedAt && !upd.error ? ', à jour' : ''}`
+  : upd.blocked ? `<span class="up">Version ${esc(upd.latest.version)} publiée, à ne pas installer pour l’instant</span>`
+  : `<span class="up">Version ${esc(upd.latest.version)} ${upd.ready ? 'prête à installer' : 'disponible'}</span>`);
+/** Bandeau en haut de la liste des apps, tant qu'une nouvelle version installable attend. */
+function drawUpdate() {
+  const el = $('#updCard'); const run = upd.job && upd.job.state === 'running';
+  const on = upd.android && upd.available && upd.latest.published && !upd.blocked && (run || !hiddenUpd());
+  const html = !on ? '' : `<div class="card" style="padding:12px 10px 12px 16px"><div class="row"><div class="grow"><b style="font-weight:600">StackDroid ${esc(upd.latest.version)}</b><div class="hint" style="margin:0">${run ? 'Téléchargement en cours' : upd.ready ? 'Prête à installer' : 'Nouvelle version disponible'}</div></div>
+    <button class="btn sm ${run ? '' : 'primary'}" id="updGo">${run ? 'Voir' : upd.ready ? 'Installer' : 'Mettre à jour'}</button>${run ? '' : `<button class="icon" id="updHide" aria-label="Masquer">${ic('x')}</button>`}</div>${run ? pctBar(upd.job.pct) : ''}</div>`;
+  if (el.dataset.h === html) return;
+  el.dataset.h = html; el.innerHTML = html; if (!on) return;
+  $('#updGo').onclick = openUpdate;
+  if ($('#updHide')) $('#updHide').onclick = () => { try { localStorage.setItem('dn_hide_update', upd.latest.version); } catch (_) {} drawUpdate(); toast('Toujours disponible dans Réglages'); };
+}
+const hiddenUpd = () => { try { return localStorage.getItem('dn_hide_update') === upd.latest.version; } catch (_) { return false; } };
+const INSTALL_TEXT = { checking: 'Vérification du fichier…', permission: 'Autorisez StackDroid à installer des applis, puis revenez ici.', confirm: 'Confirmez dans la fenêtre d’Android.', cancelled: 'Installation annulée. Rien n’a changé.' };
+async function openUpdate() {
+  const b = sheet('Mise à jour de StackDroid', '<p class="hint">Recherche…</p>'); installing = null;
+  let auto = false; let shown = null;
+  const install = () => {
+    if (upd.busy) { toast(upd.busy, true); return; }
+    installing = { state: 'checking' }; paint(); APP.installUpdate(upd.path);
+  };
+  const paint = () => {
+    if (!b.isConnected) return;
+    const l = upd.latest; const j = upd.job; const run = j && j.state === 'running'; const metered = !!(APP && APP.isMetered && APP.isMetered());
+    const wait = installing && ['checking', 'permission', 'confirm'].includes(installing.state);
+    const note = upd.error && !run ? `<p class="hint err">${esc(upd.error)}</p>` : '';
+    const news = l && upd.available && l.notes.length ? `<div class="section">Ce qui change</div><ul class="news" style="padding-left:18px;margin:0 0 8px">${l.notes.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
+    let main;
+    if (!upd.available) main = `<div class="card"><b>${l ? 'StackDroid est à jour' : 'Recherche impossible'}</b><p style="margin:6px 0 0">Version installée : ${esc(upd.current)}</p></div>${note}<button class="btn block" id="uCheck">Vérifier maintenant</button>`;
+    else if (upd.blocked) main = `<div class="card warnbox"><b>La version ${esc(l.version)} ne peut pas remplacer celle-ci</b>
+      <p style="margin:6px 0 0">Elle est signée avec une autre clé que votre version ${esc(upd.current)} : Android la refuserait. StackDroid continue de marcher normalement.</p>
+      <p style="margin:6px 0 0"><b>Ne désinstallez pas StackDroid</b> : vos apps et leurs données seraient effacées. Pour changer quand même de version, faites d’abord une sauvegarde complète et enregistrez-la hors de l’app.</p></div>
+      <button class="btn block" id="uBackup">Ouvrir les sauvegardes</button>`;
+    else if (!upd.android) main = `<div class="card"><b>Version ${esc(l.version)} disponible</b><p style="margin:6px 0 0">Version installée : ${esc(upd.current)}</p></div><a class="btn block" href="${RELEASES}" target="_blank" rel="noopener">Voir sur GitHub</a>`;
+    else {
+      const what = run ? `Téléchargement en cours (${fmtSize(l.size)})` : !l.published ? 'En cours de publication : réessayez dans quelques minutes.' : upd.ready ? 'Téléchargée et vérifiée.' : `${fmtSize(l.size)} à télécharger${metered ? ', sur le réseau mobile' : ''}.`;
+      main = `<div class="card"><b>Version ${esc(l.version)}</b><p style="margin:6px 0 0">${what}</p>${run ? `<div style="margin-top:10px">${pctBar(j.pct)}</div>` : ''}</div>
+        ${j && j.error ? `<p class="hint err">${esc(j.error)}</p>` : ''}${note}
+        ${installing ? `<p class="hint ${installing.state === 'error' ? 'err' : ''}">${esc(installing.message || INSTALL_TEXT[installing.state] || '')}</p>` : ''}
+        ${run ? '<button class="btn block" id="uStop">Annuler</button>' : !l.published ? '<button class="btn block" id="uCheck">Vérifier maintenant</button>'
+          : upd.ready ? (canInstall ? `<button class="btn primary block" id="uInstall" ${wait ? 'disabled' : ''}>Installer</button>` : '<p class="hint">Pour l’installer, ouvrez StackDroid sur l’appareil.</p>')
+          : `<button class="btn primary block" id="uGet">${canInstall ? 'Télécharger et installer' : 'Télécharger'}</button>`}
+        ${canInstall ? '<p class="hint">Vos apps et vos données sont gardées. Les apps s’arrêtent pendant l’installation, puis StackDroid les relance.</p>' : ''}`;
+    }
+    const html = main + news; if (html === shown) return;
+    shown = html; b.innerHTML = html;
+    const on = (id, fn) => { const x = $(id, b); if (x) x.onclick = fn; };
+    on('#uCheck', (e) => { shown = null; act(e.currentTarget, async () => { upd = await api('POST', '/api/update/check'); }).then(load); });
+    on('#uBackup', () => openBackups());
+    on('#uStop', () => { auto = false; api('DELETE', '/api/update/download').then(load, load); });
+    on('#uGet', (e) => { auto = true; installing = null; shown = null; act(e.currentTarget, async () => { upd = await api('POST', '/api/update/download'); }).then(load); });
+    on('#uInstall', install);
+  };
+  const load = async () => {
+    try { upd = await api('GET', '/api/update?screen=1'); } catch (_) { return; }
+    if (!b.isConnected) return;
+    // téléchargé pendant que cet écran est ouvert : l'installation s'enchaîne
+    if (auto && upd.ready && canInstall && !document.hidden) { auto = false; install(); } else paint();
+  };
+  openUpdate.paint = paint;
+  await load();
+  if (b.isConnected && !upd.available && !upd.job) { try { upd = await api('POST', '/api/update/check'); } catch (_) { await load(); } paint(); }
+  every(b, load, 1000);
+}
+window.dnUpdate = (r) => { installing = r; if (r.state === 'error') toast(r.message, true); if (openUpdate.paint) openUpdate.paint(); };
 
 async function openSystem() {
   let i = info; try { i = info = await api('GET', '/api/info'); } catch (_) {}
@@ -4201,7 +4274,7 @@ nav.onclick = (e) => {
   if (!$('#term').hidden) xHide();
   if ($('#login').hidden) show(b.dataset.v);
 };
-const NAV = { langs: openLanguages, containers: openContainers, alerts: openAlerts, db: openDatabases, net: openNetwork, internet: openInternet, git: openGitSettings, backups: openBackups, journal: openJournal, system: openSystem,
+const NAV = { langs: openLanguages, containers: openContainers, alerts: openAlerts, db: openDatabases, net: openNetwork, internet: openInternet, git: openGitSettings, backups: openBackups, journal: openJournal, system: openSystem, update: openUpdate,
   stacks: openStacks, proxy: openProxy, status: openStatusPage, devices: openDevices, power: openPower, ai: openAiSettings, news: openWhatsNew, welcome: openWelcome,
   updateAll: (btn) => act(btn, () => api('POST', '/api/update-all'), (r) => Object.entries(r).map(([k, v]) => `${k} : ${v.error ? 'erreur' : v.updated ? 'mise à jour' : 'à jour'}`).join(' · ') || 'Aucune app à mettre à jour (Git, archive en ligne ou npm)') };
 $('main').addEventListener('click', (e) => { const b = e.target.closest('.rowb[data-go]'); if (b) NAV[b.dataset.go](b); });
