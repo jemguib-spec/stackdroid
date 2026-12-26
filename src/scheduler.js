@@ -202,6 +202,7 @@ class Scheduler {
   /** Vérifie chaque minute les tâches à lancer. */
   tick(now = new Date()) {
     for (const [name, a] of Object.entries(this.m.apps)) {
+      if (this.skip && this.skip(name)) continue; // app synchronisée, ouverte sur l'autre appareil
       for (const t of a.tasks || []) {
         if (!t.enabled || this.running[t.id]) continue;
         let p; try { p = parse(t.schedule); } catch (_) { continue; }
@@ -212,6 +213,7 @@ class Scheduler {
   }
   boot() {
     for (const [name, a] of Object.entries(this.m.apps)) {
+      if (this.skip && this.skip(name)) continue;
       for (const t of a.tasks || []) {
         if (t.enabled && String(t.schedule).trim().toLowerCase() === '@reboot') this.run(name, t.id, { reason: 'démarrage' }).catch(() => {});
       }

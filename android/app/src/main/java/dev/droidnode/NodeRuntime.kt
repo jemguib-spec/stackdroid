@@ -105,6 +105,8 @@ object NodeRuntime {
     }
 
     fun cloudflaredBin(ctx: Context) = File(ctx.applicationInfo.nativeLibraryDir, "libcloudflared.so")
+    /** Liaison chiffrée entre deux appareils (iroh), voir src/link.js. */
+    fun dumbpipeBin(ctx: Context) = File(ctx.applicationInfo.nativeLibraryDir, "libdumbpipe.so")
 
     private fun unzip(ctx: Context, dest: File) {
         val root = dest.canonicalPath + File.separator
@@ -127,6 +129,7 @@ object NodeRuntime {
         val bin = binDir(ctx).path
         val extra = mutableMapOf<String, String>()
         if (cloudflaredBin(ctx).isFile) extra["DROIDNODE_CLOUDFLARED"] = cloudflaredBin(ctx).path
+        if (dumbpipeBin(ctx).isFile) extra["DROIDNODE_DUMBPIPE"] = dumbpipeBin(ctx).path
         val python = File(ctx.filesDir, "bin/python3")
         if (python.exists()) extra["DROIDNODE_PYTHON"] = python.path
         // terminal interactif : vrai pseudo-terminal (src/native/dnpty.c)

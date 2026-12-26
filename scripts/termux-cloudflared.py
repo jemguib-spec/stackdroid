@@ -21,6 +21,7 @@ tn = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(tn)
 
 OLD = b'/data/data/com.termux/files/usr'
+PKG = 'cloudflared'
 NEW = b'/data/data/dev.droidnode/files/'
 assert len(OLD) == len(NEW)
 
@@ -28,14 +29,14 @@ assert len(OLD) == len(NEW)
 def main():
     arch, out = sys.argv[1], os.path.abspath(sys.argv[2])
     pkgs = tn.index(arch)
-    f = pkgs.get('cloudflared')
+    f = pkgs.get(PKG)
     if not f:
-        raise SystemExit('paquet cloudflared absent du dépôt Termux')
+        raise SystemExit(f'paquet {PKG} absent du dépôt Termux')
     with tempfile.TemporaryDirectory() as root:
         tn.extract_deb(tn.fetch(f'{tn.REPO}/{f["Filename"]}'), root)
-        binary = os.path.join(root, OLD.decode().lstrip('/'), 'bin', 'cloudflared')
+        binary = os.path.join(root, OLD.decode().lstrip('/'), 'bin', PKG)
         if not os.path.isfile(binary):
-            raise SystemExit('bin/cloudflared absent du paquet')
+            raise SystemExit(f'bin/{PKG} absent du paquet')
         data = open(binary, 'rb').read()
         n = data.count(OLD)
         data = data.replace(OLD, NEW)
@@ -43,7 +44,7 @@ def main():
         with open(out, 'wb') as fh:
             fh.write(data)
         os.chmod(out, 0o755)
-    print(f'cloudflared {f.get("Version")} ({arch}) : {len(data) // 1048576} Mo, {n} chemin(s) adapté(s) → {out}')
+    print(f'{PKG} {f.get("Version")} ({arch}) : {len(data) // 1048576} Mo, {n} chemin(s) adapté(s) → {out}')
 
 
 if __name__ == '__main__':
