@@ -60,7 +60,7 @@ class Sync {
     const r = this.get(key); const t = this.live(key); const online = Date.now() - t.seen < SEEN_MS + 2000;
     const settled = ['conflict', 'installing', 'error'].includes(t.state);
     return {
-      key, peer: this.peer(r), device: r.device || null, holder: r.holder, state: online || settled ? t.state : 'offline', progress: t.progress || null, error: t.error || null, warn: t.warn || null,
+      key, peer: this.peer(r), device: r.device || null, link: devices.linkState(r.device || t.device), holder: r.holder, state: online || settled ? t.state : 'offline', progress: t.progress || null, error: t.error || null, warn: t.warn || null,
       conflict: t.conflict || null, last: r.last || null, onConflict: r.onConflict || 'ask', outside: this.unit(key).outside(), kept: this.unit(key).kept(), peerRunning: !!t.peerRunning,
     };
   }
@@ -142,6 +142,7 @@ class Sync {
     // autre appareil injoignable : on travaille sur la dernière copie, la suite se règle au retour du contact
     this.say(key, `${this.peer(r)} est injoignable : démarrage avec les données ${r.last ? `du ${new Date(r.last).toLocaleString('fr-FR')}` : 'locales'}`);
     r.holder = 'me'; this.save();
+    t.peerRunning = false; // ce qu'on savait de lui date d'avant sa disparition : cela ne doit pas bloquer l'app ici
   }
 
   // ---------- réponses à l'autre appareil (et appels directs du pilote sur lui-même) ----------
@@ -187,11 +188,11 @@ class Sync {
   }
 
   /** Requête de l'autre appareil. Une opération longue répond { pending } et se reprend avec son ticket. */
-  async serve(key, { id, op, args, ticket, status } = {}) {
+  async serve(key, { id, op, args, ticket, status } = {}, from = null) {
     const r = this.recs[key];
     if (!r || r.role !== 'guest' || r.id !== id) throw err('Synchronisation arrêtée sur l’autre appareil', 410, 'GONE');
     if (!OPS.includes(op) || typeof ticket !== 'string') throw err('Opération inconnue');
-    const t = this.live(key); t.seen = Date.now();
+    const t = this.live(key); t.seen = Date.now(); if (from) t.device = from;
     if (status) {
       const { conflict, resolved, wantError, onConflict, peerRunning, ...s } = status;
       if (conflict && !t.conflict) this.alert(key);
@@ -491,8 +492,9 @@ class Sync {
     if (!this.unit(key).exists()) throw err('App inconnue ou en cours d’installation', 404);
     if (link) {
       const p = devices.parseLink(link);
+      if (p.pair) p.token = null;
       if (p.token === loadConfig().token) throw err('C’est le lien de cet appareil-ci : collez celui de l’autre');
-      const known = (require('./settings').get('devices', []) || []).find((d) => d.token === p.token && d.url === p.url && (d.ticket || null) === (p.ticket || null));
+      const known = p.pair ? null : (require('./settings').get('devices', []) || []).find((d) => d.token === p.token && d.url === p.url && (d.ticket || null) === (p.ticket || null));
       device = known ? known.id : (await devices.add({ link, name })).id;
     }
     if (!device || !devices.has(device)) throw err('Choisissez l’autre appareil');

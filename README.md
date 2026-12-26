@@ -550,6 +550,13 @@ pour publier toutes les apps du proxy. Une règle disparaît avec son app.
 processeur et mémoire, et vous les démarrez ou arrêtez d'ici ; **Ouvrir** affiche son interface complète.
 C'est le démon qui interroge l'autre appareil.
 
+**QR code** (même écran) : affichez-le sur un appareil, scannez-le avec l'autre. Il contient l'adresse
+chiffrée de l'appareil et un code à usage unique valable 5 minutes, pas le token ; les deux appareils
+s'échangent ensuite leurs accès par le tunnel, dans les deux sens. L'appareil photo ne sert qu'à cela.
+La liaison est rétablie au démarrage de StackDroid et testée toutes les 30 secondes sans échange. Un
+appareil où StackDroid est arrêté ne peut pas être réveillé à distance : gardez **Démarrer avec le
+téléphone** activé et autorisez l'activité écran éteint.
+
 **Lien de cet appareil** (même écran) donne un lien `stackdroid:…` à coller sur l'autre : la liaison est
 directe et chiffrée de bout en bout, en Wi-Fi comme par Internet, sans compte ni réglage de la box. Elle
 utilise [iroh](https://www.iroh.computer) (programme `dumbpipe`, MIT / Apache 2.0, livré dans l'APK). Chaque
@@ -799,6 +806,8 @@ l'adresse. Après 10 tokens refusés en 10 minutes, le client est bloqué 10 min
 | GET/PUT ; GET, POST | `/api/ai` ; `/api/apps/:nom/ai/context`, `…/ai/diagnose`, `…/ai/apply` | clé API ; contexte envoyé, diagnostic, appliquer `{file, search, replace, restart}` |
 | GET/POST, PATCH/DELETE | `/api/devices`, `/api/devices/:id` | autres appareils `{link, name}` |
 | GET/POST/DELETE | `/api/link` | lien direct chiffré de cet appareil |
+| POST/GET | `/api/link/pair` | nouveau QR code, état de l'appairage |
+| POST | `/api/pair` | code du QR code échangé contre l'accès (sans token, usage unique) |
 | GET/POST | `/api/sync` | synchronisations `{key: "app:nom", link \| device, from: "me"\|"peer", onConflict}` |
 | PATCH/DELETE, POST | `/api/sync/:key`, `…/resolve`, `…/restore` | réglage, arrêt, données à garder, reprise d'une copie |
 | POST, GET | `/api/devices/:id/apps/:app/start\|stop\|restart\|update`, `/api/devices/:id/apps/:app/logs`, `/api/devices/:id/open` | actions à distance, logs, lien d'ouverture |

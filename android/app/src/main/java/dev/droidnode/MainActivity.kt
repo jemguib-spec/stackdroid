@@ -16,6 +16,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.view.View
 import android.webkit.JavascriptInterface
+import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -36,6 +37,8 @@ class MainActivity : Activity() {
     private var pendingExport: File? = null
     /** Réponse attendue par un <input type="file"> de l'interface (archive .zip à envoyer…). */
     private var fileCallback: ValueCallback<Array<Uri>>? = null
+    /** Demande de l'appareil photo (scan d'un QR code) en attente de la réponse de l'utilisateur. */
+    private var cameraRequest: PermissionRequest? = null
     /** App demandée par un raccourci de l'écran d'accueil : l'interface la démarre puis l'ouvre. */
     @Volatile private var pendingLaunch: String? = null
 
@@ -44,6 +47,7 @@ class MainActivity : Activity() {
         private const val REQ_IMPORT = 42
         private const val REQ_CHOOSE = 43
         private const val REQ_STORAGE = 44
+        private const val REQ_CAMERA = 45
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -67,6 +71,18 @@ class MainActivity : Activity() {
             addJavascriptInterface(Bridge(), "DroidNodeApp")
             // sans WebChromeClient, confirm() / prompt() / alert() ne s'affichent pas dans une WebView
             webChromeClient = object : WebChromeClient() {
+                // appareil photo : seulement l'image, et seulement pour l'interface de StackDroid
+                override fun onPermissionRequest(request: PermissionRequest) = runOnUiThread {
+                    val ours = request.origin.host == "127.0.0.1" && request.origin.port == uiPort
+                    if (!ours || !request.resources.contentEquals(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))) request.deny()
+                    else if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) request.grant(request.resources)
+                    else {
+                        cameraRequest?.deny()
+                        cameraRequest = request
+                        requestPermissions(arrayOf(Manifest.permission.CAMERA), REQ_CAMERA)
+                    }
+                }
+                override fun onPermissionRequestCanceled(request: PermissionRequest) { if (cameraRequest === request) cameraRequest = null }
                 // <input type="file"> : ouvre le sélecteur de fichiers d'Android (archives, sauvegardes…)
                 override fun onShowFileChooser(view: WebView?, callback: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean {
                     fileCallback?.onReceiveValue(null)
@@ -161,6 +177,14 @@ class MainActivity : Activity() {
             runOnUiThread { splash("Le moteur Node.js ne démarre pas.", log) }
             waiting = false
         }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQ_CAMERA) return
+        val r = cameraRequest ?: return
+        cameraRequest = null
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) r.grant(r.resources) else r.deny()
     }
 
     @Deprecated("Deprecated in Java")
