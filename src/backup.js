@@ -1,5 +1,6 @@
 'use strict';
-// Sauvegarde et restauration complètes de StackDroid, en un seul fichier (.dnbackup = JSON compressé gzip) :
+// Sauvegarde légère, faite chaque jour (.dnbackup = JSON compressé gzip) ; la sauvegarde complète est dans
+// fullbackup.js. Contenu de la légère :
 //   - réglages des apps (dépôt, branche, commande, port, variables, secrets*, santé…) ;
 //   - fichiers des apps sans dépôt Git (créées depuis un modèle ou un dossier), hors node_modules ;
 //   - bases PostgreSQL (pg_dump de chaque app) ;
@@ -16,18 +17,19 @@ const log = require('./logger');
 const { postgres } = require('./postgres');
 
 const DIR = path.join(HOME, 'backups');
+const FULL_RE = /^(import-)?complete-/;
 const KEEP_AUTO = 7;
 const MAX_APP_FILES = 25 * 1024 * 1024; // fichiers d'une app sans Git : au-delà, non sauvegardés
 const SKIP = new Set(['node_modules', '.git', '.next', '.cache', 'dist', 'build', '.turbo']);
 const KEPT = ['healthInterval', 'template', 'tasks', 'power', 'inspect', 'source', 'autoSync'];
 const FILE_RE = /^[\w.-]+\.dnbackup$/;
 
-function packDir(dir) {
+function packDir(dir, skip = SKIP) {
   const files = {}; let size = 0;
   const walk = (rel) => {
     for (const e of fs.readdirSync(path.join(dir, rel), { withFileTypes: true })) {
       const r = rel ? `${rel}/${e.name}` : e.name;
-      if (e.isDirectory()) { if (!SKIP.has(e.name)) walk(r); continue; }
+      if (e.isDirectory()) { if (!skip.has(e.name)) walk(r); continue; }
       if (!e.isFile()) continue;
       const buf = fs.readFileSync(path.join(dir, r));
       size += buf.length;
@@ -87,9 +89,9 @@ class Backup {
       // conteneur : l'image se retélécharge, seules ses données (volumes) sont sauvegardées
       if (app.container) {
         const vols = path.join(app.dir, 'volumes');
-        if (fs.existsSync(vols)) { try { out.files[name] = packDir(vols); } catch (e) { out.warnings.push(`${name} : volumes non sauvegardés (${e.message})`); } }
+        if (fs.existsSync(vols)) { try { out.files[name] = packDir(vols, new Set()); } catch (e) { out.warnings.push(`${name} : volumes non sauvegardés (${e.message}), faites une sauvegarde complète`); } }
       } else if (!app.repo && app.dir.startsWith(APPS_DIR + path.sep) && fs.existsSync(app.dir)) {
-        try { out.files[name] = packDir(app.dir); } catch (e) { out.warnings.push(`${name} : fichiers non sauvegardés (${e.message})`); }
+        try { out.files[name] = packDir(app.dir); } catch (e) { out.warnings.push(`${name} : fichiers non sauvegardés (${e.message}), faites une sauvegarde complète`); }
       }
       if (databases && app.database && app.database.enabled && app.database.db && postgres.available()) {
         try { out.databases[name] = zlib.gzipSync(await postgres.dump(app)).toString('base64'); } catch (e) { out.warnings.push(`${name} : base non sauvegardée (${e.message})`); }
@@ -133,7 +135,7 @@ class Backup {
 
   describe(file) {
     const st = fs.statSync(path.join(DIR, file));
-    return { file, path: path.join(DIR, file), size: st.size, at: st.mtime.toISOString(), auto: file.startsWith('auto-'), imported: file.startsWith('import-') };
+    return { file, path: path.join(DIR, file), size: st.size, at: st.mtime.toISOString(), auto: file.startsWith('auto-'), imported: file.startsWith('import-'), full: FULL_RE.test(file) };
   }
   list() {
     let files = [];
@@ -147,6 +149,24 @@ class Backup {
     return p;
   }
   remove(name) { fs.rmSync(this.file(name)); }
+  isFull(name) { return FULL_RE.test(name); }
+
+  /** Range dans backups/ un fichier reçu (write(chemin) l'écrit), sans jamais le charger en mémoire s'il est complet. */
+  async importFile(write) {
+    const tmp = path.join(DIR, `.import-${require('crypto').randomBytes(6).toString('hex')}.part`);
+    try {
+      await write(tmp);
+      const { FullBackup } = require('./fullbackup');
+      if (await FullBackup.info(tmp)) {
+        await FullBackup.need(tmp);
+        const file = `import-complete-${new Date().toISOString().replace(/[:]/g, '-').replace(/\..+$/, '')}.dnbackup`;
+        fs.renameSync(tmp, path.join(DIR, file));
+        return this.describe(file);
+      }
+      if (fs.statSync(tmp).size > 300 * 1024 * 1024) throw Object.assign(new Error('Ce fichier n’est pas une sauvegarde StackDroid'), { status: 400 });
+      return this.importBuffer(fs.readFileSync(tmp));
+    } finally { fs.rmSync(tmp, { force: true }); }
+  }
 
   /** Enregistre un fichier envoyé (navigateur ou app Android) dans backups/ ; renvoie son nom. */
   importBuffer(buf) {

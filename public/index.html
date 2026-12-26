@@ -3271,28 +3271,77 @@ window.dnImported = (json) => {
 };
 async function openBackups() {
   const b = sheet('Sauvegardes', '<p class="hint">Chargement…</p>');
+  let shown = '';
+  const day = (d) => new Date(d).toLocaleString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const warn = (l) => (l && l.length ? `<details class="hint"><summary>${l.length} remarque(s)</summary>${l.map((w) => `<div>${esc(w)}</div>`).join('')}</details>` : '');
+  /** Sauvegarde ou restauration en cours, ou son résultat ; redessinée seule pour suivre l'avancement. */
+  const jobCard = (r) => {
+    const j = r.job;
+    if (j && j.state === 'running') {
+      const pct = j.total ? Math.min(100, Math.floor((j.done * 100) / j.total)) : null;
+      return `<div class="card"><h3>${ic('loader', 'spin')}${j.kind === 'create' ? 'Sauvegarde en cours' : 'Restauration en cours'}</h3>
+        <p style="margin-bottom:8px">${esc(j.step)}${pct === null ? '…' : ` · ${pct} %`}</p>${pct === null ? '' : `<progress max="100" value="${pct}" style="width:100%"></progress>`}
+        <p class="hint">Vous pouvez quitter cet écran, mais ne fermez pas StackDroid.</p>${/Redémarrage/.test(j.step) ? '' : '<button class="btn sm" data-j="cancel" style="margin-top:8px">Annuler</button>'}</div>`;
+    }
+    let h = '';
+    if (j && j.state === 'error') h += `<div class="card errbox"><b>${j.kind === 'create' ? 'Sauvegarde non faite' : 'Restauration non faite : rien n’a changé'}</b><p class="hint">${esc(j.error)}</p></div>`;
+    else if (j && j.state === 'done' && j.kind === 'create') {
+      const x = j.result;
+      h += `<div class="card"><h3>${ic('check')}Sauvegarde complète et vérifiée</h3><p>${fmtSize(x.size)}. Elle est encore sur cet appareil : enregistrez-la ailleurs (ordinateur, Drive, carte SD), sinon elle disparaît si vous désinstallez StackDroid.</p>
+        ${x.cloud ? `<p class="hint">${x.cloud.sent ? 'Envoyée aussi en ligne.' : `Non envoyée en ligne : ${esc(x.cloud.error)}`}</p>` : ''}${warn(x.warnings)}<button class="btn primary block" data-j="save" style="margin-top:10px">Enregistrer ailleurs</button></div>`;
+    } else if (j && j.state === 'done' && j.result && j.result.apps) h += `<div class="card"><h3>${ic('check')}${j.result.apps.length} app(s) ajoutée(s)</h3><p>${j.result.apps.map(esc).join(', ')}</p>${warn(j.result.warnings)}</div>`;
+    const d = r.restored;
+    if (d && d.error) h += `<div class="card errbox"><b>${esc(d.error)}</b></div>`;
+    else if (d && (r.previous || Date.now() - Date.parse(d.at) < 864e5)) h += `<div class="card"><h3>${ic('check')}${d.rollback ? 'Retour à l’état d’avant effectué' : `Sauvegarde du ${esc(day(d.from))} restaurée`}</h3>${warn(d.warnings)}
+      ${r.previous ? `<p>L’état d’avant${d.rollback ? ' ce retour' : ' la restauration'} est encore gardé${b.prevSize ? ` (${fmtSize(b.prevSize)})` : ''}. Vérifiez vos apps, puis effacez-le pour libérer la place.</p>
+        <button class="btn sm" data-j="back">Y revenir</button> <button class="btn sm" data-j="forget">L’effacer</button>` : ''}</div>`;
+    return h;
+  };
+  const bindJob = (r) => {
+    const on = (k, fn) => { const x = $(`[data-j=${k}]`, b); if (x) x.onclick = fn; };
+    on('cancel', (e) => act(e.currentTarget, () => api('DELETE', '/api/backups/job'), 'Annulation…'));
+    on('save', () => downloadBackup(r.job.result));
+    on('back', (e) => { if (confirm('Revenir à l’état d’avant ? StackDroid redémarre. L’état actuel est gardé à son tour.')) act(e.currentTarget, () => api('POST', '/api/backups/previous'), 'StackDroid redémarre…'); });
+    on('forget', (e) => { if (confirm('Effacer définitivement l’état d’avant ?')) act(e.currentTarget, () => api('DELETE', '/api/backups/previous?files=1'), 'Effacé').then(draw); });
+  };
+  const follow = async () => {
+    let r; try { r = await api('GET', '/api/backups'); } catch (_) { return; } // démon en train de redémarrer
+    const box = $('#bJob', b); if (!box) return;
+    const state = `${r.job ? r.job.state : ''}|${r.restored ? r.restored.at : ''}|${r.previous}`;
+    if (state !== shown) { draw(); return; }
+    if (r.job && r.job.state === 'running') { const h = jobCard(r); if (h !== box.last) { box.innerHTML = box.last = h; bindJob(r); } }
+  };
   const draw = async () => {
-    let r; try { r = await api('GET', '/api/backups'); } catch (e) { b.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return; }
-    b.innerHTML = `
-      <p class="hint" style="margin-top:0">Un seul fichier pour tout retrouver : apps et réglages, fichiers des apps sans Git, bases PostgreSQL, partages et comptes Git. Idéal avant de changer de téléphone. StackDroid en fait aussi une chaque jour sur le téléphone (7 gardées).</p>
-      <div class="card"><h3>${ic('archive')}Nouvelle sauvegarde</h3>
-        <label class="check" style="margin:4px 0 0"><input type="checkbox" id="bSec" checked><span class="grow">Inclure secrets, mots de passe et tokens<span class="hint" style="display:block;margin:0">Indispensable pour tout retrouver ; gardez alors le fichier en lieu sûr.</span></span></label>
-        <button class="btn primary block" id="bNew" style="margin-top:10px">Sauvegarder maintenant</button></div>
-      <div class="card"><h3>${ic('globe')}En ligne (Nextcloud, S3…)</h3><div id="bCloud"><p class="hint">…</p></div></div>
-      <div class="card"><h3>${ic('restart')}Restaurer depuis un fichier</h3><p>Ajoute ce qui manque (re-clone les dépôts, recrée les bases) sans rien écraser.</p>
+    let r; try { r = await api('GET', '/api/backups'); if (r.previous) b.prevSize = (await api('GET', '/api/backups/previous')).size; } catch (e) { b.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return; }
+    shown = `${r.job ? r.job.state : ''}|${r.restored ? r.restored.at : ''}|${r.previous}`;
+    const busy = r.job && r.job.state === 'running'; const last = r.backups.find((x) => x.full && !x.imported);
+    b.innerHTML = `<div id="bJob">${jobCard(r)}</div>
+      ${busy ? '' : `<div class="card"><h3>${ic('archive')}Tout sauvegarder</h3>
+        <p>Un seul fichier avec tout : apps et leurs fichiers, conteneurs et leurs données, stacks, bases, réglages, mots de passe et comptes. Sans limite de taille.</p>
+        <p class="hint">Chaque app s’arrête le temps de sa copie, puis redémarre toute seule. Le fichier contient vos mots de passe : gardez-le en lieu sûr.${last ? ` Dernière : ${esc(day(last.at))}.` : ''}</p>
+        ${r.cloud ? '<label class="check" style="margin:8px 0 0"><input type="checkbox" id="bOnl"><span class="grow">Envoyer aussi en ligne<span class="hint" style="display:block;margin:0">Le fichier peut peser plusieurs Go : préférez le Wi-Fi.</span></span></label>' : ''}
+        <button class="btn primary block" id="bAll" style="margin-top:10px">Tout sauvegarder</button></div>`}
+      <div class="card"><h3>${ic('restart')}Restaurer depuis un fichier</h3><p>Vous verrez son contenu avant de choisir quoi faire.</p>
         <button class="btn sm" id="bImp">Choisir un fichier .dnbackup</button><input type="file" id="bFile" accept=".dnbackup" hidden></div>
       <div class="section">Sur ce téléphone</div>
       ${r.backups.length ? `<div class="list">${r.backups.map((x) => `<div class="item" data-f="${esc(x.file)}" style="cursor:default;flex-wrap:wrap;row-gap:6px">
-        <div class="grow" style="flex-basis:100%"><div class="title">${esc(new Date(x.at).toLocaleString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }))} ${x.auto ? '<span class="badge">auto</span>' : x.imported ? '<span class="badge">importée</span>' : ''}</div>
+        <div class="grow" style="flex-basis:100%"><div class="title">${esc(day(x.at))} <span class="badge">${x.full ? 'complète' : 'légère'}</span> ${x.auto ? '<span class="badge">auto</span>' : x.imported ? '<span class="badge">importée</span>' : ''}</div>
           <div class="sub">${fmtSize(x.size)} · ${esc(x.file)}</div></div>
         <button class="btn sm" data-a="save">${APP ? 'Enregistrer' : 'Télécharger'}</button><button class="btn sm" data-a="restore">Restaurer</button><span class="grow"></span>
-        <button class="icon" data-a="del" aria-label="Supprimer">${ic('trash')}</button></div>`).join('')}</div>` : '<p class="hint">Aucune sauvegarde pour l’instant.</p>'}`;
-    $('#bNew', b).onclick = (e) => act(e.currentTarget, () => api('POST', '/api/backups', { secrets: $('#bSec', b).checked }), (x) => `Sauvegarde créée (${fmtSize(x.size)})${x.cloud ? (x.cloud.sent ? ' · envoyée en ligne' : ` · non envoyée en ligne : ${x.cloud.error}`) : ''}${x.warnings && x.warnings.length ? ' · ' + x.warnings.join(' ; ') : ''}`)
-      .then((x) => { if (x && x.file) { draw(); if (confirm('Enregistrer aussi le fichier hors du téléphone (Drive, ordinateur…) ?')) downloadBackup(x); } });
+        <button class="icon" data-a="del" aria-label="Supprimer">${ic('trash')}</button></div>`).join('')}</div>` : '<p class="hint">Aucune sauvegarde pour l’instant.</p>'}
+      <details class="acc" style="margin-top:14px"><summary>Sauvegarde légère et envoi en ligne</summary><div>
+        <p>Chaque jour, StackDroid garde sur l’appareil une sauvegarde légère (7 gardées) : réglages, bases, et fichiers des apps sans Git ou volumes s’ils font moins de 25 Mo. Elle ne remplace pas la sauvegarde complète.</p>
+        <label class="check" style="margin:4px 0 0"><input type="checkbox" id="bSec" checked><span class="grow">Inclure secrets, mots de passe et tokens</span></label>
+        <button class="btn sm" id="bNew" style="margin:10px 0 14px">Faire une sauvegarde légère</button>
+        <h3>${ic('globe')}En ligne (Nextcloud, S3…)</h3><div id="bCloud"><p class="hint">…</p></div></div></details>`;
+    bindJob(r);
+    if (!busy) $('#bAll', b).onclick = (e) => act(e.currentTarget, () => api('POST', '/api/backups', { full: true, cloud: !!($('#bOnl', b) && $('#bOnl', b).checked) })).then((x) => { if (x) { b.scrollTop = 0; draw(); } });
+    $('#bNew', b).onclick = (e) => act(e.currentTarget, () => api('POST', '/api/backups', { secrets: $('#bSec', b).checked }), (x) => `Sauvegarde légère créée (${fmtSize(x.size)})${x.cloud ? (x.cloud.sent ? ' · envoyée en ligne' : ` · non envoyée en ligne : ${x.cloud.error}`) : ''}${x.warnings && x.warnings.length ? ' · ' + x.warnings.join(' ; ') : ''}`).then((x) => { if (x) draw(); });
     $('#bImp', b).onclick = () => { if (APP && APP.importFile) APP.importFile(); else $('#bFile', b).click(); };
     cloudCard($('#bCloud', b));
     $('#bFile', b).onchange = async (e) => {
       const file = e.target.files[0]; if (!file) return;
+      toast('Lecture du fichier…');
       const res = await fetch('/api/backups/upload', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/octet-stream' }, body: file });
       const j = await res.json().catch(() => ({}));
       if (!res.ok) return toast(j.error || 'Fichier refusé', true);
@@ -3307,13 +3356,30 @@ async function openBackups() {
       };
     });
   };
-  draw();
+  await draw(); every(b, follow, 1000);
+}
+/** Sauvegarde complète : tout remplacer, ou ajouter seulement les apps absentes. */
+function restoreFull(b, file, p) {
+  const todo = p.apps.filter((a) => !a.exists); const here = apps.length;
+  b.innerHTML = `<p class="hint" style="margin-top:0">Sauvegarde complète du ${esc(new Date(p.createdAt).toLocaleString('fr-FR'))} (StackDroid ${esc(p.version)}), ${fmtSize(p.size)} une fois restaurée.</p>
+    ${p.compatible ? '' : `<div class="card errbox"><b>Cet appareil a un autre type de processeur</b><p class="hint">Sauvegarde : ${esc(p.arch)}. Les programmes installés n’y fonctionneraient pas.</p></div>`}
+    <div class="list">${p.apps.map((a) => `<div class="item" style="cursor:default"><span class="dot ${a.exists ? '' : 'running'}"></span>
+      <div class="grow"><div class="title">${esc(a.name)}</div><div class="sub">${a.image ? 'conteneur et données' : 'code et fichiers'}${a.database ? ' · base PostgreSQL' : ''}${a.exists ? ' · déjà sur cet appareil' : ''}</div></div></div>`).join('') || '<div class="item">Aucune app</div>'}</div>
+    <div class="card" style="margin-top:12px"><h3>Tout restaurer</h3>
+      <p>StackDroid redevient exactement comme dans la sauvegarde : apps, données, réglages, comptes et accès.${here ? ` <b>Remplace ce qu’il contient maintenant</b> (${here} app(s)) ; l’état actuel est gardé à côté, vous pourrez y revenir.` : ''}</p>
+      <label class="check"><input type="checkbox" id="rClone"><span class="grow">L’ancien appareil continue à servir<span class="hint" style="display:block;margin:0">Celui-ci ne reprend alors ni ses liens avec d’autres appareils, ni ses accès Internet.</span></span></label>
+      <button class="btn primary block" id="rAll" ${p.compatible ? '' : 'disabled'} style="margin-top:10px">Tout restaurer</button></div>
+    ${here && todo.length ? `<div class="card"><h3>Ajouter ce qui manque</h3><p>Seulement ${todo.length} app(s) absente(s), avec leurs données. Rien d’autre ne change.</p><button class="btn block" id="rMiss" ${p.compatible ? '' : 'disabled'}>Ajouter ${todo.length} app(s)</button></div>` : ''}`;
+  const start = (e, body) => act(e.currentTarget, () => api('POST', `/api/backups/${enc(file)}/restore`, body)).then((r) => { if (r) openBackups(); });
+  $('#rAll', b).onclick = (e) => { if (!here || confirm('Remplacer tout le contenu de StackDroid par cette sauvegarde ?')) start(e, { mode: 'replace', clone: $('#rClone', b).checked }); };
+  if ($('#rMiss', b)) $('#rMiss', b).onclick = (e) => start(e, { mode: 'missing' });
 }
 async function openRestore(file) {
   const b = sheet('Restaurer', '<p class="hint">Lecture de la sauvegarde…</p>');
   let p; try { p = await api('GET', '/api/backups/' + enc(file)); } catch (e) { b.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return; }
+  if (p.full) return restoreFull(b, file, p);
   const todo = p.apps.filter((a) => !a.exists);
-  b.innerHTML = `<p class="hint" style="margin-top:0">Sauvegarde du ${esc(new Date(p.createdAt).toLocaleString('fr-FR'))} (StackDroid ${esc(p.version)})${p.secrets ? '' : ' · <b>sans les secrets</b>'}.</p>
+  b.innerHTML = `<p class="hint" style="margin-top:0">Sauvegarde légère du ${esc(new Date(p.createdAt).toLocaleString('fr-FR'))} (StackDroid ${esc(p.version)})${p.secrets ? '' : ' · <b>sans les secrets</b>'}.</p>
     <div class="list">${p.apps.map((a) => `<div class="item" style="cursor:default"><span class="dot ${a.exists ? '' : 'running'}"></span>
       <div class="grow"><div class="title">${esc(a.name)}</div><div class="sub">${a.exists ? 'déjà présente : gardée telle quelle' : a.repo ? 'sera clonée depuis Git' : a.files ? 'fichiers restaurés' : 'dossier local'}${a.database ? ' · base PostgreSQL' : ''}</div></div></div>`).join('') || '<div class="item">Aucune app</div>'}</div>
     <p class="hint">${p.shares} partage(s) Wi-Fi${p.credentials.length ? ` · comptes Git : ${p.credentials.map(esc).join(', ')}` : ''} (ajoutés s’ils manquent).</p>

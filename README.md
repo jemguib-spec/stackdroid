@@ -628,18 +628,28 @@ Le token reste sur le téléphone (jamais affiché, ni dans la liste des process
 
 ## Sauvegardes
 
-**Réglages → Sauvegardes** : un fichier `.dnbackup` contient les apps et leurs réglages, les fichiers des
-apps sans Git (créées depuis un modèle), les bases PostgreSQL (`pg_dump`), les partages et, si vous
-le cochez, les secrets et comptes Git. **Enregistrer** le copie où vous voulez (Téléchargements,
-Drive…). **Restaurer** (sur ce téléphone ou un nouveau) ajoute ce qui manque : re-clone les dépôts,
-recrée les bases, sans rien écraser. StackDroid fait aussi une sauvegarde automatique chaque jour
-sur le téléphone (7 gardées).
+**Réglages → Sauvegardes → Tout sauvegarder** crée un fichier `complete-….dnbackup` (un `tar.gz`) avec
+**tout** : dossiers des apps tels quels (dépôt Git, fichiers non suivis, `node_modules`), système et volumes
+des conteneurs, stacks, bases PostgreSQL (`pg_dump`), langages installés, dossier du Terminal, réglages,
+comptes et secrets. Chaque app (ou stack) est arrêtée le temps de sa copie puis relancée, et le fichier est
+relu en entier avant d'être déclaré bon. **Enregistrez-le ailleurs que sur l'appareil** : il contient vos
+mots de passe, et une désinstallation efface celui resté dans StackDroid. Il se recrée sur un appareil au même
+type de processeur. Non copiés : les dossiers du téléphone montés dans un conteneur (listés à la fin) et le
+cache des images déjà installées.
+
+**Restaurer** propose deux choix : **Tout restaurer** (StackDroid redevient celui de la sauvegarde ; l'état
+d'avant est gardé jusqu'à ce que vous l'effaciez) ou **Ajouter ce qui manque** (apps absentes seulement).
+Tout est extrait et contrôlé avant le moindre changement : il faut donc la place libre correspondante.
+
+StackDroid fait aussi chaque jour une **sauvegarde légère** (7 gardées) : réglages, bases, fichiers des apps
+sans Git et volumes de moins de 25 Mo, partages et comptes. La restaurer re-clone les dépôts et
+retélécharge les images, sans rien écraser.
 
 ### Sauvegardes en ligne
 
 Sauvegardes → **En ligne** : WebDAV (Nextcloud, ownCloud, Koofr, pCloud, NAS Synology/QNAP…) ou S3
-(Amazon S3, Cloudflare R2, Backblaze B2, Wasabi, MinIO…). Chaque sauvegarde manuelle, et la
-quotidienne si vous le cochez, y est envoyée ; les automatiques sont limitées au nombre choisi (14 par
+(Amazon S3, Cloudflare R2, Backblaze B2, Wasabi, MinIO…). Y sont envoyées chaque
+sauvegarde légère manuelle, la quotidienne et la complète si vous le cochez (5 Go au plus en S3) ; les automatiques sont limitées au nombre choisi (14 par
 défaut). Avec une **phrase secrète**, le fichier est chiffré (AES-256-GCM) avant l'envoi : le stockage ne
 voit rien, mais sans la phrase la restauration est impossible. **En ligne…** liste les sauvegardes du
 stockage pour en restaurer une sur ce téléphone ou un nouveau.
@@ -769,9 +779,11 @@ l'adresse. Après 10 tokens refusés en 10 minutes, le client est bloqué 10 min
 | POST | `/api/apps/:nom/rollback`, `/api/apps/:nom/health` | retour à la version précédente, test de santé immédiat |
 | GET/POST/DELETE | `/api/apps/:nom/webhook` | mise à jour instantanée (webhook) |
 | GET, PUT/DELETE | `/api/tunnels`, `/api/tunnels/:app` | accès Internet `{password}` |
-| GET/POST | `/api/backups` | liste / créer `{secrets, databases}` |
+| GET/POST | `/api/backups` | liste, travail en cours (`job`) / créer `{full, cloud}` (complète) ou `{secrets, databases}` (légère) |
+| DELETE | `/api/backups/job` | annuler la sauvegarde ou la restauration complète en cours |
+| GET/POST/DELETE | `/api/backups/previous` | état d'avant la dernière restauration : taille, y revenir, effacer (`?files=1`) |
 | GET/DELETE | `/api/backups/:fichier`, `…/download` | aperçu, suppression, téléchargement |
-| POST | `/api/backups/upload`, `/api/backups/:fichier/restore` | envoi d'un fichier (corps brut), restauration `{overwriteDatabases}` |
+| POST | `/api/backups/upload`, `/api/backups/:fichier/restore` | envoi d'un fichier (corps brut), restauration `{overwriteDatabases}` ; complète : `{mode: replace\|missing, clone}` |
 | GET | `/api/templates`, `/api/summary`, `/api/events?after=`, `/api/changelog` | modèles, résumé, événements, notes de version |
 | GET | `/api/stream-key` | clé des flux en direct : `{ key }` (dérivée du token, n'ouvre que les flux) |
 | GET | `/api/stream`, `/api/apps/:nom/logs/stream`, `/api/terminals/:id/stream` | flux en direct (Server-Sent Events) : en-tête Bearer, ou `?key=<clé des flux>` pour `EventSource` |

@@ -7,10 +7,14 @@
 //
 // Chiffrement facultatif mais conseillé (une sauvegarde contient secrets et tokens) : AES-256-GCM avec
 // une clé tirée d'une phrase secrète (scrypt). Le stockage ne voit que des octets illisibles ; la phrase
-// n'est jamais envoyée. Format : « SDENC1 » + sel (16) + iv (12) + tag (16) + données chiffrées.
+// n'est jamais envoyée. Format : « SDENC1 » + sel (16) + iv (12) + tag (16) + données chiffrées ; pour un
+// fichier envoyé au fil de l'eau (sauvegarde complète) : « SDENC2 » + sel + iv + données chiffrées + tag.
 //
 // Réglages dans settings.json (clé « cloud ») ; mots de passe et clés masqués dans l'API.
 const crypto = require('crypto');
+const fs = require('fs');
+const { Transform } = require('stream');
+const { pipeline } = require('stream/promises');
 const settings = require('./settings');
 const log = require('./logger');
 
@@ -76,11 +80,55 @@ function decrypt(buf, passphrase) {
   try { return Buffer.concat([de.update(buf.subarray(50)), de.final()]); } catch (_) { throw bad('Phrase secrète incorrecte (ou fichier abîmé)'); }
 }
 
+// Fichiers de plusieurs Go : chiffrés et déchiffrés par morceaux, sans passer par la mémoire.
+const MAGIC2 = Buffer.from('SDENC2');
+const keyOf = (passphrase, salt) => crypto.scryptSync(passphrase, salt, 32, { N: 16384, r: 8, p: 1 });
+/** Contenu à envoyer pour un fichier : { stream(), size }. */
+function source(file, passphrase) {
+  const { size } = fs.statSync(file);
+  if (!passphrase) return { size, stream: () => fs.createReadStream(file, { highWaterMark: 1 << 20 }) };
+  return { size: size + 50, stream: () => {
+    const salt = crypto.randomBytes(16); const iv = crypto.randomBytes(12);
+    const ci = crypto.createCipheriv('aes-256-gcm', keyOf(passphrase, salt), iv);
+    const t = new Transform({ transform(b, _, cb) { cb(null, ci.update(b)); }, flush(cb) { this.push(ci.final()); this.push(ci.getAuthTag()); cb(); } });
+    t.push(Buffer.concat([MAGIC2, salt, iv]));
+    const src = fs.createReadStream(file, { highWaterMark: 1 << 20 }); src.on('error', (e) => t.destroy(e)); t.on('close', () => src.destroy());
+    return src.pipe(t);
+  } };
+}
+/** Déchiffre un fichier téléchargé, sur place (les deux formats ; sans effet s'il n'est pas chiffré). */
+async function decryptFile(file, passphrase) {
+  const { size } = fs.statSync(file); const fd = fs.openSync(file, 'r'); const head = Buffer.alloc(34); const tag = Buffer.alloc(16);
+  try { fs.readSync(fd, head, 0, 34, 0); if (size >= 50) fs.readSync(fd, tag, 0, 16, size - 16); } finally { fs.closeSync(fd); }
+  if (size > 50 && head.subarray(0, 6).equals(MAGIC)) { fs.writeFileSync(file, decrypt(fs.readFileSync(file), passphrase)); return; }
+  if (size < 50 || !head.subarray(0, 6).equals(MAGIC2)) return;
+  if (!passphrase) throw bad('Sauvegarde chiffrée : indiquez la phrase secrète dans les réglages du stockage');
+  const de = crypto.createDecipheriv('aes-256-gcm', keyOf(passphrase, head.subarray(6, 22)), head.subarray(22, 34)); de.setAuthTag(tag);
+  const out = `${file}.clair.part`;
+  try {
+    await pipeline(size > 50 ? fs.createReadStream(file, { start: 34, end: size - 17, highWaterMark: 1 << 20 }) : [], de, fs.createWriteStream(out, { mode: 0o600 }));
+    fs.renameSync(out, file);
+  } catch (e) { fs.rmSync(out, { force: true }); throw e.code === 'ENOSPC' ? e : bad('Phrase secrète incorrecte (ou fichier abîmé)'); }
+}
+/** PUT d'un flux de taille connue. Abandon après 2 minutes sans le moindre octet, pas après 2 minutes d'envoi. */
+function upload(url, headers, { stream, size }) {
+  return new Promise((resolve, reject) => {
+    const src = stream();
+    const req = require(url.startsWith('https:') ? 'https' : 'http').request(url, { method: 'PUT', headers: { 'User-Agent': 'StackDroid', ...headers, 'Content-Length': size } }, (r) => {
+      r.resume(); r.on('error', reject); r.on('end', () => resolve({ ok: r.statusCode >= 200 && r.statusCode < 300, status: r.statusCode }));
+    });
+    const fail = (e) => { src.destroy(); req.destroy(); reject(bad(`Envoi interrompu : ${e.message}`, 502)); };
+    req.setTimeout(120000, () => fail(new Error('le stockage ne répond plus')));
+    req.on('error', fail); src.on('error', fail); src.pipe(req);
+  });
+}
+
 // ---------- WebDAV ----------
 function davAuth(c) { return c.user ? { Authorization: `Basic ${Buffer.from(`${c.user}:${c.password || ''}`).toString('base64')}` } : {}; }
-async function dav(c, method, rel, body, headers = {}) {
+async function dav(c, method, rel, body, headers = {}, { src = null, signal = AbortSignal.timeout(120000) } = {}) {
   const url = new URL(rel.split('/').map(encodeURIComponent).join('/'), c.url).toString();
-  const r = await fetch(url, { method, headers: { 'User-Agent': 'StackDroid', ...davAuth(c), ...headers }, body, signal: AbortSignal.timeout(120000) });
+  if (src) return upload(url, { ...davAuth(c), ...headers }, src);
+  const r = await fetch(url, { method, headers: { 'User-Agent': 'StackDroid', ...davAuth(c), ...headers }, body, signal });
   return r;
 }
 const httpErr = (r, what) => bad(`${what} : HTTP ${r.status}${r.status === 401 || r.status === 403 ? ' (identifiants refusés)' : r.status === 404 ? ' (dossier introuvable)' : r.status === 507 ? ' (stockage plein)' : ''}`, 502);
@@ -95,10 +143,10 @@ function s3url(c, key = '', query = {}) {
   const qs = Object.keys(query).sort().map((k) => `${s3enc(k)}=${s3enc(query[k])}`).join('&');
   return { url: `${base}${p}${qs ? '?' + qs : ''}`, path: p, qs, host: new URL(base).host };
 }
-async function s3(c, method, key, body = null, query = {}) {
+async function s3(c, method, key, body = null, query = {}, { src = null, signal = AbortSignal.timeout(120000) } = {}) {
   const { url, path: p, qs, host } = s3url(c, key, query);
   const now = new Date(); const amz = now.toISOString().replace(/[-:]|\.\d{3}/g, ''); const day = amz.slice(0, 8);
-  const payload = sha(body || '');
+  const payload = src ? 'UNSIGNED-PAYLOAD' : sha(body || '');
   const headers = { host, 'x-amz-content-sha256': payload, 'x-amz-date': amz };
   const signed = Object.keys(headers).sort();
   const canon = [method, p, qs, signed.map((h) => `${h}:${headers[h]}\n`).join(''), signed.join(';'), payload].join('\n');
@@ -107,25 +155,30 @@ async function s3(c, method, key, body = null, query = {}) {
   const kSig = hmac(hmac(hmac(hmac(`AWS4${c.secretKey}`, day), c.region), 's3'), 'aws4_request');
   const auth = `AWS4-HMAC-SHA256 Credential=${c.accessKey}/${scope}, SignedHeaders=${signed.join(';')}, Signature=${crypto.createHmac('sha256', kSig).update(toSign).digest('hex')}`;
   const { host: _h, ...send } = headers;
-  return fetch(url, { method, headers: { ...send, Authorization: auth, 'User-Agent': 'StackDroid' }, body, signal: AbortSignal.timeout(120000) });
+  if (src) return upload(url, { ...send, Authorization: auth }, src);
+  return fetch(url, { method, headers: { ...send, Authorization: auth, 'User-Agent': 'StackDroid' }, body, signal });
 }
 
 // ---------- opérations ----------
 function need() { const c = conf(); if (!c) throw bad('Aucun stockage en ligne configuré'); return c; }
 
-async function put(name, buf, c = need()) {
-  const data = c.passphrase ? encrypt(buf, c.passphrase) : buf;
+/** Envoie un contenu en mémoire, ou un fichier (chemin) sans le charger. */
+async function put(name, what, c = need()) {
+  const src = typeof what === 'string' ? source(what, c.passphrase) : null;
+  const data = src ? null : c.passphrase ? encrypt(what, c.passphrase) : what;
+  const size = src ? src.size : data.length;
+  if (src && c.type === 's3' && size > 5 * 1024 ** 3) throw bad('Plus de 5 Go : S3 refuse ce fichier en un seul envoi, enregistrez-le ailleurs', 413);
   if (c.type === 'webdav') {
     // dossier créé au besoin (MKCOL renvoie 405 s'il existe déjà)
     let acc = '';
     for (const part of c.prefix.split('/').filter(Boolean)) { acc += part + '/'; await dav(c, 'MKCOL', acc).catch(() => {}); }
-    const r = await dav(c, 'PUT', `${c.prefix}/${name}`, data, { 'Content-Type': 'application/octet-stream' });
+    const r = await dav(c, 'PUT', `${c.prefix}/${name}`, data, { 'Content-Type': 'application/octet-stream' }, { src });
     if (!r.ok) throw httpErr(r, 'Envoi refusé');
   } else {
-    const r = await s3(c, 'PUT', `${c.prefix}/${name}`, data);
+    const r = await s3(c, 'PUT', `${c.prefix}/${name}`, data, {}, { src });
     if (!r.ok) throw httpErr(r, `Envoi refusé${r.status === 403 ? '' : ''}`);
   }
-  return { name, size: data.length, encrypted: !!c.passphrase };
+  return { name, size, encrypted: !!c.passphrase };
 }
 
 async function list(c = need()) {
@@ -169,6 +222,20 @@ async function get(name, c = need()) {
   return decrypt(Buffer.from(await r.arrayBuffer()), c.passphrase);
 }
 
+/** Télécharge une sauvegarde dans un fichier (déchiffrée), sans la charger en mémoire. */
+async function getFile(name, file, c = need()) {
+  if (!FILE_RE.test(String(name))) throw bad('Nom de sauvegarde invalide');
+  const stop = new AbortController(); let timer; const alive = () => { clearTimeout(timer); timer = setTimeout(() => stop.abort(new Error('le stockage ne répond plus')), 120000); };
+  alive();
+  try {
+    const opt = { signal: stop.signal };
+    const r = c.type === 'webdav' ? await dav(c, 'GET', `${c.prefix}/${name}`, undefined, {}, opt) : await s3(c, 'GET', `${c.prefix}/${name}`, null, {}, opt);
+    if (!r.ok) throw httpErr(r, 'Téléchargement refusé');
+    await pipeline(r.body, new Transform({ transform(b, _, cb) { alive(); cb(null, b); } }), fs.createWriteStream(file, { mode: 0o600 }));
+  } finally { clearTimeout(timer); }
+  await decryptFile(file, c.passphrase);
+}
+
 async function remove(name, c = need()) {
   if (!FILE_RE.test(String(name))) throw bad('Nom de sauvegarde invalide');
   const r = c.type === 'webdav' ? await dav(c, 'DELETE', `${c.prefix}/${name}`) : await s3(c, 'DELETE', `${c.prefix}/${name}`);
@@ -196,11 +263,11 @@ async function test() {
 }
 
 /** Après chaque sauvegarde (manuelle, ou automatique si « auto ») : envoi, puis ménage. */
-async function afterBackup(file, buf, { auto = false } = {}) {
+async function afterBackup(file, data, { auto = false } = {}) {
   const c = conf();
   if (!c || (auto && !c.auto)) return null;
   try {
-    const r = await put(file, buf, c);
+    const r = await put(file, data, c);
     if (auto) await prune(c).catch(() => {});
     settings.set('cloudLast', { at: new Date().toISOString(), file, ok: true });
     log.info('sauvegarde', `${file} envoyée en ligne (${c.type}${c.passphrase ? ', chiffrée' : ''})`);
@@ -213,4 +280,4 @@ async function afterBackup(file, buf, { auto = false } = {}) {
 }
 function last() { return settings.get('cloudLast', null); }
 
-module.exports = { view, update, put, list, get, remove, prune, test, afterBackup, last, encrypt, decrypt, isEncrypted, MASK };
+module.exports = { view, update, put, list, get, getFile, remove, prune, test, afterBackup, last, encrypt, decrypt, isEncrypted, MASK };

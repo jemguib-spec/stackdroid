@@ -83,9 +83,11 @@ ${C.B}Catalogue et stacks${C.x}
   stackdroid stack ls | start|stop|restart|update|rm <nom> [--files]
 
 ${C.B}Sauvegarde${C.x}
-  stackdroid backup [--no-secrets]               Sauvegarder apps, fichiers, bases, partages
+  stackdroid backup [--online]                   Tout sauvegarder (chaque app s'arrête le temps de sa copie)
+  stackdroid backup --light [--no-secrets]       Sauvegarde légère : réglages, petits fichiers, bases
   stackdroid backups                             Lister les sauvegardes (auto chaque jour)
-  stackdroid restore <fichier|nom>               Restaurer ce qui manque
+  stackdroid restore <fichier|nom>               Ajouter les apps qui manquent
+                     [--replace [--clone]]       Sauvegarde complète : tout remplacer (--clone : l'ancien appareil reste en service)
 `;
 
 // ---------- HTTP ----------
@@ -143,6 +145,18 @@ async function daemonStop() {
 
 const api = async (method, p, body) => { await daemonStart(true); return request(method, p, body); };
 const enc = encodeURIComponent;
+/** Suit une sauvegarde ou une restauration complète jusqu'à sa fin. */
+async function followJob() {
+  let last = '';
+  for (;;) {
+    const { job } = await request('GET', '/api/backups');
+    if (!job) throw new Error('Opération interrompue (démon redémarré)');
+    if (job.state === 'error') throw new Error(job.error);
+    if (job.state === 'done') return job;
+    if (job.step !== last) { last = job.step; console.log(`${C.d}  ${last}…${C.x}`); }
+    await sleep(500);
+  }
+}
 
 // ---------- affichage ----------
 function dur(ms) {
@@ -204,6 +218,10 @@ function parseArgs(argv) {
       case 'public': opt.public = true; break;
       case 'password': opt.password = next(); break;
       case 'no-secrets': opt.secrets = false; break;
+      case 'light': opt.light = true; break;
+      case 'online': opt.online = true; break;
+      case 'replace': opt.replace = true; break;
+      case 'clone': opt.clone = true; break;
       case 'overwrite-db': opt.overwriteDatabases = true; break;
       case 'h': case 'help': opt.help = true; break;
       default: throw new Error(`Option inconnue : ${a}`);
@@ -489,6 +507,14 @@ async function main() {
       return;
     }
     case 'backup': {
+      if (!opt.light && opt.secrets !== false) {
+        await api('POST', '/api/backups', { full: true, cloud: !!opt.online });
+        const b = (await followJob()).result;
+        console.log(`${C.g}✔${C.x} Sauvegarde complète vérifiée : ${b.path} (${Math.ceil(b.size / (1 << 20))} Mo, ${b.databases} base(s))`);
+        if (b.cloud) console.log(b.cloud.sent ? '  envoyée en ligne' : `  ${C.y}non envoyée en ligne : ${b.cloud.error}${C.x}`);
+        for (const w of b.warnings) console.log(`  ${C.y}${w}${C.x}`);
+        return;
+      }
       const b = await api('POST', '/api/backups', { secrets: opt.secrets !== false });
       console.log(`${C.g}✔${C.x} ${b.path} (${Math.round(b.size / 1024)} Ko)`);
       for (const w of b.warnings || []) console.log(`  ${C.y}${w}${C.x}`);
@@ -497,20 +523,28 @@ async function main() {
     case 'backups': {
       const { backups } = await api('GET', '/api/backups');
       if (!backups.length) console.log(`Aucune sauvegarde ${C.d}— stackdroid backup${C.x}`);
-      for (const b of backups) console.log(`  ${b.file}  ${C.d}${Math.round(b.size / 1024)} Ko · ${new Date(b.at).toLocaleString('fr-FR')}${b.auto ? ' · auto' : ''}${C.x}`);
+      for (const b of backups) console.log(`  ${b.file}  ${C.d}${Math.round(b.size / 1024)} Ko · ${new Date(b.at).toLocaleString('fr-FR')}${b.auto ? ' · auto' : ''}${b.full ? ' · complète' : ''}${C.x}`);
       return;
     }
     case 'restore': {
       let file = need(a1, 'fichier ou nom de sauvegarde');
       if (fs.existsSync(file)) {
-        const buf = fs.readFileSync(file);
+        const src = file;
         file = await new Promise((resolve, reject) => {
           const req = http.request({ host: cfg.host === '0.0.0.0' ? '127.0.0.1' : cfg.host, port: cfg.port, path: '/api/backups/upload', method: 'POST',
-            headers: { Authorization: `Bearer ${cfg.token}`, 'Content-Type': 'application/octet-stream', 'Content-Length': buf.length } }, (res) => {
+            headers: { Authorization: `Bearer ${cfg.token}`, 'Content-Type': 'application/octet-stream', 'Content-Length': fs.statSync(src).size } }, (res) => {
             let b = ''; res.on('data', (c) => { b += c; }); res.on('end', () => { const j = JSON.parse(b || '{}'); if (res.statusCode >= 400) reject(new Error(j.error)); else resolve(j.file); });
           });
-          req.on('error', reject); req.end(buf);
+          req.on('error', reject); fs.createReadStream(src).on('error', reject).pipe(req);
         });
+      }
+      if (/^(import-)?complete-/.test(path.basename(file))) {
+        await api('POST', `/api/backups/${enc(path.basename(file))}/restore`, { mode: opt.replace ? 'replace' : 'missing', clone: !!opt.clone });
+        const { result: r } = await followJob();
+        if (r.restarting) { console.log(`${C.g}✔${C.x} Sauvegarde contrôlée : StackDroid redémarre avec son contenu ${C.d}(stackdroid ls)${C.x}`); return; }
+        console.log(`${C.g}✔${C.x} ${r.apps.length} app(s) ajoutée(s)${r.apps.length ? ` : ${r.apps.join(', ')}` : ''} · ${r.databases} base(s)`);
+        for (const w of r.warnings) console.log(`  ${C.y}${w}${C.x}`);
+        return;
       }
       const r = await api('POST', `/api/backups/${enc(path.basename(file))}/restore`, { overwriteDatabases: !!opt.overwriteDatabases });
       console.log(`${C.g}✔${C.x} ${r.apps.length} app(s) en cours de restauration${r.apps.length ? ` : ${r.apps.join(', ')}` : ''} · ${r.shares} partage(s) · ${r.credentials} compte(s)`);

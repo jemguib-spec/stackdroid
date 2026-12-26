@@ -277,6 +277,33 @@ class Postgres {
     });
   }
 
+  // ---------- sauvegarde complète (fullbackup.js) ----------
+  /** Toutes les bases (même celles d'apps supprimées) et leur propriétaire. */
+  async databases() {
+    const rows = await this.sql("SELECT json_build_object('db', datname, 'owner', pg_get_userbyid(datdba)) FROM pg_database WHERE NOT datistemplate AND datname <> 'postgres' ORDER BY 1::text");
+    return rows ? rows.split('\n').map((l) => JSON.parse(l)) : [];
+  }
+  /** Rôles des apps avec leur mot de passe (haché par PostgreSQL). */
+  async roles() {
+    const rows = await this.sql("SELECT json_build_object('name', rolname, 'login', rolcanlogin, 'createdb', rolcreatedb, 'super', rolsuper, 'hash', rolpassword) FROM pg_authid WHERE rolname <> 'postgres' AND rolname !~ '^pg_'");
+    return rows ? rows.split('\n').map((l) => JSON.parse(l)) : [];
+  }
+  async addRoles(list) {
+    for (const r of list) {
+      if (await this.sql(`SELECT 1 FROM pg_roles WHERE rolname = ${ql(r.name)}`)) continue;
+      await this.sql(`CREATE ROLE ${qi(r.name)} WITH ${r.login ? 'LOGIN' : 'NOLOGIN'} ${r.super ? 'SUPERUSER' : 'NOSUPERUSER'} ${r.createdb ? 'CREATEDB' : 'NOCREATEDB'}${r.hash ? ` PASSWORD ${ql(r.hash)}` : ''}`);
+    }
+  }
+  /** Copie SQL d'une base dans un fichier (rien en mémoire), propriétaires et droits compris. */
+  dumpTo(db, file) { return this.run('pg_dump', ['-h', '127.0.0.1', '-p', String(this.config().port), '-U', 'postgres', '-d', db, '--encoding=UTF8', '-f', file]); }
+  /** Recrée une base depuis dumpTo(). Renvoie les erreurs SQL rencontrées (texte). */
+  async load({ db, owner }, file) {
+    await this.sql(`DROP DATABASE IF EXISTS ${qi(db)} WITH (FORCE)`); // reprise après une coupure
+    await this.sql(`CREATE DATABASE ${qi(db)} OWNER ${qi(owner)} ENCODING 'UTF8' TEMPLATE template0`);
+    const out = await this.run('psql', ['-h', '127.0.0.1', '-p', String(this.config().port), '-U', 'postgres', '-d', db, '-X', '-q', '-o', '/dev/null', '-v', 'ON_ERROR_STOP=0', '-f', file]);
+    return out.split('\n').filter((l) => /ERROR|ERREUR|FATAL/.test(l)).slice(0, 5).map((l) => `Base ${db} : ${l.replace(/^psql:[^ ]+ /, '')}`);
+  }
+
   async dropAppDb(app) {
     if (!app.database || !app.database.db) return;
     await this.ensure();

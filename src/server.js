@@ -1,10 +1,15 @@
 #!/usr/bin/env node
 'use strict';
 // Démon StackDroid : API HTTP + interface web, supervise les apps.
+// restauration complète en attente : les dossiers sont échangés avant que quoi que ce soit ne les lise
+const { FullBackup, swap } = require('./fullbackup');
+swap();
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { spawn } = require('child_process');
+const { pipeline } = require('stream/promises');
 const { Manager } = require('./manager');
 const { loadConfig, PID_FILE, ROOT, HOME, isAndroid } = require('./paths');
 const git = require('./git');
@@ -73,11 +78,12 @@ const stacks = new Stacks(manager);
 const backup = new Backup({ manager, network, tunnels, stacks, version: pkg.version });
 const power = new Power(manager);
 const sync = new Sync({ manager, stacks });
-scheduler.skip = (name) => sync.passive(name);
+const full = new FullBackup({ manager, stacks, sync, version: pkg.version, restart: () => shutdown('restauration', true) });
+scheduler.skip = (name) => sync.passive(name) || manager.held.has(name);
 const history = new History(manager);
 const statusPage = new StatusPage(manager, history);
 const proxy = new Proxy(httpTarget);
-backup.onCreate = (file, buf, opts) => cloud.afterBackup(file, buf, opts);
+backup.onCreate = full.onCreate = (file, data, opts) => cloud.afterBackup(file, data, opts);
 
 /** Supprime une app et tout ce qui la vise (partages, tunnel, terminaux, webhook, règles du proxy). */
 async function removeApp(name, withFiles) {
@@ -260,9 +266,9 @@ const routes = [
   ['DELETE', /^\/api\/cloud$/, async () => cloud.update(null)],
   ['POST', /^\/api\/cloud\/test$/, async () => cloud.test()],
   ['GET', /^\/api\/cloud\/files$/, async () => ({ files: await cloud.list() })],
-  ['POST', /^\/api\/cloud\/files\/([^/]+)\/import$/, async (m) => backup.importBuffer(await cloud.get(m[1]))],
+  ['POST', /^\/api\/cloud\/files\/([^/]+)\/import$/, async (m) => backup.importFile((tmp) => cloud.getFile(m[1], tmp))],
   ['DELETE', /^\/api\/cloud\/files\/([^/]+)$/, async (m) => cloud.remove(m[1])],
-  ['POST', /^\/api\/backups\/([^/]+)\/cloud$/, async (m) => cloud.put(m[1], fs.readFileSync(backup.file(m[1])))],
+  ['POST', /^\/api\/backups\/([^/]+)\/cloud$/, async (m) => cloud.put(m[1], backup.file(m[1]))],
   // --- batterie ---
   ['GET', /^\/api\/power$/, async () => power.view()],
   // --- page d'état publique ---
@@ -419,11 +425,17 @@ const routes = [
   }],
   ['DELETE', /^\/api\/tunnels\/([^/]+)$/, async (m) => { await tunnels.remove(m[1]); return { ok: true }; }],
   // --- sauvegardes ---
-  ['GET', /^\/api\/backups$/, async () => ({ backups: backup.list() })],
-  ['POST', /^\/api\/backups$/, async (m, b) => backup.create({ secrets: b.secrets !== false, databases: b.databases !== false })],
-  ['GET', /^\/api\/backups\/([^/]+)$/, async (m) => backup.preview(m[1])],
+  ['GET', /^\/api\/backups$/, async () => ({ backups: backup.list(), cloud: cloud.view().configured, ...full.view() })],
+  ['POST', /^\/api\/backups$/, async (m, b) => (b.full ? { job: full.create({ cloud: !!b.cloud }) } : backup.create({ secrets: b.secrets !== false, databases: b.databases !== false }))],
+  // sauvegarde ou restauration complète en cours : suivie par GET /api/backups
+  ['DELETE', /^\/api\/backups\/job$/, async () => full.cancel()],
+  // état d'avant la dernière restauration : y revenir, ou l'effacer
+  ['GET', /^\/api\/backups\/previous$/, async () => ({ size: full.previousSize() })],
+  ['POST', /^\/api\/backups\/previous$/, async () => full.rollback()],
+  ['DELETE', /^\/api\/backups\/previous$/, async (m, b, url) => full.forget({ previous: url.searchParams.get('files') === '1' })],
+  ['GET', /^\/api\/backups\/([^/]+)$/, async (m) => (backup.isFull(m[1]) ? full.preview(backup.file(m[1])) : backup.preview(m[1]))],
   ['DELETE', /^\/api\/backups\/([^/]+)$/, async (m) => { backup.remove(m[1]); return { ok: true }; }],
-  ['POST', /^\/api\/backups\/([^/]+)\/restore$/, async (m, b) => backup.restore(m[1], { overwriteDatabases: !!b.overwriteDatabases })],
+  ['POST', /^\/api\/backups\/([^/]+)\/restore$/, async (m, b) => (backup.isFull(m[1]) ? { job: await full.restore(backup.file(m[1]), { mode: b.mode, clone: !!b.clone }) } : backup.restore(m[1], { overwriteDatabases: !!b.overwriteDatabases }))],
   ['POST', /^\/api\/apps\/([^/]+)\/start$/, async (m) => { power.manualStart(m[1]); await sync.acquire(sync.keyOf(m[1])); return manager.start(m[1]); }],
   ['POST', /^\/api\/apps\/([^/]+)\/stop$/, async (m) => manager.stop(m[1])],
   ['POST', /^\/api\/apps\/([^/]+)\/restart$/, async (m) => { await sync.acquire(sync.keyOf(m[1])); return manager.restart(m[1]); }],
@@ -577,8 +589,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { created: true, app });
     }
     if (req.method === 'POST' && url.pathname === '/api/backups/upload') {
-      const buf = await readRaw(req, 300 * 1024 * 1024);
-      return send(res, 200, backup.importBuffer(buf));
+      return send(res, 200, await backup.importFile((tmp) => pipeline(req, fs.createWriteStream(tmp, { mode: 0o600 }))));
     }
   } catch (err) {
     return send(res, err.status || 500, { error: err.message, ...(typeof err.code === 'string' ? { code: err.code } : {}) });
@@ -636,12 +647,13 @@ function stream(req, res, app, lines) {
 }
 
 let closing = false;
-async function shutdown(reason) {
+async function shutdown(reason, again = false) {
   if (closing) return;
   closing = true;
   log.info('démon', `Arrêt (${reason}), arrêt des apps et des partages…`);
   server.close();
   backup.stop();
+  full.stop();
   scheduler.stop();
   power.stop();
   sync.stop();
@@ -655,6 +667,8 @@ async function shutdown(reason) {
   terminals.shutdown();
   await manager.shutdown();
   try { if (fs.readFileSync(PID_FILE, 'utf8').trim() === String(process.pid)) fs.unlinkSync(PID_FILE); } catch (_) { /* ignore */ }
+  // l'app Android relance le démon toute seule ; ailleurs, il se relance lui-même
+  if (again && !isAndroid) spawn(process.execPath, [__filename], { detached: true, stdio: 'ignore', env: process.env }).unref();
   process.exit(0);
 }
 process.on('SIGTERM', () => shutdown('SIGTERM'));
@@ -684,6 +698,7 @@ server.once('listening', async () => {
   log.info('démon', `v${pkg.version} démarré (pid ${process.pid}, node ${process.version}) sur http://${cfg.host}:${port}`);
   // une étape qui échoue (fichier abîmé, port pris…) n'empêche pas les suivantes
   const step = async (label, fn) => { try { await fn(); } catch (e) { log.error('démon', `Démarrage, ${label} : ${e.message}`); } };
+  await step('restauration', () => full.finish());
   await step('webhooks', () => webhooks.listen());
   await step('liaison directe', () => link.start(port));
   await step('synchronisation', () => sync.start());
@@ -704,4 +719,6 @@ server.once('listening', async () => {
   await step('sauvegardes', () => backup.schedule());
   if (selftest) selftest.start(manager);
 });
+// envoi d'une sauvegarde de plusieurs Go : plus long que les 5 minutes permises par défaut
+server.requestTimeout = 0;
 server.listen(port, cfg.host);
