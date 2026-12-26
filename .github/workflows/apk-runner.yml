@@ -13,6 +13,11 @@ on:
     branches: [main]
     paths-ignore: ['**.md']
   workflow_dispatch:
+    inputs:
+      nouvelle_cle:
+        description: "Créer une nouvelle clé de signature (oblige à désinstaller l'app, donc à perdre ses données)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -116,13 +121,16 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       # Clé de signature : secrets ANDROID_KEYSTORE_BASE64 + ANDROID_KEYSTORE_PASSWORD (voir README).
-      # Sans eux, une clé est créée UNE fois et gardée sur la machine du runner
-      # (~/.stackdroid-signing) : toutes les versions compilées ici ont la même signature et
-      # s'installent par-dessus la précédente. Sauvegardez ce dossier : sans lui, il faudra désinstaller.
+      # Sans eux, la clé gardée sur la machine du runner (~/.stackdroid-signing, ou STACKDROID_SIGNING_DIR)
+      # est utilisée. Si le runner est un conteneur, ce dossier doit être un volume : il est effacé quand
+      # le conteneur est recréé. Clé absente : la compilation s'arrête au lieu d'en créer une autre sans
+      # le dire, car Android refuserait la mise à jour. Pour en créer une exprès : Actions → Run
+      # workflow → « nouvelle clé ».
       - name: Clé de signature
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          NEW_KEY: ${{ inputs.nouvelle_cle }}
         run: |
           if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASSWORD" ]; then
             ks="$RUNNER_TEMP/droidnode.keystore"
@@ -133,6 +141,10 @@ jobs:
             ks="$dir/droidnode.keystore"
             mkdir -p "$dir" && chmod 700 "$dir"
             if [ ! -s "$ks" ] || [ ! -s "$dir/password" ]; then
+              if [ "$NEW_KEY" != "true" ]; then
+                echo "::error::Clé de signature absente de $dir (conteneur du runner recréé ?). Remettez-la, ou ajoutez les secrets ANDROID_KEYSTORE_BASE64 et ANDROID_KEYSTORE_PASSWORD : avec une autre clé, l'app installée ne pourrait plus être mise à jour."
+                exit 1
+              fi
               rm -f "$ks"
               openssl rand -hex 16 > "$dir/password"
               keytool -genkeypair -keystore "$ks" -storepass "$(cat "$dir/password")" -keypass "$(cat "$dir/password")" \
