@@ -212,6 +212,23 @@ object NodeRuntime {
         } catch (_: Exception) { null }
     }
 
+    /** Envoie un flux au démon sans le charger en mémoire (sauvegarde de plusieurs Go). Renvoie le corps de la réponse. */
+    fun upload(ctx: Context, path: String, input: java.io.InputStream): String? {
+        val token = token(ctx) ?: return null
+        val c = java.net.URL("http://127.0.0.1:${uiPort(ctx)}$path").openConnection() as java.net.HttpURLConnection
+        try {
+            c.requestMethod = "POST"
+            c.connectTimeout = 1500
+            c.readTimeout = 120_000
+            c.setRequestProperty("Authorization", "Bearer $token")
+            c.setRequestProperty("Content-Type", "application/octet-stream")
+            c.doOutput = true
+            c.setChunkedStreamingMode(1 shl 20)
+            c.outputStream.use { input.copyTo(it, 1 shl 20) }
+            return (if (c.responseCode < 400) c.inputStream else c.errorStream)?.bufferedReader()?.use { it.readText() }
+        } finally { c.disconnect() }
+    }
+
     /** Token d'accès à l'API, créé par le démon au premier démarrage. */
     fun token(ctx: Context): String? = try {
         JSONObject(File(homeDir(ctx), "config.json").readText()).optString("token").ifEmpty { null }

@@ -3,6 +3,15 @@
 Les nouveautés de chaque version de StackDroid. L'app les affiche une fois après une mise à jour
 (**Réglages → Quoi de neuf**).
 
+## 1.12.0 — 2026-12-26
+
+- **Une vraie sauvegarde complète.** **Réglages → Sauvegardes → Tout sauvegarder** met dans un seul fichier tout ce que contient StackDroid, sans limite de taille : code et fichiers des apps (même liées à un dépôt Git), conteneurs entiers et leurs données, stacks, bases PostgreSQL, langages installés, dossier du Terminal, réglages, comptes et mots de passe.
+- **Copie fiable** : chaque app s'arrête le temps de sa copie, puis redémarre toute seule. Le fichier est ensuite relu en entier avant d'être déclaré bon, et ce qui n'a pas pu être copié est affiché.
+- **Tout restaurer** : après une réinstallation ou sur un autre appareil, StackDroid redevient exactement comme avant, sans rien retélécharger. La sauvegarde est contrôlée avant de toucher à quoi que ce soit, et l'état d'avant est gardé : on peut y revenir.
+- **Ajouter ce qui manque** : reprendre seulement les apps absentes, avec leurs données.
+- **Fichiers de plusieurs Go** : enregistrement, import et envoi en ligne (chiffré) ne passent plus par la mémoire.
+- **Sauvegarde légère de chaque jour** : elle est maintenant appelée ainsi, et les dossiers `build`, `dist` ou `node_modules` placés dans un volume ne sont plus oubliés.
+
 ## 1.11.0 — 2026-12-26
 
 - **Une même app sur deux appareils, toujours à jour.** Dans les réglages d'une app, **Synchronisation** : collez le lien de l'autre appareil, l'app et ses données y sont installées, puis chaque changement est envoyé tout seul, base de données comprise (SQLite, PostgreSQL, volumes des conteneurs et des stacks).

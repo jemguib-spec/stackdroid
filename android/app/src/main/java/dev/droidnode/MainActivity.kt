@@ -178,21 +178,26 @@ class MainActivity : Activity() {
             REQ_EXPORT -> {
                 val src = pendingExport ?: return
                 pendingExport = null
+                Toast.makeText(this, "Enregistrement en cours, gardez StackDroid ouvert…", Toast.LENGTH_LONG).show()
                 thread(name = "droidnode-export") {
+                    // plusieurs Go possibles : copie au fil de l'eau, et un fichier incomplet n'est pas laissé en place
                     val ok = runCatching {
-                        contentResolver.openOutputStream(uri)!!.use { out -> src.inputStream().use { it.copyTo(out) } }
-                    }.isSuccess
-                    runOnUiThread { Toast.makeText(this, if (ok) "Sauvegarde enregistrée" else "Enregistrement impossible", Toast.LENGTH_SHORT).show() }
+                        contentResolver.openOutputStream(uri)!!.use { out -> src.inputStream().use { it.copyTo(out, 1 shl 20) } } == src.length()
+                    }.getOrDefault(false)
+                    if (!ok) runCatching { android.provider.DocumentsContract.deleteDocument(contentResolver, uri) }
+                    runOnUiThread { Toast.makeText(this, if (ok) "Sauvegarde enregistrée" else "Enregistrement impossible (place insuffisante ?)", Toast.LENGTH_LONG).show() }
                 }
             }
-            REQ_IMPORT -> thread(name = "droidnode-import") {
-                // le fichier choisi est envoyé au démon, qui le vérifie et le range avec les sauvegardes
-                val resp = try {
-                    val bytes = contentResolver.openInputStream(uri)!!.use { it.readBytes() }
-                    val r = NodeRuntime.api(this, "POST", "/api/backups/upload", bytes, "application/octet-stream", 120_000)
-                    r?.second ?: JSONObject().put("error", "StackDroid ne répond pas").toString()
-                } catch (e: Exception) { JSONObject().put("error", "Lecture du fichier impossible : ${e.message}").toString() }
-                runOnUiThread { web.evaluateJavascript("window.dnImported && window.dnImported(${JSONObject.quote(resp)})", null) }
+            REQ_IMPORT -> {
+                Toast.makeText(this, "Lecture du fichier…", Toast.LENGTH_LONG).show()
+                thread(name = "droidnode-import") {
+                    // le fichier choisi est envoyé au démon au fil de l'eau, qui le vérifie et le range avec les sauvegardes
+                    val resp = try {
+                        contentResolver.openInputStream(uri)!!.use { NodeRuntime.upload(this, "/api/backups/upload", it) }
+                            ?: JSONObject().put("error", "StackDroid ne répond pas").toString()
+                    } catch (e: Exception) { JSONObject().put("error", "Lecture du fichier impossible : ${e.message}").toString() }
+                    runOnUiThread { web.evaluateJavascript("window.dnImported && window.dnImported(${JSONObject.quote(resp)})", null) }
+                }
             }
         }
     }

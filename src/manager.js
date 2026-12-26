@@ -227,6 +227,7 @@ class Manager {
   async withBusy(name, label, fn) {
     const rt = this.runtime(name);
     if (rt.busy) throw Object.assign(new Error(`Opération déjà en cours : ${rt.busy}`), { status: 409 });
+    if (this.held && this.held.has(name)) throw Object.assign(new Error('Sauvegarde de cette app en cours : réessayez juste après'), { status: 409 });
     rt.busy = label;
     bus.changed(name);
     // gardée pour que remove() attende la fin de l'opération avant d'effacer le dossier
@@ -839,6 +840,8 @@ class Manager {
     const app = this.get(name);
     const rt = this.runtime(name);
     if (rt.child) return this.view(name);
+    // copie en cours (fullbackup.js) : l'app est relancée toute seule dès la fin
+    if (this.held && this.held.has(name)) throw Object.assign(new Error('Sauvegarde de cette app en cours : elle redémarre juste après'), { status: 409 });
     // app synchronisée avec un autre appareil (sync.js) : une seule copie ouverte à la fois
     if (this.guard) { await this.guard(name); if (rt.child) return this.view(name); }
     const missing = this.missingSecrets(app);
