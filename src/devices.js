@@ -10,6 +10,7 @@ const os = require('os');
 const { execFileSync } = require('child_process');
 const settings = require('./settings');
 const link = require('./link');
+const net = require('./net-type');
 const { isAndroid, loadConfig } = require('./paths');
 const log = require('./logger');
 
@@ -79,9 +80,13 @@ function caller(req) {
 const linkState = (id) => { const s = live.get(id); return s && s.up !== null ? { up: s.up, by: s.by, since: s.since || null, rtt: s.rtt, at: s.at || null } : null; };
 let watcher = null;
 function watch() {
-  const round = () => { for (const d of all()) { if (!d.ticket) continue; const s = liveOf(d.id); // premier essai lent (recherche de l'autre appareil) ou jamais mesuré dans ce sens : mesuré à nouveau
+  const round = () => {
+    // « Wi-Fi seulement » : sur le réseau mobile, la liaison n'est plus testée, seulement utilisée à la demande
+    if (settings.get('syncNetwork') === 'wifi' && net.type() === 'mobile') return;
+    for (const d of all()) { if (!d.ticket) continue; const s = liveOf(d.id); // premier essai lent (recherche de l'autre appareil) ou jamais mesuré dans ce sens : mesuré à nouveau
       const timed = s.rtt !== null && s.rtt < 1000;
-      if (s.busy || (timed && Date.now() - s.at < WATCH_MS * 0.8)) continue; s.busy = true; ping(d.id).catch(() => {}).finally(() => { s.busy = false; }); } };
+      if (s.busy || (timed && Date.now() - s.at < WATCH_MS * 0.8)) continue; s.busy = true; ping(d.id).catch(() => {}).finally(() => { s.busy = false; }); }
+  };
   round(); watcher = setInterval(round, WATCH_MS); watcher.unref?.();
 }
 function unwatch() { clearInterval(watcher); }
@@ -135,7 +140,7 @@ async function status(d) {
     const [info, apps] = await Promise.all([call(d, 'GET', '/api/info'), call(d, 'GET', '/api/apps')]);
     return {
       ...pub(d), linkState: linkState(d.id), online: true, version: info.version, uptime: info.uptime, system: info.system || null,
-      apps: apps.map((a) => ({ name: a.name, status: a.busy ? 'busy' : a.installError ? 'failed' : a.status, kind: a.container ? 'ct' : a.lang || 'node', cpu: a.stats ? a.stats.cpu : null, mem: a.stats ? a.stats.rssMb : null, ports: (a.ports || []).map((p) => p.port), uptime: a.uptime || 0 })),
+      apps: apps.map((a) => ({ name: a.name, status: a.busy ? 'busy' : a.installError ? 'failed' : a.status, kind: a.container ? 'ct' : a.lang || 'node', stack: a.stack || null, sync: a.sync ? a.sync.key : null, cpu: a.stats ? a.stats.cpu : null, mem: a.stats ? a.stats.rssMb : null, ports: (a.ports || []).map((p) => p.port), uptime: a.uptime || 0 })),
     };
   } catch (e) {
     return { ...pub(d), linkState: linkState(d.id), online: false, error: e.name === 'TimeoutError' || /fetch failed|ECONN|EHOST|ENETUNREACH/.test(`${e.message} ${e.cause && e.cause.code}`) ? 'Injoignable (éteint, autre réseau, ou StackDroid arrêté)' : e.message };

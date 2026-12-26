@@ -250,12 +250,16 @@ const routes = [
   ['POST', /^\/api\/stacks\/([^/]+)\/preview$/, async (m, b) => stacks.preview(m[1], { compose: b.compose, variables: b.variables || {} })],
   ['GET', /^\/api\/stacks\/([^/]+)$/, async (m) => stacks.view(m[1])],
   ['POST', /^\/api\/stacks\/([^/]+)\/(start|stop|restart|update)$/, async (m, b) => {
-    if (m[2] === 'start' || m[2] === 'restart') { const wait = await sync.acquire(`stack:${m[1]}`); if (wait) return wait; }
+    if (m[2] === 'start' || m[2] === 'restart') { const wait = await sync.acquire(`stack:${m[1]}`, { network: b && b.network }); if (wait) return wait; }
     return stacks[m[2]](m[1], { force: !!(b && b.force), removeApp });
   }],
   ['DELETE', /^\/api\/stacks\/([^/]+)$/, async (m, b, url) => { await sync.forgetStack(m[1]); return stacks.remove(m[1], { files: url.searchParams.get('files') === '1', removeApp }); }],
   // --- synchronisation d'une app entre deux appareils (clé : app:<nom> ou stack:<nom>) ---
-  ['GET', /^\/api\/sync$/, async () => ({ device: devices.selfName(), devices: devices.names(), links: devices.links(), syncs: sync.list() })],
+  ['GET', /^\/api\/sync$/, async () => sync.overview()],
+  ['PUT', /^\/api\/sync$/, async (m, b) => sync.setNetwork(b.network)],
+  ['POST', /^\/api\/sync\/pull$/, async (m, b) => sync.pull(b)],
+  ['POST', /^\/api\/sync\/push$/, async (m, b, url, from) => sync.push(b, from)],
+  ['POST', /^\/api\/sync\/units\/([^/]+)\/wake$/, async (m, b) => sync.wake(m[1], b)],
   ['POST', /^\/api\/sync$/, async (m, b) => sync.create(b)],
   ['POST', /^\/api\/sync\/accept$/, async (m, b) => sync.accept(b)],
   ['POST', /^\/api\/sync\/units\/([^/]+)\/leave$/, async (m, b) => sync.leave(m[1], b.id)],
@@ -441,9 +445,9 @@ const routes = [
   ['GET', /^\/api\/backups\/([^/]+)$/, async (m) => (backup.isFull(m[1]) ? full.preview(backup.file(m[1])) : backup.preview(m[1]))],
   ['DELETE', /^\/api\/backups\/([^/]+)$/, async (m) => { backup.remove(m[1]); return { ok: true }; }],
   ['POST', /^\/api\/backups\/([^/]+)\/restore$/, async (m, b) => (backup.isFull(m[1]) ? { job: await full.restore(backup.file(m[1]), { mode: b.mode, clone: !!b.clone }) } : backup.restore(m[1], { overwriteDatabases: !!b.overwriteDatabases }))],
-  ['POST', /^\/api\/apps\/([^/]+)\/start$/, async (m) => { power.manualStart(m[1]); return (await sync.acquire(sync.keyOf(m[1]))) || manager.start(m[1]); }],
+  ['POST', /^\/api\/apps\/([^/]+)\/start$/, async (m, b) => { power.manualStart(m[1]); return (await sync.acquire(sync.keyOf(m[1]), { network: b.network })) || manager.start(m[1]); }],
   ['POST', /^\/api\/apps\/([^/]+)\/stop$/, async (m) => manager.stop(m[1])],
-  ['POST', /^\/api\/apps\/([^/]+)\/restart$/, async (m) => (await sync.acquire(sync.keyOf(m[1]))) || manager.restart(m[1])],
+  ['POST', /^\/api\/apps\/([^/]+)\/restart$/, async (m, b) => (await sync.acquire(sync.keyOf(m[1]), { network: b.network })) || manager.restart(m[1])],
   ['POST', /^\/api\/apps\/([^/]+)\/install$/, async (m) => { await manager.installDeps(m[1]); return { ok: true }; }],
   ['POST', /^\/api\/apps\/([^/]+)\/reinstall$/, async (m) => { await manager.reinstall(m[1]); return manager.view(m[1]); }],
   ['POST', /^\/api\/apps\/([^/]+)\/recreate$/, async (m) => { await manager.recreateContainer(m[1]); return manager.view(m[1]); }],
@@ -614,11 +618,11 @@ const server = http.createServer(async (req, res) => {
       if (m[1]) m[1] = decodeURIComponent(m[1]);
       const body = ['POST', 'PATCH', 'PUT', 'DELETE'].includes(req.method) ? await readBody(req) : {};
       if (req.method !== 'GET') log.debug('api', `${req.method} ${url.pathname} (${(req.socket.remoteAddress || '').replace(/^::ffff:/, '')})`);
-      return send(res, 200, await handler(m, body, url));
+      return send(res, 200, await handler(m, body, url, from));
     } catch (err) {
       if (!err.status || err.status >= 500) log.error('api', `${req.method} ${url.pathname} : ${err.message}`);
       else log.warn('api', `${req.method} ${url.pathname} : ${err.message}`);
-      return send(res, err.status || 500, { error: err.message });
+      return send(res, err.status || 500, { error: err.message, ...(err.code === 'METERED' ? { code: err.code, last: err.last, peer: err.peer, stale: err.stale } : {}) });
     }
   }
   send(res, 404, { error: 'Route inconnue' });

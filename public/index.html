@@ -78,6 +78,10 @@ main{padding-bottom:calc(96px + env(safe-area-inset-bottom))!important}
 .adv{margin:18px 0 0}.adv>summary{padding:8px 4px;font-size:14px}.adv>.list{margin-top:6px}
 /* partage : une app, deux interrupteurs */
 .shr{padding:14px 16px}.shr+.shr{border-top:1px solid var(--line)}
+.shr .syl{width:100%;border:0;background:none;padding:4px 0;font:inherit;font-size:12.5px;color:var(--mut);text-align:left;cursor:pointer}.shr .syl svg:last-child{width:13px;height:13px;transform:rotate(180deg)}
+.btn.askb{display:block;height:auto;min-height:44px;padding:12px 14px;margin-bottom:10px;white-space:normal;text-align:center;line-height:1.35}
+@media (max-width:560px){.shr .row.trio{gap:8px}.trio>.grow{flex:1 0 100%}.trio>.tog{flex:1;justify-content:center}}
+.askb b,.askb small{display:block}.askb small{font-weight:400;color:var(--mut);margin-top:3px}
 .shr .url{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
 .shr .ad{display:flex;align-items:center;gap:4px;margin-top:8px;font-size:12.5px;color:var(--mut)}.shr .ad .grow{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.shr .ad .icon{width:32px;height:32px}.shr .ad svg{width:16px;height:16px}
 .tog{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:99px;border:1px solid var(--line);background:var(--surface);color:var(--mut);font-size:13px;font-weight:500;cursor:pointer}
@@ -637,8 +641,20 @@ async function api(method, path, body) {
     throw new Error('Token invalide');
   }
   if (r.status === 429 && !APP && /token/.test(j.error || '')) askToken(j.error);
+  if (j.code === 'METERED' && !(body && body.network)) {
+    const how = await ask('Vous êtes hors Wi-Fi', `${j.error} L’app est peut-être ouverte sur ${j.peer}, avec des données plus récentes.`, [
+      ['once', 'Utiliser le réseau mobile cette fois', 'Récupère les dernières données, puis ouvre l’app ici'],
+      ...(j.stale ? [['stale', 'Ouvrir avec la dernière copie d’ici', `${j.last ? `Données du ${syncDate(j.last)}. ` : ''}Si l’autre a changé aussi, il faudra choisir lesquelles garder`]] : [])]);
+    return how ? api(method, path, { ...body, network: how }) : { pending: true, message: 'App pas démarrée' };
+  }
   if (!r.ok) throw new Error(j.error || 'Erreur ' + r.status);
   return j;
+}
+/** Question à plusieurs réponses : [[valeur, titre, précision]]. Rend la valeur choisie, ou null. */
+function ask(title, text, options) {
+  const { el, done, close } = pairLayer(`<b style="font-size:18px">${esc(title)}</b><p class="hint" style="margin:8px 0 16px">${esc(text)}</p>${options.map(([v, t, h]) => `<button class="btn block askb" data-v="${esc(v)}"><b>${esc(t)}</b>${h ? `<small>${esc(h)}</small>` : ''}</button>`).join('')}`);
+  $('[data-x]', el).textContent = 'Annuler'; el.querySelectorAll('[data-v]').forEach((x) => { x.onclick = () => close(x.dataset.v); });
+  return done;
 }
 function toast(msg, err) {
   const t = $('#toast'); t.textContent = msg; t.className = 'toast show' + (err ? ' err' : '');
@@ -2950,27 +2966,92 @@ async function openNetwork() {
 // ---------- pages : Partage et Réglages ----------
 const rowb = (go, icon, title, sub, val = '') => `<button class="rowb" data-go="${go}">${ic(icon)}<span class="grow"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span>${val ? `<span class="val">${esc(val)}</span>` : ''}${ic('back')}</button>`;
 
-/** Qui peut ouvrir chaque app : ce téléphone, le Wi-Fi, Internet. */
+/** État de la synchronisation d'une app, en quelques mots. */
+function syncLine(a) {
+  const s = a.sync;
+  if (s.conflict) return '<b style="color:var(--warn)">données à choisir</b>';
+  if (s.opening) return 's’ouvrira ici après la copie';
+  if (s.state === 'ok') return s.peerRunning || a.status === 'running' ? `à jour, ouverte ${s.peerRunning ? 'là-bas' : 'ici'}` : 'à jour';
+  return { syncing: s.last ? 'transfert en cours' : 'première copie', installing: 'installation', starting: 'connexion…', waiting: 'en attente', offline: 'injoignable, reprendra toute seule', paused: 'en pause : réseau mobile', error: '<span class="ko">problème</span>' }[s.state] || esc(s.state);
+}
+let syncState = { devices: [], links: [], syncs: [] }; let devState = [];
+/** Clé de synchronisation d'une app : sa stack entière, ou elle-même. */
+const syncKey = (a) => (a.stack ? `stack:${a.stack}` : `app:${a.name}`);
+const keyName = (k) => k.slice(k.indexOf(':') + 1);
+/** Apps d'un appareil lié qui ne sont pas ici. */
+const onlyThere = (d) => { const here = new Set(apps.map(syncKey)); return [...new Set((d.apps || []).map(syncKey))].filter((k) => !here.has(k)); };
+/** Apps d'ici pas encore synchronisées. */
+const unsynced = () => [...new Set(apps.filter((a) => !a.sync).map(syncKey))];
+function devicesPart() {
+  if (!syncState.devices.length) return `<div class="card"><h3>${ic('wifi')}Retrouver vos apps sur un autre appareil</h3>
+    <p>Reliez votre téléphone et votre tablette avec un QR code. Vos apps y seront avec les mêmes données, toujours à jour.</p>
+    <button class="btn primary block" data-go="devices">Relier un appareil</button></div>`;
+  const wifi = syncState.network === 'wifi'; const left = unsynced().length + (devState.length === 1 ? onlyThere(devState[0]).length : 0);
+  return `<div class="list">${syncState.devices.map((d) => {
+    const l = syncState.links.find((x) => x.id === d.id); const full = devState.find((x) => x.id === d.id); const up = l ? l.up : full ? full.online : null;
+    const there = full && full.online ? onlyThere(full) : [];
+    return rowb('devices', 'wifi', `<span class="dot ${up ? 'running' : up === false ? 'crashed' : ''}" style="display:inline-block;margin-right:8px"></span>${esc(d.name)}`, syncState.paused ? 'En pause : vous êtes sur le réseau mobile' : up ? 'Relié' : up === false ? 'Injoignable, la liaison reviendra toute seule' : 'Connexion…')
+      + there.map((k) => `<div class="shr"><div class="row"><div class="grow"><div class="title">${esc(keyName(k))}</div><div class="hint" style="margin:0">Seulement sur ${esc(d.name)}</div></div><button class="tog" data-pull="${esc(k)}" data-dev="${esc(d.id)}">${ic('restart')}Synchro</button></div></div>`).join('');
+  }).join('')}
+    ${left > 1 && syncState.devices.length === 1 ? `<button class="rowb" data-all>${ic('restart')}<span class="grow"><b>Tout synchroniser</b><small>${left} apps d’un coup avec ${esc(syncState.devices[0].name)}</small></span></button>` : ''}
+    ${rowb('devices', 'plus', 'Relier un autre appareil', '')}</div>
+    <div class="row" style="align-items:center;margin:14px 4px 0;gap:12px;flex-wrap:wrap"><span class="grow" style="min-width:130px">Synchroniser avec</span><div class="seg" id="syNet"><button data-net="any" class="${wifi ? '' : 'on'}">Wi-Fi et mobile</button><button data-net="wifi" class="${wifi ? 'on' : ''}">Wi-Fi seulement</button></div></div>
+    <p class="hint" style="margin:6px 4px 0">${wifi ? 'Hors Wi-Fi, cet appareil met la synchronisation en pause.' : 'Une grosse app peut consommer beaucoup de votre forfait hors Wi-Fi.'}</p>`;
+}
+async function loadSync(all = false) {
+  const jobs = [api('GET', '/api/sync').then((r) => { syncState = r; })];
+  if (all) jobs.push(api('GET', '/api/devices').then((r) => { devState = r.devices; }));
+  for (const j of jobs) j.then(() => { if (view === 'share') drawPage(); }).catch(() => {});
+  await Promise.allSettled(jobs);
+}
+/** Active la synchronisation de ces apps avec un appareil. Celles qui sont des deux côtés : on demande quelles données garder. */
+async function syncApps(keys, dev) {
+  const d = (await api('GET', '/api/devices')).devices.find((x) => x.id === dev);
+  if (!d || !d.online) throw new Error(`${d ? d.name : 'L’autre appareil'} est injoignable : ouvrez StackDroid là-bas`);
+  const there = new Set(d.apps.map(syncKey)); const here = new Set(apps.map(syncKey)); const both = keys.filter((k) => there.has(k) && here.has(k)); let keep = null;
+  if (both.length) {
+    keep = await ask(both.length === 1 ? `« ${keyName(both[0])} » est déjà sur les deux appareils` : `${both.length} apps sont déjà sur les deux appareils`, `${both.length > 1 ? `${both.map(keyName).join(', ')}. ` : ''}Quelles données garder ? Les autres seront mises de côté, pas effacées.`, [['me', 'Celles de cet appareil'], ['peer', `Celles de ${d.name}`], ...(keys.length > both.length ? [['skip', both.length > 1 ? 'Ne pas synchroniser celles-là' : 'Ne pas synchroniser celle-là']] : [])]);
+    if (!keep) return null;
+  }
+  let n = 0; const bad = [];
+  for (const k of keys) {
+    if (both.includes(k) && keep === 'skip') continue;
+    try { await (here.has(k) ? api('POST', '/api/sync', { key: k, device: dev, from: both.includes(k) ? keep : 'me' }) : api('POST', '/api/sync/pull', { key: k, device: dev })); n++; } catch (e) { bad.push(`${keyName(k)} : ${e.message}`); }
+  }
+  if (bad.length) throw new Error(`${n ? `${n} synchronisée(s). ` : ''}${bad.join(' ; ')}`);
+  return { n };
+}
+/** Appareil à utiliser : le seul, ou celui qu'on choisit. Aucun : l'écran pour en relier un. */
+async function pickDevice() {
+  if (!syncState.devices.length) await loadSync();
+  const l = syncState.devices; if (!l.length) { openDevices(); return null; }
+  return l.length === 1 ? l[0].id : ask('Avec quel appareil ?', 'L’app y sera avec les mêmes données.', l.map((d) => [d.id, d.name]));
+}
+const synced = (r) => (r ? (r.n > 1 ? `${r.n} apps synchronisées : la première copie commence` : 'Synchronisée : la première copie commence') : 'Rien n’a changé');
+
+/** Où chaque app est accessible : Wi-Fi, Internet, autre appareil. */
 function sharePage() {
   const ip = netState.addresses[0] && netState.addresses[0].ip;
   const addr = (icon, url, extra) => `<div class="ad">${ic(icon)}<span class="grow"><a class="url" href="${esc(url)}" target="_blank" rel="noopener">${esc(url.replace(/^https?:\/\/|\/$/g, ''))}</a></span>${extra}<button class="icon" data-cp="${esc(url)}" aria-label="Copier l’adresse">${ic('copy')}</button><button class="icon" data-sh="${esc(url)}" aria-label="Envoyer l’adresse">${ic('upload')}</button></div>`;
   const lock = (on) => (on ? `<span title="Protégée par mot de passe">${ic('lock')}</span>` : '<span class="up" style="color:var(--warn)">sans mot de passe</span>');
-  return `<h1 class="pt">Partage</h1><p class="lead">Vos apps ne sont visibles que sur ce téléphone, sauf si vous les ouvrez ici.</p>
+  return `<h1 class="pt">Partage</h1><p class="lead">Pour chaque app, choisissez où elle est accessible : sur votre Wi-Fi, sur Internet, ou sur votre autre appareil avec les mêmes données.</p>
     <div class="list">${apps.map((a) => {
       const w = shareOf(a.name); const t = tunnelOf(a.name); const ready = !!(a.port || (a.ports || []).length); const p = (a.ports || [])[0] || {};
       const on = !!(w && w.enabled);
-      return `<div class="shr" data-n="${esc(a.name)}"><div class="row" style="flex-wrap:wrap;row-gap:10px"><div class="grow" style="min-width:110px"><div class="title">${esc(a.name)}</div>${ready ? '' : '<div class="hint" style="margin:0">Démarrez-la pour la partager</div>'}</div>
-        <button class="tog ${on ? 'on' : ''}" data-w aria-pressed="${on}" ${ready ? '' : 'disabled'}>${ic('wifi')}Wi-Fi</button><button class="tog ${t ? 'on' : ''}" data-i aria-pressed="${!!t}" ${ready || t ? '' : 'disabled'}>${ic('globe')}Internet</button></div>
+      return `<div class="shr" data-n="${esc(a.name)}"><div class="row trio" style="flex-wrap:wrap;row-gap:10px"><div class="grow" style="min-width:110px"><div class="title">${esc(a.name)}</div>${ready ? '' : '<div class="hint" style="margin:0">Démarrez-la pour la partager</div>'}</div>
+        <button class="tog ${on ? 'on' : ''}" data-w aria-pressed="${on}" ${ready ? '' : 'disabled'}>${ic('wifi')}Wi-Fi</button><button class="tog ${t ? 'on' : ''}" data-i aria-pressed="${!!t}" ${ready || t ? '' : 'disabled'}>${ic('globe')}Internet</button><button class="tog ${a.sync ? 'on' : ''}" data-y aria-pressed="${!!a.sync}">${ic('restart')}Synchro</button></div>
         ${on && w.error ? `<div class="hint err">${esc(w.error)}</div>` : on && ip ? addr('wifi', portUrl(p, ip, w.port), lock(w.protected)) : ''}
-        ${t ? (t.url ? addr('globe', t.url, lock(t.protected)) : `<div class="hint ${t.error ? 'err' : ''}">${esc(t.error || 'Ouverture en cours…')}</div>`) : ''}</div>`;
+        ${t ? (t.url ? addr('globe', t.url, lock(t.protected)) : `<div class="hint ${t.error ? 'err' : ''}">${esc(t.error || 'Ouverture en cours…')}</div>`) : ''}
+        ${a.sync ? `<button class="ad syl" data-ys>${ic('restart')}<span class="grow">${esc(a.sync.peer)} · ${syncLine(a)}</span>${ic('back')}</button>${pctBar(syncPct(a))}` : ''}</div>`;
     }).join('') || '<p class="hint" style="padding:16px;margin:0">Ajoutez d’abord une app.</p>'}</div>
     ${apps.length && !ip ? '<p class="hint err" style="margin:8px 4px 0">Le téléphone n’est pas connecté au Wi-Fi.</p>' : ''}
+    <div class="section">Mes appareils</div>
+    ${devicesPart()}
     <div class="section">Réglages du partage</div>
     <div class="list">${rowb('net', 'wifi', 'Wi-Fi et relais', 'Mots de passe, piloter StackDroid depuis un ordinateur', ip || '')}${rowb('internet', 'globe', 'Accès Internet', 'Adresses ouvertes, mots de passe', String(tunState.tunnels.filter((t) => t.kind !== 'hooks').length || ''))}</div>
     <details class="adv" ${advOpen.share ? 'open' : ''} data-adv="share"><summary>Outils avancés</summary><div class="list">
       ${rowb('proxy', 'layers', 'Une seule adresse pour tout', 'Proxy : /blog, /api… sur un même port')}
-      ${rowb('status', 'activity', 'Page d’état publique', 'Montrer si vos services fonctionnent')}
-      ${rowb('devices', 'home', 'Autres appareils StackDroid', 'Les relier, les surveiller, synchroniser une app')}</div></details>`;
+      ${rowb('status', 'activity', 'Page d’état publique', 'Montrer si vos services fonctionnent')}</div></details>`;
 }
 
 function settingsPage() {
@@ -3014,13 +3095,22 @@ function drawPage() {
 function show(v) {
   view = v; $('#pgApps').hidden = v !== 'apps'; $('#pgShare').hidden = v !== 'share'; $('#pgSettings').hidden = v !== 'settings';
   nav.querySelectorAll('[data-v]').forEach((x) => { x.classList.toggle('on', x.dataset.v === v); if (x.dataset.v === v) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
-  window.scrollTo(0, 0); drawPage();
+  window.scrollTo(0, 0); drawPage(); if (v === 'share') loadSync(true);
 }
+setInterval(() => { if (view === 'share' && !document.hidden && !dlg.open) loadSync(true); }, 10000);
 $('#pgShare').onclick = (e) => {
   const cp = e.target.closest('[data-cp]'); if (cp) { copy(cp.dataset.cp, 'Adresse copiée'); return; }
   const sh = e.target.closest('[data-sh]'); if (sh) { shareText('StackDroid', sh.dataset.sh); return; }
+  const nb = e.target.closest('[data-net]'); if (nb) { act(nb, () => api('PUT', '/api/sync', { network: nb.dataset.net }), nb.dataset.net === 'wifi' ? 'Wi-Fi seulement' : 'Wi-Fi et réseau mobile').then((r) => { if (r) { syncState = r; drawPage(); } }); return; }
+  const allb = e.target.closest('[data-all]'); if (allb) { const d = devState[0]; act(allb, () => syncApps([...unsynced(), ...(d ? onlyThere(d) : [])], syncState.devices[0].id), synced).then(() => loadSync(true)); return; }
+  const pl = e.target.closest('[data-pull]'); if (pl) { act(pl, () => syncApps([pl.dataset.pull], pl.dataset.dev), synced).then(() => loadSync(true)); return; }
+  const line = e.target.closest('[data-ys]'); if (line) { openApp(line.closest('.shr').dataset.n, 'settings', 'sync'); return; }
   const box = e.target.closest('.shr'); const t = e.target.closest('.tog'); if (!box || !t || t.disabled) return;
   const n = box.dataset.n; const a = apps.find((x) => x.name === n); if (!a) return;
+  if (t.hasAttribute('data-y')) {
+    if (a.sync) { if (confirm(`Arrêter la synchronisation de « ${keyName(a.sync.key)} » ? Chaque appareil garde sa copie.`)) act(t, () => api('DELETE', '/api/sync/' + enc(a.sync.key)), 'Synchronisation arrêtée').then(() => loadSync(true)); return; }
+    pickDevice().then((d) => { if (d) act(t, () => syncApps([syncKey(a)], d), synced).then(() => loadSync(true)); }); return;
+  }
   if (t.hasAttribute('data-w')) {
     const mine = netState.shares.filter((x) => x.app === n && x.enabled);
     act(t, () => (mine.length ? Promise.all(mine.map((x) => api('PATCH', '/api/network/shares/' + x.id, { enabled: false }))) : shareWifi(a)), mine.length ? 'Partage Wi-Fi coupé' : 'Accessible sur le Wi-Fi').then(refresh);
@@ -3652,7 +3742,7 @@ async function openStatusPage() {
 }
 
 // ---------- synchronisation d'une app avec un autre appareil ----------
-const SYNC_STATE = { ok: 'À jour', syncing: 'Transfert en cours', installing: 'Première copie en cours', starting: 'Connexion…', waiting: 'En attente : l’app écrit sans arrêt, ou une installation est en cours', offline: 'Autre appareil injoignable. La synchronisation reprendra toute seule.', conflict: 'Modifiée sur les deux appareils', error: 'Problème' };
+const SYNC_STATE = { ok: 'À jour', syncing: 'Transfert en cours', installing: 'Première copie en cours', starting: 'Connexion…', waiting: 'En attente : l’app écrit sans arrêt, ou une installation est en cours', paused: 'En pause : un des appareils est sur le réseau mobile, réglé sur « Wi-Fi seulement ».', offline: 'Autre appareil injoignable. La synchronisation reprendra toute seule.', conflict: 'Modifiée sur les deux appareils', error: 'Problème' };
 const syncDate = (t) => new Date(t).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 function drawSync(n, box, a) {
   let shown = '';
@@ -3666,7 +3756,7 @@ function drawSync(n, box, a) {
       box.innerHTML = `<p>Gardez la même app, avec les mêmes données, sur deux appareils. Elle est ouverte sur un seul à la fois ; l’autre se met à jour tout seul, et l’ouvrir là-bas la ferme ici.</p>
         <form id="syF">${r.devices.length ? `<label class="f" style="margin-top:0">Autre appareil</label><select id="syD">${r.devices.map((d) => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join('')}<option value="">Un nouvel appareil…</option></select>` : ''}
         <div id="syN" ${r.devices.length ? 'hidden' : ''}><label class="f">Autre appareil</label>${info.link && info.link.available ? '<button type="button" class="btn block" id="syScan">Scanner son QR code</button>' : ''}<label class="f">Ou son lien</label><input id="syL" placeholder="stackdroid:…" autocapitalize="off" autocomplete="off" spellcheck="false">
-          <p class="hint">Sur l’autre appareil : <b>Partage → Outils avancés → Autres appareils</b>.</p></div>
+          <p class="hint">Sur l’autre appareil : <b>Partage → Relier un appareil</b>.</p></div>
         <label class="f">Données de départ</label><select id="syS"><option value="me">Celles de cet appareil</option><option value="peer">Celles de l’autre (l’app y est déjà)</option></select>
         <label class="f">Si les deux ont changé sans se voir</label><select id="syC"><option value="ask">Me demander lesquelles garder</option><option value="newest">Garder les plus récentes</option></select>
         <button class="btn primary block" style="margin-top:12px">Synchroniser</button></form>`;
@@ -3724,7 +3814,7 @@ function pairLayer(html) {
 async function showPairing(btn, after) {
   const p = await act(btn, async () => { await loadScript('/vendor/qrcode.js'); return api('POST', '/api/link/pair'); }); if (!p) return;
   const q = window.qrcode(0, 'L'); q.addData(p.link); q.make();
-  const { el, done, close } = pairLayer(`<b>Scannez ce QR code avec l’autre appareil</b><p class="hint">Sur l’autre : Partage → Outils avancés → Autres appareils → Scanner.</p><div class="qr">${q.createSvgTag({ scalable: true, margin: 4 })}</div><p class="hint" data-s>Valable 5 minutes, une seule fois.</p>`);
+  const { el, done, close } = pairLayer(`<b>Scannez ce QR code avec l’autre appareil</b><p class="hint">Sur l’autre : Partage → Relier un appareil → Scanner.</p><div class="qr">${q.createSvgTag({ scalable: true, margin: 4 })}</div><p class="hint" data-s>Valable 5 minutes, une seule fois.</p>`);
   let named = '';
   const t = setInterval(async () => {
     const s = await api('GET', '/api/link/pair').catch(() => null); if (!s || pairClose !== close) return;
@@ -3742,7 +3832,7 @@ async function showPairing(btn, after) {
 /** Lit un QR code avec l'appareil photo et relie les deux appareils. Rend l'appareil ajouté, ou null. */
 async function scanPairing() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('L’appareil photo n’est utilisable que dans l’app StackDroid. Affichez plutôt le QR code ici, et scannez-le avec l’autre appareil.', true); return null; }
-  const { el, done, close } = pairLayer('<b>Scannez le QR code de l’autre appareil</b><p class="hint">Sur l’autre : Partage → Outils avancés → Autres appareils → Afficher le QR code.</p><video class="qr" muted playsinline autoplay></video><p class="hint" data-s>Ouverture de l’appareil photo…</p>');
+  const { el, done, close } = pairLayer('<b>Scannez le QR code de l’autre appareil</b><p class="hint">Sur l’autre : Partage → Relier un appareil → Afficher le QR code.</p><video class="qr" muted playsinline autoplay></video><p class="hint" data-s>Ouverture de l’appareil photo…</p>');
   const say = (m, bad) => { const x = $('[data-s]', el); x.textContent = m; x.classList.toggle('err', !!bad); };
   const video = $('video', el); let media = null; let t = null;
   const off = () => { clearTimeout(t); if (media) media.getTracks().forEach((x) => x.stop()); media = null; };
@@ -3781,13 +3871,13 @@ async function scanPairing() {
 
 // ---------- autres téléphones ----------
 async function openDevices() {
-  const b = sheet('Autres appareils', '<p class="hint">Recherche des appareils…</p>', { icon: `<span class="av node">${ic('wifi')}</span>`, sub: 'piloter plusieurs téléphones StackDroid' });
+  const b = sheet('Mes appareils', '<p class="hint">Recherche des appareils…</p>', { icon: `<span class="av node">${ic('wifi')}</span>`, sub: 'les relier, voir et piloter leurs apps' });
   const draw = async () => {
     let r; try { r = await api('GET', '/api/devices'); } catch (e) { b.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return; }
-    if (!dlg.open || $('#dlgT').textContent !== 'Autres appareils') return;
+    if (!dlg.open || $('#dlgT').textContent !== 'Mes appareils') return;
     if (document.activeElement && ['vLink', 'vName', 'vMine'].includes(document.activeElement.id)) return;
     const my = $('#vMine', b) ? $('#vMine', b).value : ''; const direct = info.link && info.link.available; const more = $('#vMore', b) && $('#vMore', b).open;
-    b.innerHTML = `<p class="hint" style="margin-top:0">Gardez un œil sur vos autres téléphones StackDroid (un ancien téléphone qui sert de serveur…) et démarrez ou arrêtez leurs apps d’ici.</p>
+    b.innerHTML = `${r.devices.length ? '<p class="hint" style="margin-top:0">Pour synchroniser une app, touchez <b>Synchro</b> à côté de son nom dans l’onglet Partage.</p>' : ''}
       ${r.devices.map((d) => `<div class="card" data-d="${esc(d.id)}"><div class="row" style="align-items:center"><span class="dot ${d.online ? 'running' : 'crashed'}"></span><b class="grow">${esc(d.name)}</b>
           ${d.online ? `<span class="hint" style="margin:0">v${esc(d.version)} · ${d.apps.filter((a) => a.status === 'running').length}/${d.apps.length} en ligne</span>` : ''}</div>
         ${d.online ? `<div class="list" style="margin-top:8px">${d.apps.map((a) => `<div class="item" style="cursor:default"><span class="dot ${esc(a.status === 'failed' ? 'crashed' : a.status)}"></span><div class="grow"><div class="title">${esc(a.name)}</div><div class="sub">${esc(STATUS[a.status] || a.status)}${a.ports.length ? ' · ' + a.ports.map((p) => ':' + p).join(' ') : ''}${a.cpu != null ? ` · ${a.cpu} % · ${Math.round(a.mem)} Mo` : ''}</div></div>
@@ -4204,7 +4294,7 @@ nav.onclick = (e) => {
 const NAV = { langs: openLanguages, containers: openContainers, alerts: openAlerts, db: openDatabases, net: openNetwork, internet: openInternet, git: openGitSettings, backups: openBackups, journal: openJournal, system: openSystem,
   stacks: openStacks, proxy: openProxy, status: openStatusPage, devices: openDevices, power: openPower, ai: openAiSettings, news: openWhatsNew, welcome: openWelcome,
   updateAll: (btn) => act(btn, () => api('POST', '/api/update-all'), (r) => Object.entries(r).map(([k, v]) => `${k} : ${v.error ? 'erreur' : v.updated ? 'mise à jour' : 'à jour'}`).join(' · ') || 'Aucune app à mettre à jour (Git, archive en ligne ou npm)') };
-$('main').addEventListener('click', (e) => { const b = e.target.closest('.rowb[data-go]'); if (b) NAV[b.dataset.go](b); });
+$('main').addEventListener('click', (e) => { const b = e.target.closest('.rowb[data-go],.btn[data-go]'); if (b) NAV[b.dataset.go](b); });
 
 $('#tokBtn').onclick = () => {
   // un lien complet collé marche aussi
