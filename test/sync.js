@@ -231,7 +231,7 @@ async function daemons() {
     ok('ouverte avant la fin de la première copie : fermée là-bas, données complètes, démarrée ici toute seule');
 
     // ---------- avancement d'une grosse première copie, vu des deux côtés ----------
-    const heavy = path.join(tmp, 'src3'); fs.mkdirSync(heavy); fs.writeFileSync(path.join(heavy, 'package.json'), '{"name":"lourde","scripts":{"start":"node s.js"}}'); fs.writeFileSync(path.join(heavy, 's.js'), '');
+    const heavy = path.join(tmp, 'src4'); fs.mkdirSync(heavy); fs.writeFileSync(path.join(heavy, 'package.json'), '{"name":"lourde","scripts":{"start":"node s.js"}}'); fs.writeFileSync(path.join(heavy, 's.js'), '');
     for (let i = 0; i < 6; i++) fs.writeFileSync(path.join(heavy, `f${i}`), crypto.randomBytes(40 * 1024 * 1024));
     await T.api('POST', '/api/apps', { name: 'lourde', dir: heavy }); await T.api('POST', '/api/sync', { key: 'app:lourde', link: P.link });
     const seen = { T: [], P: [] };
