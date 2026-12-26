@@ -218,11 +218,11 @@ async function daemons() {
     ok('synchronisation arrêtée d’un côté : chaque appareil garde sa copie, indépendante');
 
     // ---------- app demandée avant la fin de la première copie ----------
-    const busy = path.join(tmp, 'src2'); fs.mkdirSync(busy);
+    const busy = path.join(tmp, 'src3'); fs.mkdirSync(busy);
     fs.writeFileSync(path.join(busy, 'package.json'), '{"name":"ecrit","scripts":{"start":"node s.js"}}');
     fs.writeFileSync(path.join(busy, 's.js'), "setInterval(() => require('fs').appendFileSync('journal', 'x'), 20); require('http').createServer((q, r) => r.end('ok')).listen(process.env.PORT);");
-    await T.api('POST', '/api/apps', { name: 'ecrit', dir: busy, port: 18783, start: true }); await until('écrit', () => fs.existsSync(path.join(busy, 'journal')));
-    await T.api('POST', '/api/sync', { key: 'app:ecrit', link: P.link }); await until('installée', async () => (await P.app('ecrit')).port === 18783); await P.api('PATCH', '/api/apps/ecrit', { port: 18784 });
+    await T.api('POST', '/api/apps', { name: 'ecrit', dir: busy, port: 18787, start: true }); await until('écrit', () => fs.existsSync(path.join(busy, 'journal')));
+    await T.api('POST', '/api/sync', { key: 'app:ecrit', link: P.link }); await until('installée', async () => (await P.app('ecrit')).port === 18787); await P.api('PATCH', '/api/apps/ecrit', { port: 18788 });
     await T.down(); await assert.rejects(P.start('ecrit'), /pas encore toutes arrivées/);
     await P.down(); await P.up({ DROIDNODE_SYNC_OPEN_MS: '1' }); await T.up(); await T.start('ecrit'); await until('contact', async () => (await P.sync('ecrit')).peerRunning);
     const wait = await P.start('ecrit'); assert.ok(wait.pending); assert.match(wait.message, /toute seule/); const size = fs.statSync(path.join(busy, 'journal')).size;
