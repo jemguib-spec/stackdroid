@@ -548,8 +548,31 @@ pour publier toutes les apps du proxy. Une règle disparaît avec son app.
 **Partage → Outils avancés → Autres appareils** : collez le « lien avec token » d'un autre téléphone StackDroid
 (Réseau et partages → Piloter StackDroid depuis un autre appareil). Vous voyez ses apps, leur état,
 processeur et mémoire, et vous les démarrez ou arrêtez d'ici ; **Ouvrir** affiche son interface complète.
-C'est le démon qui interroge l'autre appareil : le token ne quitte pas le téléphone. Les deux appareils
-doivent se joindre (même Wi-Fi, Tailscale, VPN…).
+C'est le démon qui interroge l'autre appareil.
+
+**Lien de cet appareil** (même écran) donne un lien `stackdroid:…` à coller sur l'autre : la liaison est
+directe et chiffrée de bout en bout, en Wi-Fi comme par Internet, sans compte ni réglage de la box. Elle
+utilise [iroh](https://www.iroh.computer) (programme `dumbpipe`, MIT / Apache 2.0, livré dans l'APK). Chaque
+appareil est retrouvé par sa clé publique, même si son adresse change. Quand aucune connexion directe
+n'est possible, les relais publics de number 0 transportent les données chiffrées : ils ne peuvent pas les
+lire, mais voient les adresses Internet et le volume. Le lien contient le token : il donne accès à tout
+StackDroid.
+
+### Synchroniser une app entre deux appareils
+
+**Réglages de l'app → Synchronisation**, puis le lien de l'autre appareil. L'app y est installée si besoin,
+et ses données suivent en continu, par morceaux de 1 Mo (seuls ceux qui changent).
+
+- **Un seul appareil ouvert à la fois.** Démarrer l'app d'un côté l'arrête de l'autre et transmet les
+  dernières données. Les tâches planifiées ne tournent que là où elle est ouverte.
+- **Ce qui est synchronisé** : le dossier de l'app (hors `node_modules`, logs, dossiers de build), ses
+  bases SQLite, sa base PostgreSQL, les volumes d'un conteneur ou d'une stack entière. Pour une app venue
+  de Git, le code suit le dépôt : seuls les fichiers non suivis, les bases et `data/` sont transmis.
+- **Pas synchronisés** : les dossiers du téléphone montés dans un conteneur, et les réglages changés après
+  l'activation.
+- **Changements des deux côtés sans contact** : les fichiers différents sont réunis ; pour un même fichier
+  ou une base, StackDroid demande lesquels garder (ou garde les plus récents, au choix). Les trois
+  dernières versions écartées restent récupérables.
 
 ## Déployer depuis l'ordinateur
 
@@ -763,6 +786,9 @@ l'adresse. Après 10 tokens refusés en 10 minutes, le client est bloqué 10 min
 | GET, GET/POST/PATCH/DELETE, POST | `/api/apps/:nom/sqlite?file=`, `…/sqlite/rows`, `…/sqlite/query` | bases SQLite (mêmes réponses que `/db`) |
 | GET/PUT ; GET, POST | `/api/ai` ; `/api/apps/:nom/ai/context`, `…/ai/diagnose`, `…/ai/apply` | clé API ; contexte envoyé, diagnostic, appliquer `{file, search, replace, restart}` |
 | GET/POST, PATCH/DELETE | `/api/devices`, `/api/devices/:id` | autres appareils `{link, name}` |
+| GET/POST/DELETE | `/api/link` | lien direct chiffré de cet appareil |
+| GET/POST | `/api/sync` | synchronisations `{key: "app:nom", link \| device, from: "me"\|"peer", onConflict}` |
+| PATCH/DELETE, POST | `/api/sync/:key`, `…/resolve`, `…/restore` | réglage, arrêt, données à garder, reprise d'une copie |
 | POST, GET | `/api/devices/:id/apps/:app/start\|stop\|restart\|update`, `/api/devices/:id/apps/:app/logs`, `/api/devices/:id/open` | actions à distance, logs, lien d'ouverture |
 | POST | `/api/deploy?name=&start=&script=&port=` | corps : archive .tar.gz ; crée l'app ou la met à jour (`stackdroid deploy`) |
 

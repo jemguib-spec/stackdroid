@@ -951,6 +951,7 @@ dlg.addEventListener('close', () => { if (dlg.open) return; $('#dlgB').replaceCh
 
 /** État affiché sous le nom de l'app : opération en cours, sinon état réel (même logique que la liste). */
 const appState = (a) => (a.busy ? a.busy + '…' : a.installError ? (a.container ? 'création échouée' : 'installation échouée')
+  : a.sync && a.sync.conflict ? 'données à choisir' : a.sync && a.sync.holder === 'peer' && a.status === 'stopped' ? `${a.sync.peerRunning ? 'ouverte sur' : 'synchronisée avec'} ${a.sync.peer}`
   : a.health && a.health.ok === false ? 'ne répond pas' : STATUS[a.status] || a.status);
 const appSub = (a) => `${appState(a)}${origin(a) ? ` · ${origin(a)}` : ''}`;
 /** Fiche d'app ouverte : redessinée à chaque changement d'état (flux /api/stream), pas figée à l'ouverture. */
@@ -1854,6 +1855,7 @@ function paneSettings(n, el) {
   <div class="section">Accès et données</div>
   ${acc('wifi', 'wifi', 'Wi-Fi', sh && sh.enabled ? 'partagée' : 'non', '<div id="appNet"></div>')}
   ${acc('net', 'globe', 'Internet', tun ? (tun.url ? 'ouverte' : 'en cours') : 'non', '<div id="appTun"></div>')}
+  ${acc('sync', 'restart', 'Synchronisation', a.sync ? (a.sync.conflict ? '<span style="color:var(--warn)">à choisir</span>' : esc(a.sync.peer)) : 'non', '<div id="appSync"></div>')}
   ${acc('sec', 'lock', 'Mots de passe et clés (secrets)', missing.length ? '<span style="color:var(--warn)">à fournir</span>' : nsec || '', '<div id="appSec"></div>')}
   ${acc('db', 'db', 'Base PostgreSQL', a.database && a.database.enabled ? 'activée' : 'non', '<div id="appDb"></div>')}
   ${acc('pow', 'zap', 'Batterie', p ? [p.minBattery ? `pause sous ${p.minBattery} %` : '', p.chargingOnly ? 'si branché' : ''].filter(Boolean).join(' · ') : 'toujours active', '<div id="appPow"></div>')}
@@ -1940,6 +1942,7 @@ function paneSettings(n, el) {
   };
   drawNet();
   drawPower(n, $('#appPow', el), a);
+  drawSync(n, $('#appSync', el), a);
   if ($('#appDbg', el)) drawDebug(n, $('#appDbg', el), a);
   el.querySelectorAll('.pm[data-for]').forEach((box) => phoneMounts(box, $(`#fSet [name="${box.dataset.for}"]`, el)));
   $('#fSet', el).onsubmit = async (e) => {
@@ -2937,7 +2940,7 @@ function sharePage() {
     <details class="adv" ${advOpen.share ? 'open' : ''} data-adv="share"><summary>Outils avancés</summary><div class="list">
       ${rowb('proxy', 'layers', 'Une seule adresse pour tout', 'Proxy : /blog, /api… sur un même port')}
       ${rowb('status', 'activity', 'Page d’état publique', 'Montrer si vos services fonctionnent')}
-      ${rowb('devices', 'home', 'Autres appareils StackDroid', 'Surveiller vos autres téléphones')}</div></details>`;
+      ${rowb('devices', 'home', 'Autres appareils StackDroid', 'Les relier, les surveiller, synchroniser une app')}</div></details>`;
 }
 
 function settingsPage() {
@@ -3551,13 +3554,61 @@ async function openStatusPage() {
   draw();
 }
 
+// ---------- synchronisation d'une app avec un autre appareil ----------
+const SYNC_STATE = { ok: 'À jour', syncing: 'Transfert en cours', installing: 'Première copie en cours', starting: 'Connexion…', waiting: 'En attente : l’app écrit sans arrêt, ou une installation est en cours', offline: 'Autre appareil injoignable. La synchronisation reprendra toute seule.', conflict: 'Modifiée sur les deux appareils', error: 'Problème' };
+const syncDate = (t) => new Date(t).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+function drawSync(n, box, a) {
+  let shown = '';
+  const load = async () => { try { return (await api('GET', '/api/apps/' + enc(n))).sync; } catch (_) { return undefined; } };
+  const draw = async (s) => {
+    if (s === undefined || !box.isConnected) return;
+    const key = JSON.stringify(s); if (key === shown) return; shown = key;
+    const st = $('summary i', box.closest('details')); st.textContent = s ? (s.conflict ? 'à choisir' : s.peer) : 'non'; st.style.color = s && s.conflict ? 'var(--warn)' : '';
+    if (!s) {
+      const r = await api('GET', '/api/sync').catch(() => ({ devices: [] }));
+      box.innerHTML = `<p>Gardez la même app, avec les mêmes données, sur deux appareils. Elle est ouverte sur un seul à la fois ; l’autre se met à jour tout seul, et l’ouvrir là-bas la ferme ici.</p>
+        <form id="syF">${r.devices.length ? `<label class="f" style="margin-top:0">Autre appareil</label><select id="syD">${r.devices.map((d) => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join('')}<option value="">Un nouvel appareil…</option></select>` : ''}
+        <div id="syN" ${r.devices.length ? 'hidden' : ''}><label class="f">Lien de l’autre appareil</label><input id="syL" placeholder="stackdroid:…" autocapitalize="off" autocomplete="off" spellcheck="false">
+          <p class="hint">Sur l’autre appareil : <b>Partage → Outils avancés → Autres appareils → Lien de cet appareil</b>.</p></div>
+        <label class="f">Données de départ</label><select id="syS"><option value="me">Celles de cet appareil</option><option value="peer">Celles de l’autre (l’app y est déjà)</option></select>
+        <label class="f">Si les deux ont changé sans se voir</label><select id="syC"><option value="ask">Me demander lesquelles garder</option><option value="newest">Garder les plus récentes</option></select>
+        <button class="btn primary block" style="margin-top:12px">Synchroniser</button></form>`;
+      const d = $('#syD', box); if (d) d.onchange = () => { $('#syN', box).hidden = !!d.value; };
+      $('#syF', box).onsubmit = (e) => {
+        e.preventDefault(); const link = $('#syL', box).value.trim(); const device = d ? d.value : '';
+        if (!device && !link) return toast('Collez le lien de l’autre appareil', true);
+        return act(e.submitter, () => api('POST', '/api/sync', { key: `app:${n}`, ...(device ? { device } : { link }), from: $('#syS', box).value, onConflict: $('#syC', box).value }), 'Synchronisation activée').then(load).then(draw);
+      };
+      return;
+    }
+    const u = '/api/sync/' + enc(s.key); const c = s.conflict;
+    box.innerHTML = `<p style="margin-top:0"><b>${esc(s.peer)}</b><br>${esc(SYNC_STATE[s.state] || s.state)}${s.progress ? ` · ${esc(s.progress)}` : ''}${s.state === 'ok' ? ` · ${s.holder === 'me' ? 'données tenues par cet appareil' : `données tenues par ${esc(s.peer)}`}` : ''}</p>
+      ${s.error ? `<p class="hint err">${esc(s.error)}</p>` : ''}${s.warn ? `<p class="hint" style="color:var(--warn)">${esc(s.warn)}</p>` : ''}
+      ${c ? `<div class="card errbox" style="margin:0 0 12px"><b>Quelles données garder ?</b><p class="hint">Les autres seront mises de côté, pas effacées.</p>
+        <button class="btn block" data-keep="me">Celles de cet appareil</button>${c.me ? `<p class="hint">Modifiées le ${syncDate(c.me)}</p>` : ''}<button class="btn block" data-keep="peer" style="margin-top:8px">Celles de ${esc(s.peer)}</button>${c.peer ? `<p class="hint">Modifiées le ${syncDate(c.peer)}</p>` : ''}</div>` : ''}
+      ${s.last ? `<p class="hint">Dernier échange de données : ${syncDate(s.last)}</p>` : ''}
+      ${s.outside.length ? `<p class="hint" style="color:var(--warn)">Non synchronisés, car hors de l’app : ${s.outside.map((x) => `<code>${esc(x)}</code>`).join(' ')}</p>` : ''}
+      ${s.device ? `<label class="f">Si les deux ont changé sans se voir</label><select id="syC"><option value="ask">Me demander lesquelles garder</option><option value="newest" ${s.onConflict === 'newest' ? 'selected' : ''}>Garder les plus récentes</option></select>` : ''}
+      ${s.kept.length ? `<label class="f">Données mises de côté</label>${s.kept.map((k) => `<div class="row" style="align-items:center;margin-top:6px"><span class="grow">${syncDate(k.at)}<br><small class="hint">${esc(k.why)} · ${fmtBytes(k.size)}</small></span><button class="btn sm" data-rest="${esc(k.id)}">Reprendre</button></div>`).join('')}` : ''}
+      <button class="btn sm danger" id="syOff" style="margin-top:14px">Arrêter la synchronisation</button>`;
+    const again = () => load().then((x) => { shown = ''; return draw(x); });
+    box.querySelectorAll('[data-keep]').forEach((x) => { x.onclick = (e) => act(e.currentTarget, () => api('POST', u + '/resolve', { keep: x.dataset.keep }), 'C’est noté').then(again); });
+    box.querySelectorAll('[data-rest]').forEach((x) => { x.onclick = (e) => { if (confirm('Remplacer les données actuelles par celles-ci, sur les deux appareils ? Les données actuelles seront mises de côté.')) act(e.currentTarget, () => api('POST', u + '/restore', { id: x.dataset.rest }), 'Données reprises').then(again); }; });
+    if ($('#syC', box)) $('#syC', box).onchange = (e) => act(null, () => api('PATCH', u, { onConflict: e.target.value }), 'Enregistré').then(again);
+    $('#syOff', box).onclick = (e) => { if (confirm('Arrêter la synchronisation ? Chaque appareil garde sa copie de l’app et de ses données.')) act(e.currentTarget, () => api('DELETE', u), 'Synchronisation arrêtée').then(again); };
+  };
+  draw(a.sync || null);
+  const t = setInterval(() => { if (!box.isConnected) return clearInterval(t); if (!box.closest('details').open || box.contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return; load().then((s) => { if (s) draw(s); }); }, 3000);
+}
+
 // ---------- autres téléphones ----------
 async function openDevices() {
   const b = sheet('Autres appareils', '<p class="hint">Recherche des appareils…</p>', { icon: `<span class="av node">${ic('wifi')}</span>`, sub: 'piloter plusieurs téléphones StackDroid' });
   const draw = async () => {
     let r; try { r = await api('GET', '/api/devices'); } catch (e) { b.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return; }
     if (!dlg.open || $('#dlgT').textContent !== 'Autres appareils') return;
-    if (document.activeElement && ['vLink', 'vName'].includes(document.activeElement.id)) return;
+    if (document.activeElement && ['vLink', 'vName', 'vMine'].includes(document.activeElement.id)) return;
+    const my = $('#vMine', b) ? $('#vMine', b).value : ''; const direct = info.link && info.link.available;
     b.innerHTML = `<p class="hint" style="margin-top:0">Gardez un œil sur vos autres téléphones StackDroid (un ancien téléphone qui sert de serveur…) et démarrez ou arrêtez leurs apps d’ici.</p>
       ${r.devices.map((d) => `<div class="card" data-d="${esc(d.id)}"><div class="row" style="align-items:center"><span class="dot ${d.online ? 'running' : 'crashed'}"></span><b class="grow">${esc(d.name)}</b>
           ${d.online ? `<span class="hint" style="margin:0">v${esc(d.version)} · ${d.apps.filter((a) => a.status === 'running').length}/${d.apps.length} en ligne</span>` : ''}</div>
@@ -3566,11 +3617,18 @@ async function openDevices() {
           : `<p class="hint err" style="margin:8px 0 0">${esc(d.error)}</p>`}
         <div class="actions" style="margin-top:8px"><button class="btn sm" data-open>${ic('ext')}Ouvrir</button><button class="btn sm ghost" data-ren>Renommer</button><span class="grow"></span><button class="icon" data-rm aria-label="Retirer">${ic('trash')}</button></div></div>`).join('')}
       <form class="card" id="vAdd"><h3>${ic('plus')}Ajouter un appareil</h3>
-        <p>Sur l’autre téléphone : <b>Réseau et partages → Piloter StackDroid depuis un autre appareil</b>, puis <b>Lien avec token</b>. Collez-le ici.</p>
-        <input id="vLink" placeholder="http://192.168.1.20:8091/#token=…" autocapitalize="off" spellcheck="false">
+        <p>${direct ? 'Sur l’autre appareil, ouvrez ce même écran, touchez <b>Lien de cet appareil</b>, puis collez-le ici.' : 'Sur l’autre téléphone : <b>Partage → Wi-Fi et relais → Piloter StackDroid depuis un autre appareil</b>, puis <b>Lien avec token</b>. Collez-le ici.'}</p>
+        <input id="vLink" placeholder="${direct ? 'stackdroid:…' : 'http://192.168.1.20:8091/#token=…'}" autocapitalize="off" spellcheck="false">
         <input id="vName" placeholder="Nom (ex. Serveur du salon)" style="margin-top:8px">
         <button class="btn primary block" style="margin-top:10px">Ajouter</button></form>
-      <p class="hint">Les deux appareils doivent être sur le même réseau (ou joignables via Tailscale, un VPN…). Le token reste sur ce téléphone.</p>`;
+      ${direct ? `<div class="card"><h3>${ic('key')}Lien de cet appareil</h3>
+        <p>À coller sur votre autre appareil. La liaison est directe et chiffrée de bout en bout, en Wi-Fi comme en 4G, sans compte. <b>Ce lien donne accès à tout StackDroid : ne l’envoyez à personne d’autre.</b></p>
+        ${my ? `<input id="vMine" readonly value="${esc(my)}"><div class="actions" style="margin-top:8px"><button class="btn sm" id="vCopy">${ic('copy')}Copier</button><button class="btn sm" id="vShare">${ic('upload')}Envoyer</button></div>` : `<button class="btn block" id="vGet">Lien de cet appareil</button>`}
+        ${info.link.on ? '<button class="btn sm ghost" id="vClose" style="margin-top:8px">Annuler ce lien et en refaire un plus tard</button>' : ''}
+        <p class="hint">Fourni par iroh, un logiciel libre. Si une connexion directe est impossible, un relais public (number 0) transporte les données chiffrées sans pouvoir les lire ; il voit les adresses Internet et la quantité échangée.</p></div>` : '<p class="hint">Les deux appareils doivent être sur le même réseau. Le token reste sur ce téléphone.</p>'}`;
+    if ($('#vGet', b)) $('#vGet', b).onclick = (e) => act(e.currentTarget, () => api('POST', '/api/link')).then(async (x) => { if (!x) return; info = await api('GET', '/api/info').catch(() => info); const c = $('#vGet', b); if (c) c.outerHTML = `<input id="vMine" readonly value="${esc(x.link)}">`; draw(); });
+    if ($('#vCopy', b)) { $('#vCopy', b).onclick = () => copy(my, 'Lien copié'); $('#vShare', b).onclick = () => shareText('Lien StackDroid', my); }
+    if ($('#vClose', b)) $('#vClose', b).onclick = (e) => { if (confirm('Annuler ce lien ? Les appareils liés avec lui ne pourront plus joindre celui-ci tant qu’ils n’auront pas le nouveau.')) act(e.currentTarget, () => api('DELETE', '/api/link'), 'Lien annulé').then(async () => { info = await api('GET', '/api/info').catch(() => info); if ($('#vMine', b)) $('#vMine', b).remove(); draw(); }); };
     $('#vAdd', b).onsubmit = (e) => { e.preventDefault(); act(e.submitter, () => api('POST', '/api/devices', { link: $('#vLink', b).value, name: $('#vName', b).value }), 'Appareil ajouté').then((x) => { if (x) { $('#vLink', b).value = ''; draw(); } }); };
     b.querySelectorAll('[data-d]').forEach((card) => {
       const id = card.dataset.d;

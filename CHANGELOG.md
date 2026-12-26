@@ -3,6 +3,14 @@
 Les nouveautés de chaque version de StackDroid. L'app les affiche une fois après une mise à jour
 (**Réglages → Quoi de neuf**).
 
+## 1.11.0 — 2026-12-26
+
+- **Une même app sur deux appareils, toujours à jour.** Dans les réglages d'une app, **Synchronisation** : collez le lien de l'autre appareil, l'app et ses données y sont installées, puis chaque changement est envoyé tout seul, base de données comprise (SQLite, PostgreSQL, volumes des conteneurs et des stacks).
+- **Ouverte sur un seul appareil à la fois** : la démarrer sur le téléphone la ferme sur la tablette et reprend les toutes dernières données. Si l'autre appareil est injoignable, l'app démarre avec sa dernière copie et se remet à jour au retour.
+- **Rien n'est écrasé en silence** : si les deux copies ont changé sans se voir, StackDroid demande lesquelles garder. Les autres sont mises de côté et peuvent être reprises.
+- **Liaison directe et chiffrée entre vos appareils**, en Wi-Fi comme en 4G, sans compte, sans autre application et sans réglage de la box, grâce à **iroh** (logiciel libre). **Partage → Outils avancés → Autres appareils → Lien de cet appareil**. Si une connexion directe est impossible, un relais public transporte les données chiffrées sans pouvoir les lire.
+- **Autres appareils** : un nouveau lien pour un appareil déjà ajouté met son adresse à jour au lieu de le refuser.
+
 ## 1.10.1 — 2026-12-26
 
 - **Antigravity s'installe de nouveau.** Google a renommé le programme dans son archive (version 2.43.1), et la création du conteneur s'arrêtait juste après le téléchargement, sans explication. L'ancien et le nouveau nom sont acceptés, et si le programme reste introuvable, le journal dit pourquoi.
