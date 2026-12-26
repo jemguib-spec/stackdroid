@@ -3,6 +3,12 @@
 Les nouveautés de chaque version de StackDroid. L'app les affiche une fois après une mise à jour
 (**Réglages → Quoi de neuf**).
 
+## 1.17.0 — 2026-12-26
+
+- **La synchronisation est dans l'onglet Partage**, à côté de Wi-Fi et Internet : un bouton **Synchro** par app, son état juste en dessous, et vos appareils reliés sur la même page. Plus besoin d'ouvrir les outils avancés.
+- **Tout synchroniser** : toutes vos apps d'un coup avec l'autre appareil. Celles qui ne sont que là-bas arrivent ici, et si une app est déjà des deux côtés, StackDroid demande quelles données garder.
+- **Wi-Fi seulement, ou Wi-Fi et mobile**, au choix sur chaque appareil. Hors Wi-Fi, la synchronisation se met en pause et reprend toute seule. Si vous démarrez une app ouverte sur l'autre appareil, vous choisissez : utiliser le réseau mobile cette fois, ou ouvrir la dernière copie.
+
 ## 1.14.0 — 2026-12-26
 
 - **L'avancement s'affiche en pourcentage à la création d'une app**, dans la liste et dans sa fiche : téléchargement et extraction de l'image, étapes du Dockerfile, récupération du code, paquets npm. Une stack affiche l'avancement de l'ensemble et de chaque service.

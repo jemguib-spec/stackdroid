@@ -13,6 +13,7 @@ import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
 import android.os.BatteryManager
 import android.os.Build
@@ -53,6 +54,7 @@ class NodeService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
     private var netCallback: ConnectivityManager.NetworkCallback? = null
+    private var defaultCallback: ConnectivityManager.NetworkCallback? = null
     private var batteryReceiver: BroadcastReceiver? = null
     private var watcher: Watcher? = null
 
@@ -174,6 +176,7 @@ class NodeService : Service() {
             wakeLock?.let { if (it.isHeld) it.release() }
             wifiLock?.let { if (it.isHeld) it.release() }
             netCallback?.let { runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) } }
+            defaultCallback?.let { runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) } }
             batteryReceiver?.let { runCatching { unregisterReceiver(it) } }
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -243,6 +246,34 @@ class NodeService : Service() {
             netCallback = cb
         }
         writeIps(cm)
+        // Wi-Fi ou réseau mobile, pour la synchronisation « Wi-Fi seulement » (src/net-type.js)
+        val def = object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) = writeNet(caps)
+            override fun onLost(network: Network) = writeNet(null)
+        }
+        runCatching {
+            cm.registerDefaultNetworkCallback(def)
+            defaultCallback = def
+        }
+        if (cm.activeNetwork == null) writeNet(null)
+    }
+
+    private var lastNet: String? = null
+    @Synchronized private fun writeNet(caps: NetworkCapabilities?) {
+        val type = when {
+            caps == null -> "none"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "wifi"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "mobile"
+            else -> "unknown" // VPN qui ne dit pas ce qu'il utilise
+        }
+        if (type == lastNet) return
+        runCatching {
+            val f = File(NodeRuntime.homeDir(this), "net.json")
+            f.parentFile?.mkdirs()
+            val tmp = File(f.parentFile, "net.json.tmp")
+            tmp.writeText(JSONObject().put("type", type).toString())
+            if (tmp.renameTo(f)) lastNet = type
+        }
     }
 
     @Suppress("DEPRECATION")
