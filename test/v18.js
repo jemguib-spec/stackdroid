@@ -111,6 +111,9 @@ volumes: { uploads: {}, dbdata: {} }
   assert.ok(/^[a-z2-9]{8}$/.test(ag.env.VNC_PASSWORD) && !ag.secrets.VNC_PASSWORD && ag.port === 6080 && catalog.plan('antigravity').env.VNC_PASSWORD !== ag.env.VNC_PASSWORD);
   const agDf = fs.readFileSync(path.join(catalog.BUILDS, 'antigravity', 'Dockerfile'), 'utf8');
   assert.ok(agDf.includes('storage.googleapis.com/antigravity-public/antigravity-hub/'));
+  // programme renommé par Google (antigravity → antigravity-app, 2.43.1) : les deux noms acceptés, lancé par le lien
+  assert.ok(agDf.includes('for b in antigravity antigravity-app;') && agDf.includes('ln -sf "$bin" /usr/local/bin/antigravity'));
+  assert.ok(fs.readFileSync(path.join(catalog.BUILDS, 'antigravity', 'app.sh'), 'utf8').includes('exec /usr/local/bin/antigravity '));
   assert.ok(list.find((x) => x.id === 'antigravity').built && !list.find((x) => x.id === 'antigravity').build && !list.some((x) => x.buildArgs));
   // bureau à la taille de l'écran (app ou noVNC), interface à l'échelle SCALE, page noVNC nette
   assert.strictEqual(ag.env.SCALE, '2');
