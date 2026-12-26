@@ -27,7 +27,7 @@ const FILE = path.join(HOME, 'sync.json');
 const TICK = Number(process.env.DROIDNODE_SYNC_MS) || 4000;
 const SEEN_MS = TICK * 4;          // au-delà, l'autre appareil est considéré comme injoignable
 const CONTACT_MS = TICK * 2;       // attente d'un signe de vie avant de démarrer sur les données locales
-const TAKE_MS = Number(process.env.DROIDNODE_SYNC_TAKE_MS) || 90000;
+const OPEN_MS = Number(process.env.DROIDNODE_SYNC_OPEN_MS) || 15000; // au-delà, l'interface n'attend plus : l'app s'ouvrira toute seule
 const OP_WAIT = 20000;             // une opération longue répond « en cours » et se poursuit
 const BATCH = 4 * 1024 * 1024;
 const DEPS_RE = /(^|\/)(package(-lock)?\.json|requirements\.txt|pyproject\.toml|composer\.(json|lock)|Gemfile(\.lock)?|go\.(mod|sum)|Cargo\.(toml|lock)|pom\.xml)$/;
@@ -61,7 +61,7 @@ class Sync {
     const settled = ['conflict', 'installing', 'error'].includes(t.state);
     return {
       key, peer: this.peer(r), device: r.device || null, link: devices.linkState(r.device || t.device), holder: r.holder, state: online || settled ? t.state : 'offline', progress: t.progress || null, error: t.error || null, warn: t.warn || null,
-      conflict: t.conflict || null, last: r.last || null, onConflict: r.onConflict || 'ask', outside: this.unit(key).outside(), kept: this.unit(key).kept(), peerRunning: !!t.peerRunning,
+      conflict: t.conflict || null, last: r.last || null, onConflict: r.onConflict || 'ask', outside: this.unit(key).outside(), kept: this.unit(key).kept(), peerRunning: !!t.peerRunning, opening: !!t.want,
     };
   }
   list() { return Object.keys(this.recs).map((k) => this.view(k)); }
@@ -116,13 +116,17 @@ class Sync {
   }
   async waitFor(fn, ms) { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (fn()) return true; await sleep(100); } return !!fn(); }
 
-  /** Démarrage demandé à la main ici : l'app est fermée là-bas, ses dernières données arrivent, elle est à nous. */
+  /**
+   * Démarrage demandé à la main ici : l'app est fermée là-bas, ses dernières données arrivent, elle est à nous.
+   * Si c'est long (première copie), rend { pending, message } : l'app s'ouvrira ici toute seule ensuite.
+   */
   async acquire(key) {
     const r = this.recs[key]; if (!r) return;
     const t = this.live(key);
-    if (!(await this.waitFor(() => t.state !== 'installing', CONTACT_MS))) throw err('Première copie en cours : encore un instant', 409);
     if (t.conflict) throw err('Les données ont changé sur les deux appareils : choisissez d’abord lesquelles garder (Réglages → Synchronisation)', 409);
     if (r.holder === 'me' && Date.now() - t.seen < SEEN_MS && !t.peerRunning) return;
+    // première copie pas finie, et ce sont nos données qui partent : rien à attendre
+    if (r.role === 'driver' && !r.base && r.from !== 'peer' && r.holder === 'me') return;
     if (r.role === 'driver') {
       try { await this.exclusive(key, () => this.handoff(key, 'me')); return; } catch (e) {
         if (e.code !== 'OFFLINE') throw e;
@@ -131,14 +135,18 @@ class Sync {
       if (r.holder === 'me' && !t.peerRunning) return;
       t.want = Date.now(); t.waiting = true;
       // le pilote donne signe de vie pendant tout le passage : silence prolongé = il a disparu
-      const ok = await this.waitFor(() => !t.want || !this.recs[key] || t.conflict || Date.now() - t.seen > SEEN_MS, TAKE_MS) && !t.want;
+      const ok = await this.waitFor(() => !t.want || !this.recs[key] || t.conflict || Date.now() - t.seen > SEEN_MS, OPEN_MS) && !t.want;
       t.waiting = false;
       if (t.wantError) { const m = t.wantError; t.wantError = null; throw err(m, 409); }
       if (t.conflict) { t.want = 0; throw err('Les données ont changé sur les deux appareils : choisissez d’abord lesquelles garder (Réglages → Synchronisation)', 409); }
       if (ok) return;
-      if (Date.now() - t.seen < SEEN_MS) throw err(`Les données arrivent encore de ${this.peer(r)} : l’app démarrera toute seule à la fin`, 409);
+      if (Date.now() - t.seen < SEEN_MS) {
+        for (const n of this.unit(key).members()) bus.changed(n);
+        return { pending: true, message: `Les données arrivent de ${this.peer(r)}${t.progress ? ` (${t.progress})` : ''}. L’app s’ouvrira ici toute seule à la fin, et se fermera là-bas.` };
+      }
       t.want = 0;
     }
+    if (!r.base && (r.role === 'guest' ? r.empty : r.from === 'peer')) throw err(`Les données ne sont pas encore toutes arrivées, et ${this.peer(r)} est injoignable : ouvrez StackDroid là-bas`, 409);
     // autre appareil injoignable : on travaille sur la dernière copie, la suite se règle au retour du contact
     this.say(key, `${this.peer(r)} est injoignable : démarrage avec les données ${r.last ? `du ${new Date(r.last).toLocaleString('fr-FR')}` : 'locales'}`);
     r.holder = 'me'; this.save();
@@ -163,7 +171,7 @@ class Sync {
 
   async op(key, op, a = {}) {
     const u = this.unit(key); const r = this.get(key); const t = this.live(key);
-    if (op === 'ping') return {};
+    if (op === 'ping') return { want: !!t.want };
     if (op === 'state') return this.state(key, a);
     if (op === 'manifest') return u.exclusive(() => u.scan({ fresh: true }));
     if (op === 'missing') return { missing: u.missing(a.manifest) };
@@ -182,7 +190,7 @@ class Sync {
       r.applied = { from: a.manifest.hash, to: res.hash }; r.last = new Date().toISOString();
       const app = u.kind === 'app' && this.manager.apps[u.name];
       if (app && !app.container && res.changed.some((p) => DEPS_RE.test(p) || (app.build && CODE_RE.test(p)))) r.setup = true;
-      this.save(); this.manager.sqliteCache = {};
+      delete r.empty; this.save(); this.manager.sqliteCache = {};
       return { hash: res.hash };
     });
   }
@@ -192,13 +200,16 @@ class Sync {
     const r = this.recs[key];
     if (!r || r.role !== 'guest' || r.id !== id) throw err('Synchronisation arrêtée sur l’autre appareil', 410, 'GONE');
     if (!OPS.includes(op) || typeof ticket !== 'string') throw err('Opération inconnue');
-    const t = this.live(key); t.seen = Date.now(); if (from) t.device = from;
+    const t = this.live(key);
+    // demande d'ouverture restée sans nouvelles de l'autre : oubliée, l'app ne doit pas s'ouvrir des heures après
+    if (t.want && !t.waiting && Date.now() - t.seen > Math.max(120000, SEEN_MS)) t.want = 0;
+    t.seen = Date.now(); if (from) t.device = from;
     if (status) {
       const { conflict, resolved, wantError, onConflict, peerRunning, ...s } = status;
       if (conflict && !t.conflict) this.alert(key);
       t.conflict = conflict ? { me: conflict.peer, peer: conflict.me } : null; t.peerRunning = !!peerRunning;
       if (resolved) t.resolve = null;
-      if (wantError && t.want) { t.want = 0; if (t.waiting) t.wantError = wantError; }
+      if (wantError && t.want) { t.want = 0; if (t.waiting) t.wantError = wantError; else { this.say(key, `Ouverture ici impossible : ${wantError}`); bus.emitEvent('sync-open', this.unit(key).members()[0], `« ${this.unit(key).name} » n’a pas pu s’ouvrir ici : ${wantError}`, { level: 'warn', notify: true }); } }
       if (onConflict) r.onConflict = onConflict;
       this.set(key, { state: s.state, progress: s.progress || null, error: s.error || null, warn: s.warn || null });
     }
@@ -225,7 +236,7 @@ class Sync {
     if (!had && from === 'peer') throw err('Cette app n’est pas installée sur l’autre appareil', 409);
     if (!had && u.kind === 'app' && this.manager.apps[u.name]) throw err('Nom déjà pris sur l’autre appareil', 409);
     if (had && u.kind === 'app' && !!this.manager.apps[u.name].container !== !!conf.app.container) throw err(`Une autre app s’appelle déjà « ${u.name} » sur l’autre appareil`, 409);
-    this.recs[key] = { role: 'guest', id, peerName: String(peerName || 'l’autre appareil').slice(0, 40), holder: 'peer', onConflict: onConflict === 'newest' ? 'newest' : 'ask', createdAt: new Date().toISOString() };
+    this.recs[key] = { role: 'guest', id, peerName: String(peerName || 'l’autre appareil').slice(0, 40), holder: 'peer', onConflict: onConflict === 'newest' ? 'newest' : 'ask', ...(had ? {} : { empty: true }), createdAt: new Date().toISOString() };
     this.save();
     const t = this.rt[key] = { state: 'installing', seen: Date.now() };
     if (!had) {
@@ -291,7 +302,8 @@ class Sync {
       put: (b) => net(() => devices.raw(r.device, 'POST', `${p}/chunks/put?id=${r.id}`, b)),
     };
   }
-  status(key) { const t = this.live(key); const r = this.get(key); const s = { state: t.state, progress: t.progress, error: t.error, warn: t.warn, conflict: t.conflict || null, onConflict: r.onConflict, peerRunning: this.running(key) }; if (t.resolved) { s.resolved = true; t.resolved = false; } if (t.wantError) { s.wantError = t.wantError; t.wantError = null; } return s; }
+  /** once : joint aussi les nouvelles à ne donner qu'une fois (réponse à une demande). */
+  status(key, once = true) { const t = this.live(key); const r = this.get(key); const s = { state: t.state, progress: t.progress, error: t.error, warn: t.warn, conflict: t.conflict || null, onConflict: r.onConflict, peerRunning: this.running(key) }; if (!once) return s; if (t.resolved) { s.resolved = true; t.resolved = false; } if (t.wantError) { s.wantError = t.wantError; t.wantError = null; } return s; }
   exclusive(key, fn) { const t = this.live(key); const p = (t.lock || Promise.resolve()).then(async () => { t.syncing = true; try { return await fn(); } finally { t.syncing = false; } }); t.lock = p.catch(() => {}); return p; }
 
   /** Envoie les données de src vers dst (seulement ce qui manque), puis les met en place d'un coup. */
@@ -410,7 +422,7 @@ class Sync {
     if (!this.ready(key, first.L, first.R)) throw err('Installation ou mise à jour en cours sur l’autre appareil', 409);
     const from = to === 'me' ? first.peer : first.me; const F = to === 'me' ? first.R : first.L;
     const wasRunning = F.running;
-    const beat = setInterval(() => { this.side(key, 'peer').call('ping', {}).catch(() => {}); }, TICK);
+    const beat = setInterval(() => { this.side(key, 'peer', { status: this.status(key, false) }).call('ping', {}).catch(() => {}); }, TICK);
     try {
       this.set(key, { state: 'syncing', error: null });
       if (wasRunning) await from.call('stop', { why: `Reprise sur ${to === 'me' ? devices.selfName() : this.peer(r)}` });
@@ -434,6 +446,11 @@ class Sync {
   async tick(key) {
     const r = this.recs[key]; if (!r || r.role !== 'driver') return;
     const t = this.live(key);
+    // une étape peut durer (gros fichiers) : l'autre appareil suit l'avancement, et peut demander l'app entre-temps
+    const beat = setInterval(() => {
+      if (Date.now() - t.seen > SEEN_MS) return;
+      this.side(key, 'peer', { status: this.status(key, false) }).call('ping', {}).then((v) => { if (v.want) t.again = true; }).catch(() => {});
+    }, TICK);
     try {
       if (!devices.has(r.device)) throw err('L’autre appareil a été retiré de la liste : ajoutez-le à nouveau, ou arrêtez la synchronisation');
       const { me, peer, L, R } = await this.contact(key, {});
@@ -469,7 +486,7 @@ class Sync {
       if (e.code === 'CONFLICT') { this.set(key, { state: 'conflict', progress: null }); return; }
       this.set(key, { state: e.code === 'OFFLINE' ? 'offline' : 'error', error: e.code === 'OFFLINE' ? null : e.message, progress: null });
       if (e.code !== 'OFFLINE') { t.next = Date.now() + TICK * 6; if (t.logged !== e.message) log.warn('synchro', `${key} : ${e.message}`); t.logged = e.message; }
-    }
+    } finally { clearInterval(beat); }
   }
   loop(key) {
     const t = this.live(key); clearTimeout(t.timer);
@@ -525,7 +542,7 @@ class Sync {
   /** Remet en place des données mises de côté (elles partent ensuite vers l'autre appareil). */
   async restore(key, id) {
     const u = this.unit(key); const was = this.running(key);
-    await this.acquire(key);
+    const wait = await this.acquire(key); if (wait) { this.live(key).want = 0; throw err('Des données arrivent encore de l’autre appareil : réessayez à la fin', 409); }
     await this.exclusive(key, async () => { await this.stopUnit(key, 'Reprise de données mises de côté'); await u.exclusive(() => u.restoreKept(id)); });
     if (was) await this.startUnit(key);
     if (this.recs[key].role === 'driver') this.kick(key);

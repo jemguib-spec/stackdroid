@@ -676,7 +676,7 @@ async function launchApp(n) {
   try {
     if (a.status !== 'running' && a.status !== 'restarting') {
       toast(`Démarrage de ${n}…`);
-      try { await api('POST', `/api/apps/${enc(n)}/start`); } catch (e) { toast(e.message, true); openApp(n, 'logs'); return; }
+      try { const r = await api('POST', `/api/apps/${enc(n)}/start`); if (r && r.pending) { toast(r.message); return; } } catch (e) { toast(e.message, true); openApp(n, 'logs'); return; }
     }
     const t0 = Date.now(); let said = 0;
     while (Date.now() - t0 < 300000) { // une grosse app (conteneur) peut mettre quelques minutes
@@ -704,7 +704,7 @@ async function launchApp(n) {
 async function act(btn, fn, ok) {
   const html = btn && btn.innerHTML;
   if (btn) { btn.disabled = true; btn.innerHTML = ic('loader', 'spin'); }
-  try { const r = await fn(); if (ok) toast(typeof ok === 'function' ? ok(r) : ok); refresh(); return r ?? true; }
+  try { const r = await fn(); if (r && r.pending && r.message) { toast(r.message); clearTimeout(toast.t); toast.t = setTimeout(() => { $('#toast').className = 'toast'; }, 6000); } else if (ok) toast(typeof ok === 'function' ? ok(r) : ok); refresh(); return r ?? true; }
   catch (e) { toast(e.message, true); return null; }
   finally { if (btn && btn.isConnected) { btn.disabled = false; btn.innerHTML = html; } }
 }
@@ -964,7 +964,9 @@ dlg.addEventListener('close', () => { if (dlg.open) return; $('#dlgB').replaceCh
 
 /** État affiché sous le nom de l'app : opération en cours, sinon état réel (même logique que la liste). */
 const appState = (a) => (a.busy ? a.busy + '…' : a.installError ? (a.container ? 'création échouée' : 'installation échouée')
-  : a.sync && a.sync.conflict ? 'données à choisir' : a.sync && a.sync.holder === 'peer' && a.status === 'stopped' ? `${a.sync.peerRunning ? 'ouverte sur' : 'synchronisée avec'} ${a.sync.peer}`
+  : a.sync && a.sync.conflict ? 'données à choisir' : a.sync && a.sync.opening ? 's’ouvrira ici après la copie'
+  : a.sync && !a.sync.last && a.sync.holder === 'peer' && ['syncing', 'installing'].includes(a.sync.state) && a.status === 'stopped' ? 'première copie en cours'
+  : a.sync && a.sync.holder === 'peer' && a.status === 'stopped' ? `${a.sync.peerRunning ? 'ouverte sur' : 'synchronisée avec'} ${a.sync.peer}`
   : a.health && a.health.ok === false ? 'ne répond pas' : STATUS[a.status] || a.status);
 const appSub = (a) => `${appState(a)}${origin(a) ? ` · ${origin(a)}` : ''}`;
 /** Fiche d'app ouverte : redessinée à chaque changement d'état (flux /api/stream), pas figée à l'ouverture. */

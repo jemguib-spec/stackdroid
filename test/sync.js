@@ -24,9 +24,9 @@ function device(name, port) {
       const r = await fetch(`http://127.0.0.1:${port}${p}`, { method, headers: { Authorization: `Bearer tok-${name}` }, body: body && JSON.stringify(body) });
       const j = await r.json(); if (!r.ok) throw new Error(j.error); return j;
     },
-    async up() {
+    async up(env = {}) {
       const out = fs.openSync(path.join(tmp, `${name}.log`), 'a');
-      d.p = spawn(process.execPath, [path.join(__dirname, '..', 'src', 'server.js')], { env: { ...process.env, DROIDNODE_HOME: home, DROIDNODE_SYNC_MS: '300', DROIDNODE_LINK_CHECK_MS: '1500', DROIDNODE_PG_PORT: String(port + 7), DROIDNODE_HOOKS_PORT: String(port + 8) }, stdio: ['ignore', out, out] });
+      d.p = spawn(process.execPath, [path.join(__dirname, '..', 'src', 'server.js')], { env: { ...process.env, DROIDNODE_HOME: home, DROIDNODE_SYNC_MS: '300', DROIDNODE_LINK_CHECK_MS: '1500', DROIDNODE_PG_PORT: String(port + 7), DROIDNODE_HOOKS_PORT: String(port + 8), ...env }, stdio: ['ignore', out, out] });
       await until(`${name} démarré`, () => d.api('GET', '/api/info'));
     },
     async down(sig = 'SIGTERM') { const p = d.p; await new Promise((r) => { p.once('exit', r); p.kill(sig); }); },
@@ -216,6 +216,19 @@ async function daemons() {
     // (même machine : T récupère comme « orphelin » le processus de P, d'où le « restarting » possible)
     await T.start(); assert.ok(['running', 'restarting'].includes((await P.app()).status)); assert.strictEqual(await P.sync(), null);
     ok('synchronisation arrêtée d’un côté : chaque appareil garde sa copie, indépendante');
+
+    // ---------- app demandée avant la fin de la première copie ----------
+    const busy = path.join(tmp, 'src2'); fs.mkdirSync(busy);
+    fs.writeFileSync(path.join(busy, 'package.json'), '{"name":"ecrit","scripts":{"start":"node s.js"}}');
+    fs.writeFileSync(path.join(busy, 's.js'), "setInterval(() => require('fs').appendFileSync('journal', 'x'), 20); require('http').createServer((q, r) => r.end('ok')).listen(process.env.PORT);");
+    await T.api('POST', '/api/apps', { name: 'ecrit', dir: busy, port: 18783, start: true }); await until('écrit', () => fs.existsSync(path.join(busy, 'journal')));
+    await T.api('POST', '/api/sync', { key: 'app:ecrit', link: P.link }); await until('installée', async () => (await P.app('ecrit')).port === 18783); await P.api('PATCH', '/api/apps/ecrit', { port: 18784 });
+    await T.down(); await assert.rejects(P.start('ecrit'), /pas encore toutes arrivées/);
+    await P.down(); await P.up({ DROIDNODE_SYNC_OPEN_MS: '1' }); await T.up(); await T.start('ecrit'); await until('contact', async () => (await P.sync('ecrit')).peerRunning);
+    const wait = await P.start('ecrit'); assert.ok(wait.pending); assert.match(wait.message, /toute seule/); const size = fs.statSync(path.join(busy, 'journal')).size;
+    await until('ouverte ici toute seule', async () => (await P.app('ecrit')).status === 'running' && (await T.app('ecrit')).status === 'stopped' && !(await P.sync('ecrit')).opening);
+    assert.ok(fs.statSync(P.file('journal', 'ecrit')).size >= size);
+    ok('ouverte avant la fin de la première copie : fermée là-bas, données complètes, démarrée ici toute seule');
   } catch (e) {
     for (const d of [T, P]) { try { console.error(`--- ${d.name}\n${fs.readFileSync(path.join(d.home, 'logs', '_daemon.log'), 'utf8').slice(-3500)}`); console.error(JSON.stringify(await d.sync())); } catch (_) { /* arrêté */ } }
     throw e;
