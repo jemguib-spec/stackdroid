@@ -522,7 +522,7 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
       <p class="hint err" id="tokMsg"></p>
     </div>
   </div>
-  <div id="pgApps"><div id="appsBar"></div><div id="apps"></div></div>
+  <div id="pgApps"><div id="appsTip"></div><div id="appsBar"></div><div id="apps"></div></div>
   <div id="pgShare" hidden></div>
   <div id="pgSettings" hidden></div>
 </main>
@@ -897,8 +897,23 @@ function patchPct(el, html) {
   cur.forEach((x, i) => { if (x.tagName === 'I') x.style.width = next[i].style.width; else if (x.innerHTML !== next[i].innerHTML) x.innerHTML = next[i].innerHTML; });
 }
 const rows = new Map(); // nom → html affiché : seules les lignes qui changent sont redessinées
+/** Rien n'est sauvegardé en entier : proposé une fois, sur la première page. */
+function drawTip() {
+  const el = $('#appsTip'); const k = info.backup; let no = null; try { no = localStorage.getItem('dn_backup_tip'); } catch (_) {}
+  const want = !!(apps.length && k && !k.auto && !k.last && !no);
+  if (want === !!el.firstChild) return;
+  el.innerHTML = want ? `<div class="card"><h3>${ic('archive')}Vos apps ne sont pas sauvegardées</h3>
+    <p>StackDroid peut tout copier chaque semaine, la nuit, quand l’appareil est en charge.</p>
+    <div class="actions"><button class="btn sm primary" data-t="on">Activer</button><button class="btn sm" data-t="more">En savoir plus</button><button class="btn sm ghost" data-t="no">Plus tard</button></div></div>` : '';
+}
+$('#appsTip').onclick = (e) => {
+  const t = e.target.closest('[data-t]'); if (!t) return;
+  if (t.dataset.t === 'on') act(t, () => api('PUT', '/api/backups/auto', { on: true }), 'Sauvegarde de chaque semaine activée').then((r) => { if (r) { info.backup.auto = true; drawTip(); openBackups(); } });
+  else if (t.dataset.t === 'more') openBackups();
+  else { try { localStorage.setItem('dn_backup_tip', '1'); } catch (_) {} $('#appsTip').innerHTML = ''; toast('À retrouver dans Réglages, tout en haut'); }
+};
 function drawApps() {
-  const el = $('#apps');
+  const el = $('#apps'); drawTip();
   if (!apps.length) {
     if (el.dataset.empty) return; // déjà affiché : pas de nouvelle animation
     el.dataset.empty = 1; rows.clear(); el.dataset.list = '';
@@ -2976,13 +2991,14 @@ function sharePage() {
 function settingsPage() {
   const gh = github(); const theme = document.documentElement.dataset.theme || 'auto'; const n = (f) => String(apps.filter(f).length || '');
   const bat = !!(APP && APP.isBatteryOptimized && APP.isBatteryOptimized());
+  const k = info.backup || {};
   return `<h1 class="pt">Réglages</h1>
+    <div class="list">${rowb('backups', 'archive', 'Sauvegardes', k.problem ? '<span style="color:var(--warn)">La dernière a un problème : à vérifier</span>' : k.last ? `Dernière complète : ${new Date(k.last).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}` : k.auto ? 'La première se fera une prochaine nuit' : 'Vos apps ne sont pas encore sauvegardées en entier', info.backup ? (k.auto ? 'chaque semaine' : 'à activer') : '')}</div>
     ${APP ? `<div class="section">Téléphone</div><div class="card" style="padding:14px 16px">
       ${bat ? `<div class="row" style="margin-bottom:14px"><div class="grow"><b style="font-weight:500">Rester actif écran éteint</b><div class="hint" style="margin:0;color:var(--warn)">Android peut couper vos apps en veille</div></div><button class="btn sm primary" id="mBat">Autoriser</button></div>` : ''}
       <label class="check" style="margin:0"><span class="grow">Démarrer avec le téléphone</span><input type="checkbox" class="switch" id="mBoot" ${APP.isBootEnabled() ? 'checked' : ''}></label></div>` : ''}
     <div class="section">Général</div>
-    <div class="list">${rowb('backups', 'archive', 'Sauvegardes', 'Tout retrouver, ou changer de téléphone')}
-      ${rowb('alerts', 'bell', 'Alertes', 'Être prévenu si une app plante')}
+    <div class="list">${rowb('alerts', 'bell', 'Alertes', 'Être prévenu si une app plante')}
       ${rowb('git', 'key', 'Comptes Git', 'Accéder à vos dépôts privés', gh ? gh.login : gitState.accounts.length ? gitState.accounts[0].host : 'non connecté')}
       ${rowb('ai', 'zap', 'Assistant IA', 'Explique les plantages et propose une correction', info.ai ? 'prêt' : '')}
       ${rowb('power', 'zap', 'Batterie', 'Mettre des apps en pause quand elle baisse', info.battery ? `${info.battery.level} %` : '')}
@@ -3015,7 +3031,9 @@ function show(v) {
   view = v; $('#pgApps').hidden = v !== 'apps'; $('#pgShare').hidden = v !== 'share'; $('#pgSettings').hidden = v !== 'settings';
   nav.querySelectorAll('[data-v]').forEach((x) => { x.classList.toggle('on', x.dataset.v === v); if (x.dataset.v === v) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
   window.scrollTo(0, 0); drawPage();
+  if (v === 'settings') loadInfo();
 }
+const loadInfo = () => api('GET', '/api/info').then((i) => { info = i; drawPage(); drawTip(); }).catch(() => {});
 $('#pgShare').onclick = (e) => {
   const cp = e.target.closest('[data-cp]'); if (cp) { copy(cp.dataset.cp, 'Adresse copiée'); return; }
   const sh = e.target.closest('[data-sh]'); if (sh) { shareText('StackDroid', sh.dataset.sh); return; }
@@ -3318,6 +3336,36 @@ async function openBackups() {
         <button class="btn sm" data-j="back">Y revenir</button> <button class="btn sm" data-j="forget">L’effacer</button>` : ''}</div>`;
     return h;
   };
+  /** Sauvegarde de chaque semaine : interrupteur, réseau d'envoi, et où elle en est. */
+  const autoCard = (r) => {
+    const a = r.auto; const soon = !a.due || Date.parse(a.due) - Date.now() < 432e5;
+    let h = `<div class="card"><label class="check" style="margin:0"><span class="grow"><b>Tout sauvegarder chaque semaine</b></span><input type="checkbox" class="switch" id="aOn" ${a.on ? 'checked' : ''}></label>
+      <p style="margin:8px 0 0">La nuit, quand l’appareil est en charge. Les deux dernières sauvegardes sont gardées.</p>`;
+    if (!a.on) return `${h}</div>`;
+    h += `<p class="hint">${a.last ? `Dernière : ${esc(day(a.last.at))}, ${fmtSize(a.last.size)}. ` : ''}Prochaine : ${soon ? 'dès la prochaine nuit en charge' : `vers le ${esc(new Date(a.due).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }))}`}.</p>`;
+    if (a.last) h += warn(a.last.warnings);
+    if (a.error) h += `<p class="hint err">Non faite le ${esc(day(a.error.at))} : ${esc(a.error.message)}. Nouvel essai la nuit suivante.</p>`;
+    else if (a.late) h += '<p class="hint err">En retard : laissez l’appareil branché cette nuit.</p>';
+    if (!a.cloud) return `${h}<p class="hint">Elle reste sur cet appareil. Pour la retrouver même s’il est perdu, reliez votre NAS un peu plus bas (facultatif).</p></div>`;
+    h += `<label class="check" style="margin:12px 0 0"><span class="grow">L’envoyer aussi sur mon stockage</span><input type="checkbox" class="switch" id="aSend" ${a.send ? 'checked' : ''}></label>`;
+    if (a.send) {
+      h += `<div class="seg" id="aNet" style="display:flex;margin-top:8px">${[['wifi', 'Wi-Fi seulement'], ['any', 'Wi-Fi ou mobile']].map(([k, l]) => `<button data-n="${k}" class="${a.network === k ? 'on' : ''}" style="flex:1">${l}</button>`).join('')}</div>`;
+      if (a.network === 'any') h += '<p class="hint">Le fichier peut peser plusieurs Go : attention à votre forfait.</p>';
+      if (a.sending) h += '<p class="hint">Envoi en cours…</p>';
+      else if (a.waiting) h += `<p class="hint ${a.sendError ? 'err' : ''}">${a.sendError ? `Pas encore envoyée : ${esc(a.sendError)}. Nouvel essai automatique.` : a.network === 'wifi' ? 'Envoi dès que le Wi-Fi est là.' : 'Envoi dans quelques minutes.'}</p><button class="btn sm" id="aTry" style="margin-top:6px">Envoyer maintenant</button>`;
+      else if (a.sent) h += `<p class="hint">${ic('check')}Envoyée le ${esc(day(a.sent.at))}.</p>`;
+    }
+    return `${h}</div>`;
+  };
+  const drawAuto = (r) => {
+    const box = $('#bAuto', b); const h = autoCard(r); if (!box || box.last === h) return;
+    box.innerHTML = box.last = h;
+    const set = (el, body, msg) => act(el, () => api('PUT', '/api/backups/auto', body), msg).then((auto) => { box.last = null; if (auto) { if (info.backup) info.backup.auto = auto.on; drawPage(); drawTip(); drawAuto({ auto }); } else drawAuto(r); });
+    $('#aOn', box).onchange = (e) => set(e.target, { on: e.target.checked }, e.target.checked ? 'Sauvegarde de chaque semaine activée' : 'Sauvegarde de chaque semaine désactivée');
+    if ($('#aSend', box)) $('#aSend', box).onchange = (e) => set(e.target, { send: e.target.checked });
+    if ($('#aNet', box)) $('#aNet', box).onclick = (e) => { const x = e.target.closest('[data-n]'); if (x) set(x, { network: x.dataset.n }); };
+    if ($('#aTry', box)) $('#aTry', box).onclick = (e) => act(e.currentTarget, () => api('POST', '/api/backups/auto')).then((auto) => { if (auto) drawAuto({ auto }); });
+  };
   const bindJob = (r) => {
     const on = (k, fn) => { const x = $(`[data-j=${k}]`, b); if (x) x.onclick = fn; };
     on('cancel', (e) => act(e.currentTarget, () => api('DELETE', '/api/backups/job'), 'Annulation…'));
@@ -3330,18 +3378,20 @@ async function openBackups() {
     const box = $('#bJob', b); if (!box) return;
     const state = `${r.job ? r.job.state : ''}|${r.restored ? r.restored.at : ''}|${r.previous}`;
     if (state !== shown) { draw(); return; }
+    drawAuto(r);
     if (r.job && r.job.state === 'running') { const h = jobCard(r); if (h !== box.last) { box.innerHTML = box.last = h; bindJob(r); } }
   };
   const draw = async () => {
     let r; try { r = await api('GET', '/api/backups'); if (r.previous) b.prevSize = (await api('GET', '/api/backups/previous')).size; } catch (e) { b.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return; }
     shown = `${r.job ? r.job.state : ''}|${r.restored ? r.restored.at : ''}|${r.previous}`;
     const busy = r.job && r.job.state === 'running'; const last = r.backups.find((x) => x.full && !x.imported);
-    b.innerHTML = `<div id="bJob">${jobCard(r)}</div>
-      ${busy ? '' : `<div class="card"><h3>${ic('archive')}Tout sauvegarder</h3>
+    b.innerHTML = `<div id="bJob">${jobCard(r)}</div><div id="bAuto"></div>
+      ${busy ? '' : `<div class="card"><h3>${ic('archive')}Tout sauvegarder maintenant</h3>
         <p>Un seul fichier avec tout : apps et leurs fichiers, conteneurs et leurs données, stacks, bases, réglages, mots de passe et comptes. Sans limite de taille.</p>
         <p class="hint">Chaque app s’arrête le temps de sa copie, puis redémarre toute seule. Le fichier contient vos mots de passe : gardez-le en lieu sûr.${last ? ` Dernière : ${esc(day(last.at))}.` : ''}</p>
         ${r.cloud ? '<label class="check" style="margin:8px 0 0"><input type="checkbox" id="bOnl"><span class="grow">Envoyer aussi en ligne<span class="hint" style="display:block;margin:0">Le fichier peut peser plusieurs Go : préférez le Wi-Fi.</span></span></label>' : ''}
         <button class="btn primary block" id="bAll" style="margin-top:10px">Tout sauvegarder</button></div>`}
+      <div class="card"><h3>${ic('globe')}Copie sur mon NAS ou en ligne</h3><div id="bCloud"><p class="hint">…</p></div></div>
       <div class="card"><h3>${ic('restart')}Restaurer depuis un fichier</h3><p>Vous verrez son contenu avant de choisir quoi faire.</p>
         <button class="btn sm" id="bImp">Choisir un fichier .dnbackup</button><input type="file" id="bFile" accept=".dnbackup" hidden></div>
       <div class="section">Sur ce téléphone</div>
@@ -3350,12 +3400,11 @@ async function openBackups() {
           <div class="sub">${fmtSize(x.size)} · ${esc(x.file)}</div></div>
         <button class="btn sm" data-a="save">${APP ? 'Enregistrer' : 'Télécharger'}</button><button class="btn sm" data-a="restore">Restaurer</button><span class="grow"></span>
         <button class="icon" data-a="del" aria-label="Supprimer">${ic('trash')}</button></div>`).join('')}</div>` : '<p class="hint">Aucune sauvegarde pour l’instant.</p>'}
-      <details class="acc" style="margin-top:14px"><summary>Sauvegarde légère et envoi en ligne</summary><div>
+      <details class="acc" style="margin-top:14px"><summary>Sauvegarde légère</summary><div>
         <p>Chaque jour, StackDroid garde sur l’appareil une sauvegarde légère (7 gardées) : réglages, bases, et fichiers des apps sans Git ou volumes s’ils font moins de 25 Mo. Elle ne remplace pas la sauvegarde complète.</p>
         <label class="check" style="margin:4px 0 0"><input type="checkbox" id="bSec" checked><span class="grow">Inclure secrets, mots de passe et tokens</span></label>
-        <button class="btn sm" id="bNew" style="margin:10px 0 14px">Faire une sauvegarde légère</button>
-        <h3>${ic('globe')}En ligne (Nextcloud, S3…)</h3><div id="bCloud"><p class="hint">…</p></div></div></details>`;
-    bindJob(r);
+        <button class="btn sm" id="bNew" style="margin:10px 0 0">Faire une sauvegarde légère</button></div></details>`;
+    bindJob(r); drawAuto(r);
     if (!busy) $('#bAll', b).onclick = (e) => act(e.currentTarget, () => api('POST', '/api/backups', { full: true, cloud: !!($('#bOnl', b) && $('#bOnl', b).checked) })).then((x) => { if (x) { b.scrollTop = 0; draw(); } });
     $('#bNew', b).onclick = (e) => act(e.currentTarget, () => api('POST', '/api/backups', { secrets: $('#bSec', b).checked }), (x) => `Sauvegarde légère créée (${fmtSize(x.size)})${x.cloud ? (x.cloud.sent ? ' · envoyée en ligne' : ` · non envoyée en ligne : ${x.cloud.error}`) : ''}${x.warnings && x.warnings.length ? ' · ' + x.warnings.join(' ; ') : ''}`).then((x) => { if (x) draw(); });
     $('#bImp', b).onclick = () => { if (APP && APP.importFile) APP.importFile(); else $('#bFile', b).click(); };
@@ -3874,13 +3923,14 @@ async function cloudCard(box) {
   const form = (x = {}) => `<form id="clF">
       <div class="seg" id="clT" style="display:flex;margin-bottom:8px"><button type="button" data-t="webdav" style="flex:1">WebDAV / Nextcloud</button><button type="button" data-t="s3" style="flex:1">S3 / R2 / B2</button></div>
       <div data-for="webdav"><input name="url" placeholder="https://cloud.exemple.fr/remote.php/dav/files/moi/" value="${esc(x.url || '')}" autocapitalize="off" spellcheck="false">
-        <div class="row" style="margin-top:8px;gap:8px"><input name="user" class="grow" placeholder="utilisateur" value="${esc(x.user || '')}" autocapitalize="off"><input name="password" class="grow" type="password" placeholder="mot de passe d’application" value="${esc(x.password || '')}" autocomplete="new-password"></div></div>
+        <div class="row" style="margin-top:8px;gap:8px"><input name="user" class="grow" placeholder="utilisateur" value="${esc(x.user || '')}" autocapitalize="off"><input name="password" class="grow" type="password" placeholder="mot de passe d’application" value="${esc(x.password || '')}" autocomplete="new-password"></div>
+        <p class="hint" style="margin:8px 0 0"><b>TrueNAS</b> : dans Apps, installez l’app <b>WebDAV</b>, créez-y un partage avec un mot de passe, puis mettez ici son adresse : http://adresse-du-nas:port/nom-du-partage</p></div>
       <div data-for="s3" hidden><input name="endpoint" placeholder="https://<compte>.r2.cloudflarestorage.com (vide : Amazon S3)" value="${esc(x.endpoint || '')}" autocapitalize="off" spellcheck="false">
         <div class="row" style="margin-top:8px;gap:8px"><input name="bucket" class="grow" placeholder="bucket" value="${esc(x.bucket || '')}" autocapitalize="off"><input name="region" style="width:120px" placeholder="région" value="${esc(x.region || '')}" autocapitalize="off"></div>
         <div class="row" style="margin-top:8px;gap:8px"><input name="accessKey" class="grow" placeholder="clé d’accès" value="${esc(x.accessKey || '')}" autocapitalize="off" spellcheck="false"><input name="secretKey" class="grow" type="password" placeholder="clé secrète" value="${esc(x.secretKey || '')}" autocomplete="new-password"></div></div>
       <label class="f">Phrase secrète de chiffrement (conseillée)</label><input name="passphrase" type="password" placeholder="8 caractères au moins — à ne pas perdre" value="${esc(x.passphrase || '')}" autocomplete="new-password">
       <p class="hint" style="margin-top:4px">Le stockage ne voit qu’un fichier chiffré. Sans cette phrase, impossible de restaurer : notez-la ailleurs.</p>
-      <div class="row" style="gap:8px;align-items:center"><label class="check grow" style="margin:0"><input type="checkbox" name="auto" ${x.auto !== false ? 'checked' : ''}><span>Envoyer la sauvegarde quotidienne</span></label><input name="keep" type="number" min="1" style="width:80px" value="${esc(x.keep || 14)}" title="Sauvegardes automatiques gardées en ligne"></div>
+      <div class="row" style="gap:8px;align-items:center"><label class="check grow" style="margin:0"><input type="checkbox" name="auto" ${x.auto !== false ? 'checked' : ''}><span>Envoyer aussi la sauvegarde légère de chaque jour</span></label><input name="keep" type="number" min="1" style="width:80px" value="${esc(x.keep || 14)}" title="Sauvegardes automatiques gardées en ligne"></div>
       <button class="btn primary block" style="margin-top:10px">Enregistrer et tester</button></form>`;
   const drawForm = (x) => {
     box.innerHTML = form(x);
@@ -3896,12 +3946,12 @@ async function cloudCard(box) {
     };
   };
   if (!c.configured) {
-    box.innerHTML = `<p>Envoyez chaque sauvegarde dans votre stockage en ligne : tout se retrouve même si le téléphone est perdu.</p><button class="btn sm" id="clSet">Configurer</button>`;
+    box.innerHTML = `<p>Facultatif. Vos sauvegardes sont copiées ailleurs (TrueNAS, Nextcloud, S3…) : tout se retrouve même si l’appareil est perdu.</p><button class="btn sm" id="clSet">Relier mon stockage</button>`;
     $('#clSet', box).onclick = () => drawForm({});
     return;
   }
   box.innerHTML = `<p>${esc(c.type === 'webdav' ? c.url : `${c.endpoint || 'Amazon S3'} · ${c.bucket}`)}${c.encrypted ? ` <span class="pill ok">${ic('lock')}chiffré</span>` : ' <span class="pill" style="color:var(--warn)">non chiffré</span>'}</p>
-    <p class="hint">${c.auto ? `Sauvegarde quotidienne envoyée (${esc(c.keep)} gardées en ligne).` : 'Envoi des sauvegardes manuelles seulement.'}${c.last ? ` Dernier envoi : ${esc(new Date(c.last.at).toLocaleString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }))} ${c.last.ok ? '✓' : `✗ ${esc(c.last.error)}`}` : ''}</p>
+    <p class="hint">${c.auto ? `Sauvegarde légère envoyée chaque jour (${esc(c.keep)} gardées).` : ''}${c.last ? ` Dernier envoi : ${esc(new Date(c.last.at).toLocaleString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }))} ${c.last.ok ? '✓' : `✗ ${esc(c.last.error)}`}` : ''}</p>
     <div class="actions"><button class="btn sm" id="clList">${ic('archive')}En ligne…</button><button class="btn sm ghost" id="clEdit">Modifier</button><button class="btn sm ghost" id="clOff">Déconnecter</button></div><div id="clFiles"></div>`;
   $('#clEdit', box).onclick = () => drawForm(c);
   $('#clOff', box).onclick = (e) => { if (confirm('Ne plus envoyer les sauvegardes en ligne ? (les fichiers déjà envoyés restent)')) act(e.currentTarget, () => api('DELETE', '/api/cloud'), 'Stockage déconnecté').then(() => cloudCard(box)); };
@@ -4216,7 +4266,7 @@ $('#tokIn').onkeydown = (e) => { if (e.key === 'Enter') $('#tokBtn').click(); };
 function boot() {
 refresh(); loadGit(); live();
 api('GET', '/api/info').then((i) => {
-  info = i; drawPage();
+  info = i; drawPage(); drawTip();
   // nouvelle version installée : on montre ses nouveautés une fois
   let seen = null; try { seen = localStorage.getItem('dn_seen_version'); localStorage.setItem('dn_seen_version', i.version); } catch (_) {}
   if (seen && seen !== i.version && !dlg.open) openWhatsNew();

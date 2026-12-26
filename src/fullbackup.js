@@ -184,12 +184,13 @@ class FullBackup {
   }
 
   // ---------- création ----------
-  create({ cloud = false } = {}) {
+  /** auto : début du nom d'une sauvegarde automatique (autobackup.js). */
+  create({ cloud = false, auto = null } = {}) {
     const busy = Object.keys(this.manager.apps).find((n) => this.manager.runtime(n).busy);
     if (busy) throw err(`« ${busy} » est en cours de modification (${this.manager.runtime(busy).busy}) : réessayez juste après`, 409);
-    return this.run('create', (job) => this.write(job, cloud));
+    return this.run('create', (job) => this.write(job, cloud, auto));
   }
-  async write(job, cloud) {
+  async write(job, cloud, auto = null) {
     const { postgres } = require('./postgres'); const log = require('./logger');
     const m = this.manager; m.save();
     const groups = this.groups(); const warnings = [];
@@ -211,7 +212,8 @@ class FullBackup {
     for (const p of parts) for await (const e of walk(p.base, p.rel, p.skip, () => {})) { if (e.st.isFile()) job.total += e.st.size; if (++i % 500 === 0) { this.check(job); await tick(); } }
 
     fs.mkdirSync(DIR, { recursive: true });
-    const createdAt = new Date().toISOString(); const file = `complete-${createdAt.replace(/:/g, '-').replace(/\..+$/, '')}.dnbackup`;
+    if (auto) { const s = fs.statfsSync(DIR); if (s.bavail * s.bsize < job.total) throw err(`pas assez de place (il faut ${go(job.total)} libres)`, 507); }
+    const createdAt = new Date().toISOString(); const file = `${auto || 'complete-'}${createdAt.replace(/:/g, '-').replace(/\..+$/, '')}.dnbackup`;
     const part = path.join(DIR, `.${file}.part`); const sql = path.join(HOME, 'tmp', `bases-${process.pid}`);
     const out = new Writer(part); const databases = [];
     const copy = async (p) => {
@@ -365,6 +367,8 @@ class FullBackup {
     if (!json(path.join(base, 'apps.json'), null) && Object.keys(info.apps).length) throw err('Fichier de sauvegarde invalide : liste des apps absente');
     if (clone) {
       for (const f of ['link.json', 'sync.json', 'sync']) rm(path.join(base, f));
+      const c = json(path.join(base, 'settings.json'), null); // sa propre sauvegarde automatique, avec son propre nom
+      if (c) { delete c.autoFull; delete c.autoFullState; writeJson(path.join(base, 'settings.json'), c); }
       const t = json(path.join(base, 'tunnels.json'), null);
       if (t) { for (const c of Object.values(t.tunnels || {})) c.enabled = false; writeJson(path.join(base, 'tunnels.json'), t); }
     }
