@@ -141,6 +141,8 @@ class Sync {
     }
     // autre appareil injoignable : on travaille sur la dernière copie, la suite se règle au retour du contact
     this.say(key, `${this.peer(r)} est injoignable : démarrage avec les données ${r.last ? `du ${new Date(r.last).toLocaleString('fr-FR')}` : 'locales'}`);
+    // son dernier signe de vie pouvait dire « app ouverte ici » : périmé, il bloquerait le démarrage (guard)
+    t.peerRunning = false;
     r.holder = 'me'; this.save();
   }
 

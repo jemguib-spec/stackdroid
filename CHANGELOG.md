@@ -16,6 +16,7 @@ Les nouveautés de chaque version de StackDroid. L'app les affiche une fois apr�
 
 - **Affichage corrigé dans « Nouveau conteneur »** : les noms de fichiers longs ne débordent plus de leurs cartes, les cartes occupent toute la largeur, la coche est alignée avec son texte et les textes ne touchent plus les cartes.
 - **Même nettoyage sur les autres écrans**, tablette et téléphone : flèche des listes, icônes des onglets, cases à cocher, titres décalés, marges des cartes et boutons sous les journaux.
+- **Synchronisation** : si l'autre appareil s'éteint pendant que l'app y est ouverte, elle démarre bien ici avec la dernière copie, au lieu d'être refusée (« Ouverte sur… »).
 
 ## 1.11.0 — 2026-12-26
 

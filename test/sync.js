@@ -150,7 +150,8 @@ async function daemons() {
     ok('ouvrir d’un côté ferme l’autre et reprend les toutes dernières données, dans les deux sens');
 
     // ---------- hors ligne ----------
-    await synced(); await T.down(); await P.start(); await has(P, ['un', 'deux', 'trois']); await notes(P, '/add?t=quatre');
+    // la tablette disparaît alors que son dernier signe de vie disait « app ouverte ici »
+    await synced(); await until('app vue ouverte sur la tablette', async () => (await P.sync()).peerRunning); await T.down(); await P.start(); await has(P, ['un', 'deux', 'trois']); await notes(P, '/add?t=quatre');
     await T.up(); await down(T); await synced(); await sleep(800); await alone(P, T);
     await T.start(); await has(T, ['un', 'deux', 'trois', 'quatre']); assert.strictEqual((await T.sync()).conflict, null);
     ok('utilisée pendant que l’autre était éteint : rattrapée au retour, le démarrage automatique ne la reprend pas');

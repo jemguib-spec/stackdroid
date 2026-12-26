@@ -158,7 +158,8 @@ jobs:
         run: |
           echo "versionCode $VERSION_CODE"
           chmod +x gradlew
-          ./gradlew --no-daemon assembleRelease
+          df -h . /tmp; free -m || true
+          ./gradlew --no-daemon --stacktrace assembleRelease
 
       - name: Renommage
         run: |
