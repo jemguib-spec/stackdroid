@@ -37,6 +37,8 @@ const sqlite = require('./sqlite');
 const { Proxy } = require('./proxy');
 const ai = require('./ai');
 const devices = require('./devices');
+const { Sync } = require('./sync');
+const link = require('./link');
 
 const cfg = loadConfig();
 const manager = new Manager();
@@ -70,6 +72,8 @@ const dbx = new DbExplorer({ url: (app) => postgres.url(app), ensure: (app) => m
 const stacks = new Stacks(manager);
 const backup = new Backup({ manager, network, tunnels, stacks, version: pkg.version });
 const power = new Power(manager);
+const sync = new Sync({ manager, stacks });
+scheduler.skip = (name) => sync.passive(name);
 const history = new History(manager);
 const statusPage = new StatusPage(manager, history);
 const proxy = new Proxy(httpTarget);
@@ -82,6 +86,7 @@ async function removeApp(name, withFiles) {
   for (const f of [() => network.forgetApp(name), () => tunnels.forgetApp(name), () => terminals.closeApp(name), () => scheduler.forgetApp(name)]) {
     try { await f(); } catch (e) { log.warn(name, `Suppression : ${e.message}`); }
   }
+  await sync.forgetApp(name).catch((e) => log.warn(name, `Suppression : ${e.message}`));
   if (manager.apps[name].webhook) await webhooks.disable(name).catch(() => {});
   const pc = settings.get('proxy', null);
   if (pc && (pc.routes || []).some((r) => r.app === name)) await proxy.update({ routes: pc.routes.filter((r) => r.app !== name) }).catch(() => {});
@@ -195,7 +200,7 @@ const routes = [
   // clé des flux en direct (voir authorized) : demandée avec le token, jamais l'inverse
   ['GET', /^\/api\/stream-key$/, async () => ({ key: streamKey() })],
   ['GET', /^\/api\/info$/, async () => ({
-    name: 'droidnode', version: pkg.version, port, android: !!process.env.DROIDNODE_ANDROID, node: process.version, pid: process.pid,
+    name: 'droidnode', version: pkg.version, device: devices.selfName(), ticket: link.ticket(), link: link.view(), port, android: !!process.env.DROIDNODE_ANDROID, node: process.version, pid: process.pid,
     uptime: Math.round(process.uptime()), platform: process.platform, apps: Object.keys(manager.apps).length,
     hooksPort: webhooks.port, cloudflared: tunnels.available(), postgres: postgres.available(), containers: containers.available(), terminal: terminals.available(), python: pyrt.python() ? pyrt.python().version : null, system: manager.stats.system(),
     battery: require('./power').battery(), ai: ai.view().configured, cloud: cloud.view().configured, stacks: Object.keys(stacks.stacks).length, devices: (settings.get('devices', []) || []).length,
@@ -235,8 +240,20 @@ const routes = [
   ['PUT', /^\/api\/stacks\/([^/]+)$/, async (m, b) => stacks.edit(m[1], { compose: b.compose, variables: b.variables || {}, removeApp })],
   ['POST', /^\/api\/stacks\/([^/]+)\/preview$/, async (m, b) => stacks.preview(m[1], { compose: b.compose, variables: b.variables || {} })],
   ['GET', /^\/api\/stacks\/([^/]+)$/, async (m) => stacks.view(m[1])],
-  ['POST', /^\/api\/stacks\/([^/]+)\/(start|stop|restart|update)$/, async (m, b) => stacks[m[2]](m[1], { force: !!(b && b.force), removeApp })],
-  ['DELETE', /^\/api\/stacks\/([^/]+)$/, async (m, b, url) => stacks.remove(m[1], { files: url.searchParams.get('files') === '1', removeApp })],
+  ['POST', /^\/api\/stacks\/([^/]+)\/(start|stop|restart|update)$/, async (m, b) => {
+    if (m[2] === 'start' || m[2] === 'restart') await sync.acquire(`stack:${m[1]}`);
+    return stacks[m[2]](m[1], { force: !!(b && b.force), removeApp });
+  }],
+  ['DELETE', /^\/api\/stacks\/([^/]+)$/, async (m, b, url) => { await sync.forgetStack(m[1]); return stacks.remove(m[1], { files: url.searchParams.get('files') === '1', removeApp }); }],
+  // --- synchronisation d'une app entre deux appareils (clé : app:<nom> ou stack:<nom>) ---
+  ['GET', /^\/api\/sync$/, async () => ({ device: devices.selfName(), devices: devices.names(), syncs: sync.list() })],
+  ['POST', /^\/api\/sync$/, async (m, b) => sync.create(b)],
+  ['POST', /^\/api\/sync\/accept$/, async (m, b) => sync.accept(b)],
+  ['POST', /^\/api\/sync\/units\/([^/]+)\/leave$/, async (m, b) => sync.leave(m[1], b.id)],
+  ['PATCH', /^\/api\/sync\/([^/]+)$/, async (m, b) => sync.settings(m[1], b)],
+  ['DELETE', /^\/api\/sync\/([^/]+)$/, async (m) => sync.remove(m[1])],
+  ['POST', /^\/api\/sync\/([^/]+)\/resolve$/, async (m, b) => sync.resolve(m[1], b.keep)],
+  ['POST', /^\/api\/sync\/([^/]+)\/restore$/, async (m, b) => sync.restore(m[1], String(b.id || ''))],
   // --- sauvegardes en ligne (WebDAV, S3) ---
   ['GET', /^\/api\/cloud$/, async () => ({ ...cloud.view(), last: cloud.last() })],
   ['PUT', /^\/api\/cloud$/, async (m, b) => cloud.update(b)],
@@ -262,6 +279,10 @@ const routes = [
   ['GET', /^\/api\/ai$/, async () => ai.view()],
   ['PUT', /^\/api\/ai$/, async (m, b) => ai.update(b)],
   // --- autres téléphones ---
+  // liaison directe chiffrée : lien de cet appareil, à coller sur l'autre
+  ['GET', /^\/api\/link$/, async () => link.view()],
+  ['POST', /^\/api\/link$/, async () => link.invite()],
+  ['DELETE', /^\/api\/link$/, async () => link.close()],
   ['GET', /^\/api\/devices$/, async () => ({ devices: await devices.list() })],
   ['POST', /^\/api\/devices$/, async (m, b) => devices.add(b)],
   ['PATCH', /^\/api\/devices\/([a-f0-9]+)$/, async (m, b) => devices.rename(m[1], b.name)],
@@ -403,9 +424,9 @@ const routes = [
   ['GET', /^\/api\/backups\/([^/]+)$/, async (m) => backup.preview(m[1])],
   ['DELETE', /^\/api\/backups\/([^/]+)$/, async (m) => { backup.remove(m[1]); return { ok: true }; }],
   ['POST', /^\/api\/backups\/([^/]+)\/restore$/, async (m, b) => backup.restore(m[1], { overwriteDatabases: !!b.overwriteDatabases })],
-  ['POST', /^\/api\/apps\/([^/]+)\/start$/, async (m) => { power.manualStart(m[1]); return manager.start(m[1]); }],
+  ['POST', /^\/api\/apps\/([^/]+)\/start$/, async (m) => { power.manualStart(m[1]); await sync.acquire(sync.keyOf(m[1])); return manager.start(m[1]); }],
   ['POST', /^\/api\/apps\/([^/]+)\/stop$/, async (m) => manager.stop(m[1])],
-  ['POST', /^\/api\/apps\/([^/]+)\/restart$/, async (m) => manager.restart(m[1])],
+  ['POST', /^\/api\/apps\/([^/]+)\/restart$/, async (m) => { await sync.acquire(sync.keyOf(m[1])); return manager.restart(m[1]); }],
   ['POST', /^\/api\/apps\/([^/]+)\/install$/, async (m) => { await manager.installDeps(m[1]); return { ok: true }; }],
   ['POST', /^\/api\/apps\/([^/]+)\/reinstall$/, async (m) => { await manager.reinstall(m[1]); return manager.view(m[1]); }],
   ['POST', /^\/api\/apps\/([^/]+)\/recreate$/, async (m) => { await manager.recreateContainer(m[1]); return manager.view(m[1]); }],
@@ -524,6 +545,15 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="${path.basename(file)}"`, 'Content-Length': fs.statSync(file).size, 'Cache-Control': 'no-store' });
       return fs.createReadStream(file).pipe(res);
     }
+    // synchronisation : inventaires (gros JSON) et morceaux de fichiers
+    mm = req.method === 'POST' && url.pathname.match(/^\/api\/sync\/units\/([^/]+)\/(op|chunks\/get|chunks\/put)$/);
+    if (mm) {
+      const key = decodeURIComponent(mm[1]); const buf = await readRaw(req, 64 * 1024 * 1024);
+      if (mm[2] === 'op') return send(res, 200, await sync.serve(key, JSON.parse(buf.toString('utf8'))));
+      const unit = sync.guest(key, url.searchParams.get('id'));
+      if (mm[2] === 'chunks/put') return send(res, 200, { received: await unit.putChunks(buf) });
+      return send(res, 200, await unit.getChunks(JSON.parse(buf.toString('utf8')).list), 'application/octet-stream');
+    }
     if (req.method === 'POST' && url.pathname === '/api/uploads') {
       const buf = await readRaw(req, 300 * 1024 * 1024);
       return send(res, 200, manager.saveUpload(buf, url.searchParams.get('name') || ''));
@@ -551,7 +581,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, backup.importBuffer(buf));
     }
   } catch (err) {
-    return send(res, err.status || 500, { error: err.message });
+    return send(res, err.status || 500, { error: err.message, ...(typeof err.code === 'string' ? { code: err.code } : {}) });
   }
 
   for (const [method, re, handler] of routes) {
@@ -614,6 +644,8 @@ async function shutdown(reason) {
   backup.stop();
   scheduler.stop();
   power.stop();
+  sync.stop();
+  link.stop();
   history.stop();
   await statusPage.close().catch(() => {});
   await proxy.close().catch(() => {});
@@ -653,6 +685,8 @@ server.once('listening', async () => {
   // une étape qui échoue (fichier abîmé, port pris…) n'empêche pas les suivantes
   const step = async (label, fn) => { try { await fn(); } catch (e) { log.error('démon', `Démarrage, ${label} : ${e.message}`); } };
   await step('webhooks', () => webhooks.listen());
+  await step('liaison directe', () => link.start(port));
+  await step('synchronisation', () => sync.start());
   await step('apps', () => manager.boot());
   await step('stacks', () => stacks.boot());
   // services des stacks : démarrés dans l'ordre de leurs dépendances (en arrière-plan)

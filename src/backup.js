@@ -48,6 +48,22 @@ function unpackDir(files, dir) {
   }
 }
 
+/** Réglages d'une app enregistrée → options de manager.add() pour la recréer (hors origine des fichiers). */
+function addOptions(name, c, stacks = null) {
+  const opts = {
+    name, branch: c.branch, script: c.script, build: c.build, port: c.port, env: c.env || {},
+    autostart: c.autostart, autorestart: c.autorestart !== false, autoUpdate: c.autoUpdate, healthPath: c.healthPath, start: false,
+    root: c.root, secrets: c.secrets, requiredSecrets: c.requiredSecrets,
+  };
+  if (c.container) {
+    Object.assign(opts, c.container.build ? { containerBuild: (c.catalog && require('./catalog').buildFor(c.catalog)) || c.container.build } : { image: c.container.ref });
+    Object.assign(opts, { cmd: c.container.cmd, entrypoint: c.container.entrypoint, user: c.container.user, volumes: c.container.volumes, port: c.container.mainPort,
+      workdir: c.container.workdir, aliases: c.container.aliases, hosts: c.container.hosts, catalog: c.catalog });
+    if (c.stack && stacks && stacks.stacks[c.stack]) Object.assign(opts, { stack: c.stack, service: c.service });
+  }
+  return opts;
+}
+
 class Backup {
   constructor({ manager, network, tunnels, stacks = null, version }) {
     Object.assign(this, { manager, network, tunnels, stacks, version });
@@ -204,17 +220,10 @@ class Backup {
     for (const t of todo) {
       if (t.dbOnly) { await restoreDb(t.name); continue; }
       const c = t.conf;
-      const opts = {
-        name: t.name, branch: c.branch, script: c.script, build: c.build, port: c.port, env: c.env || {},
-        autostart: c.autostart, autorestart: c.autorestart !== false, autoUpdate: c.autoUpdate, healthPath: c.healthPath, start: false,
-        root: c.root, secrets: c.secrets, requiredSecrets: c.requiredSecrets,
-      };
+      let opts;
       try {
+        opts = addOptions(t.name, c, this.stacks);
         if (c.container) {
-          Object.assign(opts, c.container.build ? { containerBuild: (c.catalog && require('./catalog').buildFor(c.catalog)) || c.container.build } : { image: c.container.ref });
-          Object.assign(opts, { cmd: c.container.cmd, entrypoint: c.container.entrypoint, user: c.container.user, volumes: c.container.volumes, port: c.container.mainPort,
-            workdir: c.container.workdir, aliases: c.container.aliases, hosts: c.container.hosts, catalog: c.catalog });
-          if (c.stack && this.stacks && this.stacks.stacks[c.stack]) Object.assign(opts, { stack: c.stack, service: c.service });
           if (fs.existsSync(path.join(APPS_DIR, t.name))) throw new Error(`le dossier ${path.join(APPS_DIR, t.name)} existe déjà`);
           // volumes remis en place avant la création : ils ne sont pas remplacés par ceux de l'image
           if (data.files[t.name]) unpackDir(data.files[t.name], path.join(APPS_DIR, t.name, 'volumes'));
@@ -277,4 +286,4 @@ class Backup {
   stop() { clearTimeout(this.timer); clearInterval(this.interval); }
 }
 
-module.exports = { Backup, DIR };
+module.exports = { Backup, DIR, addOptions, KEPT };

@@ -88,6 +88,12 @@ jobs:
             python3 scripts/termux-cloudflared.py "$1" "android/app/termux/$2/libcloudflared.so" \
               || echo "::warning::cloudflared indisponible pour $2 : APK sans accès Internet par tunnel"
           done
+          # dumbpipe / iroh (paquet Termux) : liaison chiffrée entre deux appareils. Facultatif aussi.
+          for a in "aarch64 arm64-v8a" "arm armeabi-v7a" "x86_64 x86_64"; do
+            set -- $a
+            python3 scripts/termux-dumbpipe.py "$1" "android/app/termux/$2/libdumbpipe.so" \
+              || echo "::warning::dumbpipe indisponible pour $2 : APK sans liaison directe entre appareils"
+          done
           ls -la android/app/termux/*
 
       - uses: actions/setup-java@v4

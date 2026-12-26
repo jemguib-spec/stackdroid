@@ -128,6 +128,7 @@ class Manager {
       inspector: app.inspect ? this.inspectorInfo(name) : null,
       sqlite: this.sqliteFiles(app),
       icon: !!this.iconFile(app),
+      sync: this.syncView ? this.syncView(name) : null,
     };
   }
   list() { return Object.keys(this.apps).sort().map((n) => this.view(n)); }
@@ -838,6 +839,8 @@ class Manager {
     const app = this.get(name);
     const rt = this.runtime(name);
     if (rt.child) return this.view(name);
+    // app synchronisée avec un autre appareil (sync.js) : une seule copie ouverte à la fois
+    if (this.guard) { await this.guard(name); if (rt.child) return this.view(name); }
     const missing = this.missingSecrets(app);
     if (missing.length) throw Object.assign(new Error(`Secret à fournir avant de démarrer : ${missing.join(', ')} (Réglages → Mots de passe et clés)`), { status: 400 });
     // app ajoutée avant la détection des sous-dossiers : son dossier de projet est cherché une fois
@@ -1907,7 +1910,7 @@ class Manager {
       this.scheduleAutoUpdate(name);
       this.scheduleSync(name);
       // les services d'une stack démarrent dans l'ordre de leurs dépendances (stacks.js)
-      if (this.apps[name].autostart && !this.apps[name].stack) await this.start(name).catch((e) => this.sys(name, `Autostart échoué : ${e.message}`));
+      if (this.apps[name].autostart && !this.apps[name].stack) await this.start(name).catch((e) => this.sys(name, e.code === 'ELSEWHERE' ? e.message : `Autostart échoué : ${e.message}`));
     }
   }
   async shutdown() {
