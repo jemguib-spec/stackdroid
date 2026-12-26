@@ -95,6 +95,25 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await p.click('#dlgX'); await p.waitForTimeout(300);
     console.log('✔ toutes les entrées de Partage, Réglages et Ajouter s\'ouvrent');
 
+    // ---------- affichage : chemins longs, tablette et téléphone ----------
+    const json = (o) => (r) => r.fulfill({ json: o });
+    await p.route('**/api/git/probe', json({ branches: ['main', 'dev'], defaultBranch: 'main' }));
+    await p.route('**/api/containers/git-scan', json({ commit: '7b2e5bc1234', branch: 'main', dockerfiles: [], composes: ['deploy/compose.ai.yaml', 'deploy/compose.contact.yaml'] }));
+    for (const [width, height] of [[1174, 751], [800, 1180], [390, 844], [340, 700]]) {
+      await p.setViewportSize({ width, height });
+      await p.evaluate(() => openAddContainer(null, { mode: 'git' })); await p.fill('#fCt [name=repo]', 'https://github.com/moi/projet.git'); await p.waitForSelector('#ctFiles .tpl');
+      const m = await p.evaluate(() => {
+        const box = (s) => document.querySelector(s).getBoundingClientRect(); const tpl = [...document.querySelectorAll('#ctFiles .tpl')];
+        const text = document.createRange(); text.selectNodeContents([...document.querySelector('#ctScan').childNodes].find((n) => n.nodeType === 3 && n.textContent.trim())); const t = text.getClientRects()[0]; const c = box('#ctScan svg');
+        return { over: tpl.some((x) => x.scrollWidth > x.clientWidth), free: box('#ctFiles').right - Math.max(...tpl.map((x) => x.getBoundingClientRect().right)), gap: box('#ctFiles').top - box('#ctScan').bottom, check: Math.abs((t.top + t.bottom - c.top - c.bottom) / 2) };
+      });
+      assert.ok(!m.over, `${width} px : un nom de fichier déborde de sa carte`); assert.ok(m.free < 2, `${width} px : cartes sur toute la largeur`);
+      assert.ok(m.gap >= 8, `${width} px : texte collé aux cartes`); assert.ok(m.check < 2.5, `${width} px : coche alignée avec le texte (${m.check})`);
+      await p.click('#dlgX'); await p.waitForTimeout(300);
+    }
+    await p.setViewportSize({ width: 390, height: 844 });
+    console.log('✔ affichage : cartes de fichiers sans débordement, tablette et téléphone');
+
     // ---------- écran quitté pendant son chargement ----------
     await p.route('**/api/alerts', async (r) => { await sleep(700); await r.continue(); });
     await p.evaluate(() => { openAlerts(); setTimeout(openJournal, 100); }); await p.waitForTimeout(1300);

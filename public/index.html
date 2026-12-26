@@ -164,11 +164,15 @@ main{padding-bottom:calc(96px + env(safe-area-inset-bottom))!important}
 label.f{display:block;font-size:13px;color:var(--mut);margin:14px 0 6px}
 input:not([type=checkbox]),select,textarea{width:100%;height:42px;padding:0 12px;border:1px solid var(--line);border-radius:11px;background:var(--bg);outline:none}
 textarea{height:auto;padding:10px 12px;font:13px/1.5 var(--mono);resize:vertical}
+/* flèche des listes dessinée ici : celle du navigateur est collée au bord */
+select{appearance:none;-webkit-appearance:none;padding-right:36px;text-overflow:ellipsis;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238a8782' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;background-size:16px}
 input:focus,select:focus,textarea:focus{border-color:var(--faint)}
 .check{display:flex;align-items:center;gap:10px;margin:12px 0;font-size:14px;cursor:pointer}
-.check input{width:18px;height:18px;accent-color:var(--accent)}
+.check input{width:18px;height:18px;margin:0;flex:none;accent-color:var(--accent)}
 .hint{font-size:12.5px;color:var(--mut);margin:6px 2px 0}
 .hint.ok{color:var(--ok)}.hint.err{color:var(--err)}
+.hint>svg{width:15px;height:15px;vertical-align:-3px}
+.hint+:is(.tpls,.card,.list):not(:empty){margin-top:12px}
 details{margin-top:14px}
 summary{cursor:pointer;color:var(--mut);font-size:13px;list-style:none;display:flex;align-items:center;gap:6px}
 summary::-webkit-details-marker{display:none}
@@ -189,7 +193,7 @@ dialog.drag{transition:none}
 .grab{width:40px;height:5px;border-radius:99px;background:var(--line);margin:8px auto 0;flex:none}
 @media (min-width:640px){.grab{display:none}}
 .sheet-h .av{width:36px;height:36px;border-radius:11px}.sheet-h .av svg{width:18px;height:18px}
-.sheet-h .ttl{flex:1;min-width:0}
+.sheet-h .ttl{flex:1;min-width:0}#dlgI:empty{display:none}
 .sheet-h .ttl h2{flex:none}
 .sheet-h .ttl small{display:block;font:12px var(--mono);color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
 #pane{animation:paneIn .2s var(--ease)}
@@ -216,7 +220,8 @@ dialog.drag{transition:none}
 .sheet-h h2{font-size:17px;font-weight:600;margin:0;flex:1;letter-spacing:-.01em;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sheet-b{padding:0 20px 24px;overflow:auto}
 .tabs{display:flex;gap:4px;padding:3px;overflow-x:auto;scrollbar-width:none;background:var(--hover);border-radius:11px;margin:4px 0 16px}
-.tabs button{flex:1 0 auto;padding:0 8px;height:34px;border:0;border-radius:8px;background:transparent;color:var(--mut);cursor:pointer;font-size:13px;white-space:nowrap;font-weight:500}
+.tabs button{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:1 0 auto;padding:0 8px;height:34px;border:0;border-radius:8px;background:transparent;color:var(--mut);cursor:pointer;font-size:13px;white-space:nowrap;font-weight:500}
+.tabs button svg{width:15px;height:15px}
 .tabs button.on{background:var(--sel);color:var(--fg);box-shadow:0 1px 3px rgba(0,0,0,.1)}
 .tabs button:not(.on):hover{color:var(--fg)}
 .crumbs{display:flex;align-items:center;gap:2px;flex-wrap:wrap;font:13px var(--mono);color:var(--mut);margin:0 0 10px}
@@ -265,14 +270,15 @@ dialog.drag{transition:none}
 .rowf .nul{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--mut);margin-top:4px}
 pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11px;padding:12px;font:12px/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;height:52vh;overflow:auto}
 .kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;font-size:13.5px;margin-bottom:16px}
-.kv dt{color:var(--mut)}.kv dd{margin:0;font-family:var(--mono);font-size:12.5px;word-break:break-all;align-self:center}
+.kv dt{color:var(--mut)}.kv dd{margin:0;font-family:var(--mono);font-size:12.5px;overflow-wrap:anywhere;align-self:center}
 .commits{border-top:1px solid var(--line);margin-top:16px}
 .commit{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);font-size:13.5px}
 .commit code{font:12px var(--mono);color:var(--mut);padding-top:2px}
 .commit small{display:block;color:var(--faint);font-size:12px}
 .card{border:1px solid var(--line);border-radius:var(--r);padding:16px;margin-bottom:12px}
 .card h3{font-size:14px;font-weight:600;margin:0 0 4px;display:flex;align-items:center;gap:8px}
-.card p{margin:0 0 12px;color:var(--mut);font-size:13.5px}
+.card p{margin:0 0 12px;color:var(--mut);font-size:13.5px}.card>p:last-child{margin-bottom:0}
+.card h3+:is(.row,label.f),.card h3+form>label.f:first-child{margin-top:10px!important}
 .key{font:11.5px/1.5 var(--mono);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px;word-break:break-all;margin-bottom:10px;color:var(--mut)}
 .repos{max-height:40vh;overflow:auto;border:1px solid var(--line);border-radius:11px;margin-top:8px}
 .repo{display:flex;align-items:center;gap:10px;padding:10px 12px;cursor:pointer;font-size:14px}
@@ -332,7 +338,7 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
 .ev:last-child{border-bottom:0}
 .ev time{font:11.5px var(--mono);color:var(--faint);flex:none;padding-top:2px;min-width:44px}
 .ev.error{color:var(--err)}.ev.warn{color:var(--warn)}
-.tpls{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.tpls{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}.tpls:empty{display:none}
 .kind{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}.kind .tpl{padding:16px}.kind .tpl b{font-size:16px}.kind .tpl[disabled]{opacity:.55;cursor:default}
 .tag{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.02em;border:1px solid var(--line);border-radius:6px;padding:0 5px;margin-right:6px;color:var(--mut);vertical-align:1px}
 .svcrow{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
@@ -347,14 +353,16 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
 .pmb .crumbs{margin-bottom:6px;overflow-x:auto;flex-wrap:nowrap;white-space:nowrap}.pmb .crumbs button{flex:0 0 auto}.pml{max-height:34vh;overflow:auto;border:1px solid var(--line);border-radius:9px}
 .vol code{flex:0 0 auto}.vol span{color:var(--mut);font-family:var(--mono);font-size:11.5px;word-break:break-all}
 @media (max-width:380px){.tpls{grid-template-columns:minmax(0,1fr)}}
-.tpl{border:1px solid var(--line);border-radius:12px;padding:12px;cursor:pointer;background:var(--surface);text-align:left;font:inherit;color:inherit}
+.tpl{display:flex;flex-direction:column;justify-content:flex-start;min-width:0;overflow-wrap:anywhere;border:1px solid var(--line);border-radius:12px;padding:12px;cursor:pointer;background:var(--surface);text-align:left;font:inherit;color:inherit}
 .tpl:hover{background:var(--hover)}
 .tpl.sel{border-color:var(--fg);box-shadow:0 0 0 1px var(--fg) inset}
-.kind .tpl{display:flex;gap:14px;align-items:flex-start}.kind .tpl .grow>b{font-size:15.5px}.kind .tpl .av{display:grid;margin-top:0;color:var(--mut)}.kind .tpl .av.node{color:var(--node)}.kind .tpl .av.ct{color:var(--ct)}.kind .tpl .av.py{color:var(--py)}
+.kind .tpl{flex-direction:row;gap:14px;align-items:flex-start}.kind .tpl .grow>b{font-size:15.5px}.kind .tpl .av{display:grid;margin-top:0;color:var(--mut)}.kind .tpl .av.node{color:var(--node)}.kind .tpl .av.ct{color:var(--ct)}.kind .tpl .av.py{color:var(--py)}
 .kind .tpl.node:hover{border-color:color-mix(in srgb,var(--node) 50%,var(--line))}.kind .tpl.ct:hover{border-color:color-mix(in srgb,var(--ct) 50%,var(--line))}
 .kind .tpl ul{margin:8px 0 0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:4px}
 .kind .tpl li{font-size:11.5px;color:var(--mut);border:1px solid var(--line);border-radius:99px;padding:1px 8px}
 .tpl b{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600}
+/* fichiers d'un dépôt : cartes sur toute la largeur, assez larges pour un chemin */
+#ctFiles{grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}
 .tpl span{display:block;font-size:12.5px;color:var(--mut);margin-top:4px;line-height:1.4}
 .secret{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font:12.5px var(--mono)}
 .secret:last-child{border-bottom:0}
@@ -411,6 +419,7 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
   #apps .list .item:hover{border-color:var(--faint)}
   .bar .seg{flex:0 1 420px}
   .kind{grid-template-columns:repeat(3,minmax(0,1fr))}
+  dialog .kind{grid-template-columns:minmax(0,1fr)}
   .start{max-width:720px}
   .tpls{grid-template-columns:repeat(3,minmax(0,1fr))}
   dialog{max-width:720px;max-height:90vh}
@@ -1086,8 +1095,8 @@ function openApp(n, tab = 'logs', focus = null) {
 
 function paneLogs(n, el) {
   const sick = (() => { const x = apps.find((y) => y.name === n) || {}; return x.installError || x.status === 'crashed' || x.status === 'restarting' || (x.health && x.health.ok === false); })();
-  el.innerHTML = `<pre id="lg"></pre><div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn sm ${sick ? 'primary' : ''}" id="lgAi">${ic('zap')}Diagnostiquer${sick ? ' le problème' : ''}</button><span class="grow"></span>
-    <button class="btn sm ghost" id="lgCp">${ic('copy')}Copier</button><button class="btn sm ghost" id="lgSh">Partager</button><button class="btn sm ghost" id="lgClr">Vider</button></div>`;
+  el.innerHTML = `<pre id="lg"></pre><div class="row" style="margin-top:10px;flex-wrap:wrap"><button class="btn sm ${sick ? 'primary' : ''}" id="lgAi">${ic('zap')}Diagnostiquer${sick ? ' le problème' : ''}</button><div class="row" style="gap:0;margin-left:auto">
+    <button class="btn sm ghost" id="lgCp">${ic('copy')}Copier</button><button class="btn sm ghost" id="lgSh">Partager</button><button class="btn sm ghost" id="lgClr">Vider</button></div></div>`;
   const fullLogs = async () => (await api('GET', `/api/apps/${enc(n)}/logs?lines=5000`)).logs;
   $('#lgCp', el).onclick = async () => copy(await fullLogs().catch((e) => e.message), 'Logs copiés');
   $('#lgAi', el).onclick = () => openAi(n);
@@ -2216,7 +2225,7 @@ async function openContainers() {
   let st; try { st = await api('GET', '/api/containers'); } catch (e) { toast(e.message, true); return; }
   const list = apps.filter((a) => a.container);
   const b = sheet('Conteneurs', `
-    <p class="hint" style="margin-top:0">N’importe quelle image Docker (Docker Hub, ghcr.io, quay.io…) lancée sur le téléphone, sans root ni machine virtuelle. Chaque conteneur est une app comme les autres : logs, redémarrage, Wi-Fi, accès Internet, sauvegardes.</p>
+    <p class="hint" style="margin-top:0">N’importe quelle image Docker (Docker Hub, ghcr.io, quay.io…) lancée sur le téléphone, sans root ni machine virtuelle. Chaque conteneur est une app comme les autres : logs, redémarrage, Wi-Fi, accès Internet, sauvegardes.</p>
     ${st.available ? '' : '<div class="card errbox"><b>Indisponible sur cet appareil</b><p class="hint" style="margin:6px 0 0">proot est introuvable. Il est inclus dans l’app Android ; sur un ordinateur, installez le paquet <code>proot</code>.</p></div>'}
     <dl class="kv"><dt>Processeur</dt><dd>${esc(st.platform)}</dd><dt>proot</dt><dd>${st.proot ? esc(st.proot.version || 'présent') : '—'}</dd><dt>Cache</dt><dd>${fmtBytes(st.cache.size)} · ${st.cache.layers} couche(s)</dd></dl>
     <div class="list">${list.map((a, i) => `<div class="item in" style="--i:${i}" data-n="${esc(a.name)}">${avatar(a)}
@@ -2324,7 +2333,7 @@ async function openAddContainer(preset, { mode = 'image' } = {}) {
     $('#ctBtn', b).textContent = compose ? 'Créer la stack' : 'Créer le conteneur';
     $('#ctPortBox', b).hidden = compose; $('#ctMounts', b).hidden = compose; $('#ctAdv', b).hidden = compose;
     $('#ctFoot', b).textContent = mode0 === 'git'
-      ? (compose ? 'Chaque service devient un conteneur ; ceux qui ont « build: » sont construits sur le téléphone.' : 'Clonage, image de base puis chaque étape du Dockerfile : suivi en direct. Un « RUN apt-get… » peut prendre plusieurs minutes sur un téléphone.')
+      ? (compose ? 'Chaque service devient un conteneur ; ceux qui ont « build: » sont construits sur le téléphone.' : 'Clonage, image de base puis chaque étape du Dockerfile : suivi en direct. Un « RUN apt-get… » peut prendre plusieurs minutes sur un téléphone.')
       : (st.available ? 'Le téléchargement de l’image peut prendre plusieurs minutes (affiché dans les logs).' : 'Conteneurs indisponibles sur cet appareil (proot introuvable).');
   }
   const drawFiles = (r) => {
@@ -2826,7 +2835,7 @@ function openJournal() {
     <div class="tabs" id="jLv"><button data-l="debug">Tout</button><button data-l="info">Infos</button><button data-l="warn">Alertes</button><button data-l="error">Erreurs</button></div>
     <input id="jQ" placeholder="Filtrer (nom d’app, réseau, api…)" style="margin-bottom:10px">
     <pre id="jl"></pre>
-    <div class="row" style="margin-top:10px"><span class="hint grow" id="jInfo"></span><button class="btn sm ghost" id="jCp">${ic('copy')}Copier</button><button class="btn sm ghost" id="jSh">Partager</button><button class="btn sm ghost" id="jClr">Vider</button></div>`);
+    <div class="row" style="margin-top:10px;flex-wrap:wrap;justify-content:flex-end"><span class="hint" id="jInfo" style="margin:0;flex:1 1 230px"></span><div class="row" style="gap:0"><button class="btn sm ghost" id="jCp">${ic('copy')}Copier</button><button class="btn sm ghost" id="jSh">Partager</button><button class="btn sm ghost" id="jClr">Vider</button></div></div>`);
   $('#jCp', b).onclick = () => copy($('#jl', b).innerText, 'Journal copié');
   $('#jSh', b).onclick = () => shareText('Journal StackDroid', $('#jl', b).innerText);
   let level = 'info'; const pre = $('#jl', b); let first = true; let last = '';
@@ -3174,7 +3183,7 @@ async function paneActivity(n, el) {
     let r; try { r = await api('GET', '/api/events?limit=200'); } catch (_) { return; }
     const evs = r.events.filter((e) => e.app === n).slice(-15).reverse();
     $('#actEv', el).innerHTML = evs.length ? evs.map((e) => `<div class="ev ${esc(e.level)}"><time>${esc(hhmm(e.at))}</time><span>${esc(e.message)}</span></div>`).join('')
-      : '<p class="hint">Rien depuis le démarrage de StackDroid : démarrages, plantages, mises à jour et alertes de santé s’afficheront ici.</p>';
+      : '<p class="hint" style="margin:10px 0">Rien depuis le démarrage de StackDroid : démarrages, plantages, mises à jour et alertes de santé s’afficheront ici.</p>';
   };
   let range = '24h'; try { range = localStorage.getItem('dn_hrange') || '24h'; } catch (_) {}
   const drawHist = async () => {
@@ -3188,7 +3197,7 @@ async function paneActivity(n, el) {
     for (let i = 0; i < pts.length; i += step) { const g = pts.slice(i, i + step); bars.push({ t: g[0].t, up: g.reduce((a2, x) => a2 + x.up, 0) / g.length }); }
     box.innerHTML = `<div class="card" style="margin-bottom:12px"><div class="row" style="gap:16px;flex-wrap:wrap">
         ${['24h', '7d', '30d'].map((k) => `<div><div class="hint" style="margin:0">${{ '24h': '24 h', '7d': '7 jours', '30d': '30 jours' }[k]}</div><b style="font-size:18px">${pct(h.uptime[k])}</b></div>`).join('')}
-        <span class="hint grow" style="margin:0;align-self:flex-end;text-align:right">disponibilité</span></div>
+        <span class="hint grow" style="margin:0;min-width:max-content;align-self:flex-end;text-align:right">disponibilité</span></div>
       ${bars.length ? `<div class="upbars" role="img" aria-label="Disponibilité sur ${label}">${bars.map((x) => `<i class="${x.up >= 0.995 ? 'ok' : x.up >= 0.5 ? 'mid' : 'bad'}" title="${esc(new Date(x.t).toLocaleString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }))} : ${Math.round(x.up * 100)} %"></i>`).join('')}</div>` : '<p class="hint">Pas encore de mesure : l’historique se remplit chaque minute (gardé 30 jours).</p>'}</div>
       ${pts.length > 1 ? '<div class="stats"><div class="stat" id="hCpu"></div><div class="stat" id="hMem"></div></div>' : ''}`;
     if (pts.length > 1) {
