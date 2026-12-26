@@ -648,13 +648,18 @@ cache des images déjà installées.
 d'avant est gardé jusqu'à ce que vous l'effaciez) ou **Ajouter ce qui manque** (apps absentes seulement).
 Tout est extrait et contrôlé avant le moindre changement : il faut donc la place libre correspondante.
 
+**Chaque semaine** (interrupteur en haut du même écran, coupé au départ), la sauvegarde complète se fait
+toute seule : entre 1 h et 6 h, quand l'appareil est en charge. Les deux dernières sont gardées. Si un
+stockage est relié (ci-dessous), elle y est aussi envoyée, en Wi-Fi seulement ou aussi en réseau mobile, dès
+que le réseau le permet ; les deux dernières y sont gardées. Un échec ou un retard est signalé une fois.
+
 StackDroid fait aussi chaque jour une **sauvegarde légère** (7 gardées) : réglages, bases, fichiers des apps
 sans Git et volumes de moins de 25 Mo, partages et comptes. La restaurer re-clone les dépôts et
 retélécharge les images, sans rien écraser.
 
 ### Sauvegardes en ligne
 
-Sauvegardes → **En ligne** : WebDAV (Nextcloud, ownCloud, Koofr, pCloud, NAS Synology/QNAP…) ou S3
+Sauvegardes → **Copie sur mon NAS ou en ligne** : WebDAV (TrueNAS avec son app WebDAV, Nextcloud, ownCloud, Koofr, pCloud, NAS Synology/QNAP…) ou S3
 (Amazon S3, Cloudflare R2, Backblaze B2, Wasabi, MinIO…). Y sont envoyées chaque
 sauvegarde légère manuelle, la quotidienne et la complète si vous le cochez (5 Go au plus en S3) ; les automatiques sont limitées au nombre choisi (14 par
 défaut). Avec une **phrase secrète**, le fichier est chiffré (AES-256-GCM) avant l'envoi : le stockage ne
@@ -787,6 +792,7 @@ l'adresse. Après 10 tokens refusés en 10 minutes, le client est bloqué 10 min
 | GET/POST/DELETE | `/api/apps/:nom/webhook` | mise à jour instantanée (webhook) |
 | GET, PUT/DELETE | `/api/tunnels`, `/api/tunnels/:app` | accès Internet `{password}` |
 | GET/POST | `/api/backups` | liste, travail en cours (`job`) / créer `{full, cloud}` (complète) ou `{secrets, databases}` (légère) |
+| PUT, POST | `/api/backups/auto` | sauvegarde complète de la semaine `{on, send, network: wifi\|any}` ; POST : envoyer tout de suite |
 | DELETE | `/api/backups/job` | annuler la sauvegarde ou la restauration complète en cours |
 | GET/POST/DELETE | `/api/backups/previous` | état d'avant la dernière restauration : taille, y revenir, effacer (`?files=1`) |
 | GET/DELETE | `/api/backups/:fichier`, `…/download` | aperçu, suppression, téléchargement |

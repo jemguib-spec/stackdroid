@@ -3,6 +3,12 @@
 Les nouveautés de chaque version de StackDroid. L'app les affiche une fois après une mise à jour
 (**Réglages → Quoi de neuf**).
 
+## 1.15.0 — 2026-12-26
+
+- **Sauvegarde complète automatique, chaque semaine** : la nuit, quand l'appareil est en charge, avec les deux dernières gardées. Un interrupteur suffit, dans Réglages → Sauvegardes.
+- **Envoi facultatif vers votre NAS** (TrueNAS avec l'app WebDAV, Nextcloud…) ou un stockage S3, au choix en Wi-Fi seulement ou aussi en réseau mobile. Sans réseau, l'envoi se fait plus tard ; là aussi, les deux dernières sont gardées.
+- **Les sauvegardes ne sont plus cachées** : tout en haut des Réglages avec leur état, et proposées sur la page Apps tant que rien n'est sauvegardé en entier. L'envoi en ligne a son propre bloc, avec les étapes pour TrueNAS.
+
 ## 1.14.0 — 2026-12-26
 
 - **L'avancement s'affiche en pourcentage à la création d'une app**, dans la liste et dans sa fiche : téléchargement et extraction de l'image, étapes du Dockerfile, récupération du code, paquets npm. Une stack affiche l'avancement de l'ensemble et de chaque service.
