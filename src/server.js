@@ -114,6 +114,9 @@ const VENDOR = {
   '/vendor/addon-fit.js': [path.join(NM, '@xterm/addon-fit/lib/addon-fit.js'), 'text/javascript; charset=utf-8'],
   // éditeur de code (CodeMirror 6), regroupé par scripts/build-editor.js
   '/vendor/editor.js': [path.join(ROOT, 'public', 'vendor', 'editor.js'), 'text/javascript; charset=utf-8'],
+  // QR code entre deux appareils : dessin et lecture
+  '/vendor/qrcode.js': [path.join(NM, 'qrcode-generator/dist/qrcode.js'), 'text/javascript; charset=utf-8'],
+  '/vendor/jsqr.js': [path.join(NM, 'jsqr/dist/jsQR.js'), 'text/javascript; charset=utf-8'],
 };
 const CHANGELOG = path.join(ROOT, 'CHANGELOG.md');
 
@@ -252,7 +255,7 @@ const routes = [
   }],
   ['DELETE', /^\/api\/stacks\/([^/]+)$/, async (m, b, url) => { await sync.forgetStack(m[1]); return stacks.remove(m[1], { files: url.searchParams.get('files') === '1', removeApp }); }],
   // --- synchronisation d'une app entre deux appareils (clé : app:<nom> ou stack:<nom>) ---
-  ['GET', /^\/api\/sync$/, async () => ({ device: devices.selfName(), devices: devices.names(), syncs: sync.list() })],
+  ['GET', /^\/api\/sync$/, async () => ({ device: devices.selfName(), devices: devices.names(), links: devices.links(), syncs: sync.list() })],
   ['POST', /^\/api\/sync$/, async (m, b) => sync.create(b)],
   ['POST', /^\/api\/sync\/accept$/, async (m, b) => sync.accept(b)],
   ['POST', /^\/api\/sync\/units\/([^/]+)\/leave$/, async (m, b) => sync.leave(m[1], b.id)],
@@ -289,6 +292,8 @@ const routes = [
   ['GET', /^\/api\/link$/, async () => link.view()],
   ['POST', /^\/api\/link$/, async () => link.invite()],
   ['DELETE', /^\/api\/link$/, async () => link.close()],
+  ['POST', /^\/api\/link\/pair$/, async () => link.pair()],
+  ['GET', /^\/api\/link\/pair$/, async () => link.pairStatus()],
   ['GET', /^\/api\/devices$/, async () => ({ devices: await devices.list() })],
   ['POST', /^\/api\/devices$/, async (m, b) => devices.add(b)],
   ['PATCH', /^\/api\/devices\/([a-f0-9]+)$/, async (m, b) => devices.rename(m[1], b.name)],
@@ -536,6 +541,10 @@ const server = http.createServer(async (req, res) => {
     res.setHeader('Retry-After', String(Math.ceil(wait / 1000)));
     return send(res, 429, { error: `Trop de tentatives avec un mauvais token : réessayez dans ${Math.ceil(wait / 60e3)} min` });
   }
+  // QR code scanné par un autre appareil : seule demande sans token, protégée par un code à usage unique
+  if (req.method === 'POST' && url.pathname === '/api/pair') {
+    try { const b = JSON.parse((await readRaw(req, 8192)).toString('utf8')); return send(res, 200, devices.pairedBy(b && typeof b === 'object' ? b : {})); } catch (e) { return send(res, e.status || 400, { error: e.status ? e.message : 'Demande invalide' }); }
+  }
   if (!authorized(req, url)) {
     // sans token (page ouverte avant de l'avoir saisi) : refusé, mais ce n'est pas un essai de token
     if (!req.headers.authorization && !url.searchParams.has('key') && !url.searchParams.has('token')) return send(res, 401, { error: 'Token requis' });
@@ -543,6 +552,8 @@ const server = http.createServer(async (req, res) => {
     log.warn('api', `Token refusé : ${req.method} ${url.pathname} depuis ${client}`);
     return send(res, 401, { error: 'Token invalide' });
   }
+
+  const from = devices.caller(req); // appareil lié qui nous joint : sa liaison est notée
 
   // --- réponses non JSON : flux en direct, téléchargement et envoi de fichiers ---
   try {
@@ -561,7 +572,7 @@ const server = http.createServer(async (req, res) => {
     mm = req.method === 'POST' && url.pathname.match(/^\/api\/sync\/units\/([^/]+)\/(op|chunks\/get|chunks\/put)$/);
     if (mm) {
       const key = decodeURIComponent(mm[1]); const buf = await readRaw(req, 64 * 1024 * 1024);
-      if (mm[2] === 'op') return send(res, 200, await sync.serve(key, JSON.parse(buf.toString('utf8'))));
+      if (mm[2] === 'op') return send(res, 200, await sync.serve(key, JSON.parse(buf.toString('utf8')), from));
       const unit = sync.guest(key, url.searchParams.get('id'));
       if (mm[2] === 'chunks/put') return send(res, 200, { received: await unit.putChunks(buf) });
       return send(res, 200, await unit.getChunks(JSON.parse(buf.toString('utf8')).list), 'application/octet-stream');
@@ -657,6 +668,7 @@ async function shutdown(reason, again = false) {
   scheduler.stop();
   power.stop();
   sync.stop();
+  devices.unwatch();
   link.stop();
   history.stop();
   await statusPage.close().catch(() => {});
@@ -701,6 +713,7 @@ server.once('listening', async () => {
   await step('restauration', () => full.finish());
   await step('webhooks', () => webhooks.listen());
   await step('liaison directe', () => link.start(port));
+  await step('appareils liés', () => devices.watch());
   await step('synchronisation', () => sync.start());
   await step('apps', () => manager.boot());
   await step('stacks', () => stacks.boot());

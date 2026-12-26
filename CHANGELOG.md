@@ -3,6 +3,13 @@
 Les nouveautés de chaque version de StackDroid. L'app les affiche une fois après une mise à jour
 (**Réglages → Quoi de neuf**).
 
+## 1.13.0 — 2026-12-26
+
+- **Relier deux appareils avec un QR code** : **Partage → Outils avancés → Autres appareils**, affichez-le sur l'un et scannez-le avec l'autre. La liaison chiffrée se met en place toute seule dans les deux sens, sans nom de domaine ni serveur à vous. Le QR code ne sert qu'une fois, pendant 5 minutes, et ne contient pas le token.
+- **La liaison revient toute seule** au démarrage de StackDroid et après un changement de réseau. Chaque appareil teste s'il joint l'autre, et l'écran indique lequel a établi la liaison et si elle répond.
+- **Synchronisation** : bouton **Scanner son QR code** dans les réglages de l'app.
+- **Corrigé** : si l'autre appareil s'éteignait alors que l'app y était ouverte, elle refusait parfois de démarrer ici (« Ouverte sur… »).
+
 ## 1.12.0 — 2026-12-26
 
 - **Une vraie sauvegarde complète.** **Réglages → Sauvegardes → Tout sauvegarder** met dans un seul fichier tout ce que contient StackDroid, sans limite de taille : code et fichiers des apps (même liées à un dépôt Git), conteneurs entiers et leurs données, stacks, bases PostgreSQL, langages installés, dossier du Terminal, réglages, comptes et mots de passe.

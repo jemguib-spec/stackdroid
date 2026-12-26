@@ -440,6 +440,10 @@ pre{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:11p
   pre{height:calc(100vh - 330px)}
 }
 @media (prefers-reduced-motion:reduce){*,*::before,*::after,dialog::backdrop{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+  dialog#pair{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;border:0;border-radius:0;box-sizing:border-box;background:var(--bg);color:var(--fg);display:grid;place-items:center;overflow:auto;padding:max(16px,env(safe-area-inset-top)) 16px 16px;transform:none;animation:none}
+  .pairBox{width:100%;max-width:420px;text-align:center}
+  .pairBox .qr{display:block;width:100%;max-width:min(340px,58vh);aspect-ratio:1;margin:14px auto;border-radius:var(--r);background:#fff;object-fit:cover;overflow:hidden}
+  .pairBox .qr[hidden]{display:none}.pairBox .qr svg{display:block;stroke:none;width:100%;height:100%}
 </style>
 </head>
 <body>
@@ -3643,11 +3647,12 @@ function drawSync(n, box, a) {
       const r = await api('GET', '/api/sync').catch(() => ({ devices: [] }));
       box.innerHTML = `<p>Gardez la même app, avec les mêmes données, sur deux appareils. Elle est ouverte sur un seul à la fois ; l’autre se met à jour tout seul, et l’ouvrir là-bas la ferme ici.</p>
         <form id="syF">${r.devices.length ? `<label class="f" style="margin-top:0">Autre appareil</label><select id="syD">${r.devices.map((d) => `<option value="${esc(d.id)}">${esc(d.name)}</option>`).join('')}<option value="">Un nouvel appareil…</option></select>` : ''}
-        <div id="syN" ${r.devices.length ? 'hidden' : ''}><label class="f">Lien de l’autre appareil</label><input id="syL" placeholder="stackdroid:…" autocapitalize="off" autocomplete="off" spellcheck="false">
-          <p class="hint">Sur l’autre appareil : <b>Partage → Outils avancés → Autres appareils → Lien de cet appareil</b>.</p></div>
+        <div id="syN" ${r.devices.length ? 'hidden' : ''}><label class="f">Autre appareil</label>${info.link && info.link.available ? '<button type="button" class="btn block" id="syScan">Scanner son QR code</button>' : ''}<label class="f">Ou son lien</label><input id="syL" placeholder="stackdroid:…" autocapitalize="off" autocomplete="off" spellcheck="false">
+          <p class="hint">Sur l’autre appareil : <b>Partage → Outils avancés → Autres appareils</b>.</p></div>
         <label class="f">Données de départ</label><select id="syS"><option value="me">Celles de cet appareil</option><option value="peer">Celles de l’autre (l’app y est déjà)</option></select>
         <label class="f">Si les deux ont changé sans se voir</label><select id="syC"><option value="ask">Me demander lesquelles garder</option><option value="newest">Garder les plus récentes</option></select>
         <button class="btn primary block" style="margin-top:12px">Synchroniser</button></form>`;
+      if ($('#syScan', box)) $('#syScan', box).onclick = () => scanPairing().then((x) => { if (x) { shown = ''; draw(null); } });
       const d = $('#syD', box); if (d) d.onchange = () => { $('#syN', box).hidden = !!d.value; };
       $('#syF', box).onsubmit = (e) => {
         e.preventDefault(); const link = $('#syL', box).value.trim(); const device = d ? d.value : '';
@@ -3658,6 +3663,7 @@ function drawSync(n, box, a) {
     }
     const u = '/api/sync/' + enc(s.key); const c = s.conflict;
     box.innerHTML = `<p style="margin-top:0"><b>${esc(s.peer)}</b><br>${esc(SYNC_STATE[s.state] || s.state)}${s.progress ? ` · ${esc(s.progress)}` : ''}${s.state === 'ok' ? ` · ${s.holder === 'me' ? 'données tenues par cet appareil' : `données tenues par ${esc(s.peer)}`}` : ''}</p>
+      ${s.link ? `<p class="hint">${linkText(s.link, s.peer)}</p>` : ''}
       ${s.error ? `<p class="hint err">${esc(s.error)}</p>` : ''}${s.warn ? `<p class="hint" style="color:var(--warn)">${esc(s.warn)}</p>` : ''}
       ${c ? `<div class="card errbox" style="margin:0 0 12px"><b>Quelles données garder ?</b><p class="hint">Les autres seront mises de côté, pas effacées.</p>
         <button class="btn block" data-keep="me">Celles de cet appareil</button>${c.me ? `<p class="hint">Modifiées le ${syncDate(c.me)}</p>` : ''}<button class="btn block" data-keep="peer" style="margin-top:8px">Celles de ${esc(s.peer)}</button>${c.peer ? `<p class="hint">Modifiées le ${syncDate(c.peer)}</p>` : ''}</div>` : ''}
@@ -3676,6 +3682,84 @@ function drawSync(n, box, a) {
   const t = setInterval(() => { if (!box.isConnected) return clearInterval(t); if (!box.closest('details').open || box.contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return; load().then((s) => { if (s) draw(s); }); }, 3000);
 }
 
+// ---------- liaison entre deux appareils : QR code ----------
+/** Qui a établi la liaison, et si elle répond. */
+function linkText(l, name) {
+  if (!l) return 'Liaison en cours de test…';
+  if (!l.up) return `Liaison coupée. Elle reviendra toute seule dès que StackDroid tournera sur ${esc(name)}, avec Internet ou le même Wi-Fi.`;
+  return `Liaison active, établie par ${l.by === 'me' ? 'cet appareil' : esc(name)}${l.since ? ` à ${new Date(l.since).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : ''}${l.rtt !== null ? ` · répond en ${l.rtt} ms` : ''}`;
+}
+/** Plein écran par-dessus la feuille. Rend { el, done, close }. */
+let pairClose = null;
+function pairLayer(html) {
+  if (pairClose) pairClose(null);
+  const el = document.createElement('dialog'); el.id = 'pair'; el.innerHTML = `<div class="pairBox">${html}<button class="btn block" data-x>Fermer</button></div>`;
+  let ok; const done = new Promise((r) => { ok = r; });
+  const close = (v) => { if (pairClose !== close) return; pairClose = null; el.remove(); dlg.removeEventListener('close', off); ok(v); };
+  const off = () => close(null);
+  pairClose = close; dlg.addEventListener('close', off); $('[data-x]', el).onclick = off;
+  el.addEventListener('cancel', (e) => { e.preventDefault(); off(); });
+  document.body.appendChild(el); el.showModal();
+  return { el, done, close };
+}
+async function showPairing(btn, after) {
+  const p = await act(btn, async () => { await loadScript('/vendor/qrcode.js'); return api('POST', '/api/link/pair'); }); if (!p) return;
+  const q = window.qrcode(0, 'L'); q.addData(p.link); q.make();
+  const { el, done, close } = pairLayer(`<b>Scannez ce QR code avec l’autre appareil</b><p class="hint">Sur l’autre : Partage → Outils avancés → Autres appareils → Scanner.</p><div class="qr">${q.createSvgTag({ scalable: true, margin: 4 })}</div><p class="hint" data-s>Valable 5 minutes, une seule fois.</p>`);
+  let named = '';
+  const t = setInterval(async () => {
+    const s = await api('GET', '/api/link/pair').catch(() => null); if (!s || pairClose !== close) return;
+    const say = (m) => { $('[data-s]', el).textContent = m; };
+    if (s.state !== 'waiting') $('.qr', el).hidden = true;
+    if (s.state === 'expired') say('QR code expiré : fermez, puis affichez-en un nouveau.');
+    if (s.state === 'linking') say(`${s.name} a scanné le code : mise en place de la liaison…`);
+    if (s.state === 'half') { clearInterval(t); say(`${s.name} peut joindre cet appareil, mais l’inverse n’a pas marché. Affichez aussi un QR code sur ${s.name} et scannez-le ici.`); after(); }
+    if (s.state === 'done') { named = s.name; close(true); }
+  }, 1000);
+  await done; clearInterval(t);
+  if (named) toast(`Relié à ${named}`);
+  after();
+}
+/** Lit un QR code avec l'appareil photo et relie les deux appareils. Rend l'appareil ajouté, ou null. */
+async function scanPairing() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('L’appareil photo n’est utilisable que dans l’app StackDroid. Affichez plutôt le QR code ici, et scannez-le avec l’autre appareil.', true); return null; }
+  const { el, done, close } = pairLayer('<b>Scannez le QR code de l’autre appareil</b><p class="hint">Sur l’autre : Partage → Outils avancés → Autres appareils → Afficher le QR code.</p><video class="qr" muted playsinline autoplay></video><p class="hint" data-s>Ouverture de l’appareil photo…</p>');
+  const say = (m, bad) => { const x = $('[data-s]', el); x.textContent = m; x.classList.toggle('err', !!bad); };
+  const video = $('video', el); let media = null; let t = null;
+  const off = () => { clearTimeout(t); if (media) media.getTracks().forEach((x) => x.stop()); media = null; };
+  done.then(off);
+  try {
+    await loadScript('/vendor/jsqr.js');
+    media = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } } });
+    if (pairClose !== close) { off(); return null; }
+    video.srcObject = media; await video.play().catch(() => {});
+  } catch (e) {
+    video.hidden = true;
+    say(e.name === 'NotAllowedError' ? 'Appareil photo refusé. Autorisez-le dans Paramètres Android → Applications → StackDroid → Autorisations, ou affichez plutôt le QR code sur cet appareil et scannez-le avec l’autre.' : 'Appareil photo indisponible. Affichez plutôt le QR code sur cet appareil, et scannez-le avec l’autre.', true);
+    return done;
+  }
+  say('Placez le QR code dans l’image.');
+  const c = document.createElement('canvas'); const g = c.getContext('2d', { willReadFrequently: true });
+  const look = async () => {
+    if (pairClose !== close) return;
+    let hit = null;
+    if (video.videoWidth) {
+      const k = Math.min(1, 900 / Math.max(video.videoWidth, video.videoHeight)); c.width = Math.round(video.videoWidth * k); c.height = Math.round(video.videoHeight * k);
+      g.drawImage(video, 0, 0, c.width, c.height);
+      hit = window.jsQR(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height, { inversionAttempts: 'dontInvert' });
+    }
+    if (hit && /^stackdroid:/i.test(hit.data)) {
+      video.hidden = true; off(); say('QR code lu : mise en place de la liaison…');
+      try { const d = await api('POST', '/api/devices', { link: hit.data }); toast(`Relié à ${d.name}`); close(d); } catch (e) { say(e.message, true); }
+      return;
+    }
+    if (hit) say('Ce QR code ne vient pas de StackDroid.', true);
+    t = setTimeout(look, 150);
+  };
+  look();
+  return done;
+}
+
 // ---------- autres téléphones ----------
 async function openDevices() {
   const b = sheet('Autres appareils', '<p class="hint">Recherche des appareils…</p>', { icon: `<span class="av node">${ic('wifi')}</span>`, sub: 'piloter plusieurs téléphones StackDroid' });
@@ -3683,27 +3767,34 @@ async function openDevices() {
     let r; try { r = await api('GET', '/api/devices'); } catch (e) { b.innerHTML = `<p class="hint err">${esc(e.message)}</p>`; return; }
     if (!dlg.open || $('#dlgT').textContent !== 'Autres appareils') return;
     if (document.activeElement && ['vLink', 'vName', 'vMine'].includes(document.activeElement.id)) return;
-    const my = $('#vMine', b) ? $('#vMine', b).value : ''; const direct = info.link && info.link.available;
+    const my = $('#vMine', b) ? $('#vMine', b).value : ''; const direct = info.link && info.link.available; const more = $('#vMore', b) && $('#vMore', b).open;
     b.innerHTML = `<p class="hint" style="margin-top:0">Gardez un œil sur vos autres téléphones StackDroid (un ancien téléphone qui sert de serveur…) et démarrez ou arrêtez leurs apps d’ici.</p>
       ${r.devices.map((d) => `<div class="card" data-d="${esc(d.id)}"><div class="row" style="align-items:center"><span class="dot ${d.online ? 'running' : 'crashed'}"></span><b class="grow">${esc(d.name)}</b>
           ${d.online ? `<span class="hint" style="margin:0">v${esc(d.version)} · ${d.apps.filter((a) => a.status === 'running').length}/${d.apps.length} en ligne</span>` : ''}</div>
         ${d.online ? `<div class="list" style="margin-top:8px">${d.apps.map((a) => `<div class="item" style="cursor:default"><span class="dot ${esc(a.status === 'failed' ? 'crashed' : a.status)}"></span><div class="grow"><div class="title">${esc(a.name)}</div><div class="sub">${esc(STATUS[a.status] || a.status)}${a.ports.length ? ' · ' + a.ports.map((p) => ':' + p).join(' ') : ''}${a.cpu != null ? ` · ${a.cpu} % · ${Math.round(a.mem)} Mo` : ''}</div></div>
             <button class="toggle" data-app="${esc(a.name)}" data-a="${a.status === 'running' || a.status === 'restarting' ? 'stop' : 'start'}" aria-label="Démarrer ou arrêter">${ic(a.status === 'running' || a.status === 'restarting' ? 'stop' : 'play')}</button></div>`).join('') || '<p class="hint" style="padding:10px">Aucune app.</p>'}</div>`
           : `<p class="hint err" style="margin:8px 0 0">${esc(d.error)}</p>`}
+        ${d.direct ? `<p class="hint" style="margin:8px 0 0">${linkText(d.linkState, d.name)}</p>` : ''}
         <div class="actions" style="margin-top:8px"><button class="btn sm" data-open>${ic('ext')}Ouvrir</button><button class="btn sm ghost" data-ren>Renommer</button><span class="grow"></span><button class="icon" data-rm aria-label="Retirer">${ic('trash')}</button></div></div>`).join('')}
-      <form class="card" id="vAdd"><h3>${ic('plus')}Ajouter un appareil</h3>
+      ${direct ? `<div class="card"><h3>${ic('plus')}Relier un appareil</h3>
+        <p>Affichez le QR code sur l’un des appareils et scannez-le avec l’autre. C’est tout : la liaison chiffrée se met en place dans les deux sens, et revient toute seule à chaque démarrage. <b>Chacun aura accès à tout le StackDroid de l’autre.</b></p>
+        <div class="actions"><button class="btn primary" id="vShow">Afficher le QR code</button><button class="btn" id="vScan">Scanner</button></div></div>` : ''}
+      <${direct ? 'details' : 'div'} class="adv"${more ? ' open' : ''} id="vMore">${direct ? '<summary>Sans appareil photo : relier avec un lien</summary>' : ''}
+      <form class="card" id="vAdd"><h3>${ic('plus')}Ajouter avec un lien</h3>
         <p>${direct ? 'Sur l’autre appareil, ouvrez ce même écran, touchez <b>Lien de cet appareil</b>, puis collez-le ici.' : 'Sur l’autre téléphone : <b>Partage → Wi-Fi et relais → Piloter StackDroid depuis un autre appareil</b>, puis <b>Lien avec token</b>. Collez-le ici.'}</p>
         <input id="vLink" placeholder="${direct ? 'stackdroid:…' : 'http://192.168.1.20:8091/#token=…'}" autocapitalize="off" spellcheck="false">
         <input id="vName" placeholder="Nom (ex. Serveur du salon)" style="margin-top:8px">
         <button class="btn primary block" style="margin-top:10px">Ajouter</button></form>
       ${direct ? `<div class="card"><h3>${ic('key')}Lien de cet appareil</h3>
-        <p>À coller sur votre autre appareil. La liaison est directe et chiffrée de bout en bout, en Wi-Fi comme en 4G, sans compte. <b>Ce lien donne accès à tout StackDroid : ne l’envoyez à personne d’autre.</b></p>
+        <p><b>Ce lien donne accès à tout StackDroid et reste valable : ne l’envoyez à personne d’autre.</b> Préférez le QR code, qui ne sert qu’une fois.</p>
         ${my ? `<input id="vMine" readonly value="${esc(my)}"><div class="actions" style="margin-top:8px"><button class="btn sm" id="vCopy">${ic('copy')}Copier</button><button class="btn sm" id="vShare">${ic('upload')}Envoyer</button></div>` : `<button class="btn block" id="vGet">Lien de cet appareil</button>`}
-        ${info.link.on ? '<button class="btn sm ghost" id="vClose" style="margin-top:8px">Annuler ce lien et en refaire un plus tard</button>' : ''}
-        <p class="hint">Fourni par iroh, un logiciel libre. Si une connexion directe est impossible, un relais public (number 0) transporte les données chiffrées sans pouvoir les lire ; il voit les adresses Internet et la quantité échangée.</p></div>` : '<p class="hint">Les deux appareils doivent être sur le même réseau. Le token reste sur ce téléphone.</p>'}`;
+        ${info.link.on ? '<button class="btn sm ghost" id="vClose" style="margin-top:8px">Couper les liaisons vers cet appareil</button>' : ''}</div>` : '<p class="hint">Les deux appareils doivent être sur le même réseau. Le token reste sur ce téléphone.</p>'}
+      </${direct ? 'details' : 'div'}>
+      ${direct ? '<p class="hint">Liaison fournie par iroh, un logiciel libre, sans compte ni serveur à vous. Si une connexion directe est impossible, un relais public (number 0) transporte les données chiffrées sans pouvoir les lire ; il voit les adresses Internet et la quantité échangée.</p>' : ''}`;
+    if ($('#vShow', b)) { $('#vShow', b).onclick = (e) => showPairing(e.currentTarget, draw); $('#vScan', b).onclick = () => scanPairing().then((d) => { if (d) draw(); }); }
     if ($('#vGet', b)) $('#vGet', b).onclick = (e) => act(e.currentTarget, () => api('POST', '/api/link')).then(async (x) => { if (!x) return; info = await api('GET', '/api/info').catch(() => info); const c = $('#vGet', b); if (c) c.outerHTML = `<input id="vMine" readonly value="${esc(x.link)}">`; draw(); });
     if ($('#vCopy', b)) { $('#vCopy', b).onclick = () => copy(my, 'Lien copié'); $('#vShare', b).onclick = () => shareText('Lien StackDroid', my); }
-    if ($('#vClose', b)) $('#vClose', b).onclick = (e) => { if (confirm('Annuler ce lien ? Les appareils liés avec lui ne pourront plus joindre celui-ci tant qu’ils n’auront pas le nouveau.')) act(e.currentTarget, () => api('DELETE', '/api/link'), 'Lien annulé').then(async () => { info = await api('GET', '/api/info').catch(() => info); if ($('#vMine', b)) $('#vMine', b).remove(); draw(); }); };
+    if ($('#vClose', b)) $('#vClose', b).onclick = (e) => { if (confirm('Couper les liaisons ? Les autres appareils ne pourront plus joindre celui-ci tant que vous ne les aurez pas reliés de nouveau.')) act(e.currentTarget, () => api('DELETE', '/api/link'), 'Liaisons coupées').then(async () => { info = await api('GET', '/api/info').catch(() => info); if ($('#vMine', b)) $('#vMine', b).remove(); draw(); }); };
     $('#vAdd', b).onsubmit = (e) => { e.preventDefault(); act(e.submitter, () => api('POST', '/api/devices', { link: $('#vLink', b).value, name: $('#vName', b).value }), 'Appareil ajouté').then((x) => { if (x) { $('#vLink', b).value = ''; draw(); } }); };
     b.querySelectorAll('[data-d]').forEach((card) => {
       const id = card.dataset.d;
@@ -4113,7 +4204,7 @@ api('GET', '/api/info').then((i) => {
 }).catch(() => {});
 }
 // bouton retour Android : ferme d'abord la feuille ouverte
-window.dnBack = () => { if (!$('#term').hidden) { if (!$('#xPop').hidden) $('#xPop').hidden = true; else xHide(); return true; } if (dlg.open) { dlg.close(); return true; } if (view !== 'apps') { show('apps'); return true; } return false; };
+window.dnBack = () => { if (pairClose) { pairClose(null); return true; } if (!$('#term').hidden) { if (!$('#xPop').hidden) $('#xPop').hidden = true; else xHide(); return true; } if (dlg.open) { dlg.close(); return true; } if (view !== 'apps') { show('apps'); return true; } return false; };
 boot();
 // filet de sécurité : le flux en direct déclenche les rafraîchissements ; sans lui, toutes les 3 s
 let liveTry = Date.now();

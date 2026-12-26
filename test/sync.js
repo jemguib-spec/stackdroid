@@ -26,7 +26,7 @@ function device(name, port) {
     },
     async up() {
       const out = fs.openSync(path.join(tmp, `${name}.log`), 'a');
-      d.p = spawn(process.execPath, [path.join(__dirname, '..', 'src', 'server.js')], { env: { ...process.env, DROIDNODE_HOME: home, DROIDNODE_SYNC_MS: '300', DROIDNODE_PG_PORT: String(port + 7), DROIDNODE_HOOKS_PORT: String(port + 8) }, stdio: ['ignore', out, out] });
+      d.p = spawn(process.execPath, [path.join(__dirname, '..', 'src', 'server.js')], { env: { ...process.env, DROIDNODE_HOME: home, DROIDNODE_SYNC_MS: '300', DROIDNODE_LINK_CHECK_MS: '1500', DROIDNODE_PG_PORT: String(port + 7), DROIDNODE_HOOKS_PORT: String(port + 8) }, stdio: ['ignore', out, out] });
       await until(`${name} démarré`, () => d.api('GET', '/api/info'));
     },
     async down(sig = 'SIGTERM') { const p = d.p; await new Promise((r) => { p.once('exit', r); p.kill(sig); }); },
@@ -54,7 +54,7 @@ require('http').createServer((q, r) => {
 async function store() {
   process.env.DROIDNODE_HOME = path.join(tmp, 'unit');
   const { Unit, merge, hashOf, stableDump } = require('../src/sync-store');
-  const L = require('../src/link'); assert.deepStrictEqual(L.parse(' stackdroid:endpointabc#token=a%2Bb '), { ticket: 'endpointabc', token: 'a+b' }); assert.strictEqual(L.parse('http://x/#token=a'), null); assert.strictEqual(L.parse('stackdroid:--addr#token=a'), null);
+  const L = require('../src/link'); assert.deepStrictEqual(L.parse(' stackdroid:endpointabc#token=a%2Bb '), { ticket: 'endpointabc', token: 'a+b' }); assert.strictEqual(L.parse('http://x/#token=a'), null); assert.strictEqual(L.parse('stackdroid:--addr#token=a'), null); assert.deepStrictEqual(L.parse('stackdroid:endpointabc#pair=c0de'), { ticket: 'endpointabc', pair: 'c0de' }); assert.strictEqual(L.parse('stackdroid:endpointabc#token=%zz'), null);
   const mk = (n, container) => {
     const dir = path.join(tmp, 'u', n); fs.mkdirSync(dir, { recursive: true });
     const app = { name: 'x', dir, ...(container ? { container: { volumes: ['/sdcard/Photos:/p'] } } : {}) };
@@ -133,7 +133,22 @@ async function daemons() {
       await assert.rejects(T.api('POST', '/api/devices', { link: P.link.replace('tok-Telephone', 'faux') }), /Token refusé/);
       const dev = await T.api('POST', '/api/devices', { link: P.link }); assert.ok(dev.online, dev.error); assert.ok(dev.direct); assert.strictEqual(dev.name, 'Telephone');
       ok('liaison directe chiffrée (iroh) : un lien collé suffit, le token reste vérifié');
+      await T.api('DELETE', `/api/devices/${dev.id}`);
+      const qr = (await P.api('POST', '/api/link/pair')).link; assert.match(qr, /^stackdroid:endpoint[a-z2-7]+#pair=[a-f0-9]{32}$/); assert.ok(!qr.includes('tok-'));
+      await assert.rejects(T.api('POST', '/api/devices', { link: qr.slice(0, -4) + 'zzzz' }), /expiré ou déjà utilisé/); assert.strictEqual((await P.api('GET', '/api/link/pair')).state, 'waiting');
+      await assert.rejects(P.api('POST', '/api/devices', { link: qr }), /cet appareil-ci/);
+      const viaQr = await T.api('POST', '/api/devices', { link: qr }); assert.strictEqual(viaQr.name, 'Telephone'); assert.ok(viaQr.online, viaQr.error);
+      await until('relié dans l’autre sens', async () => (await P.api('GET', '/api/link/pair')).state === 'done');
+      const back = (await P.api('GET', '/api/devices')).devices; assert.strictEqual(back.length, 1); assert.strictEqual(back[0].name, 'Tablette'); assert.ok(back[0].online && back[0].linkState.up);
+      await assert.rejects(T.api('POST', '/api/devices', { link: qr }), /expiré ou déjà utilisé/); assert.strictEqual((await T.api('GET', '/api/devices')).devices.length, 1);
+      ok('QR code : un scan relie les deux appareils dans les deux sens ; code à usage unique, sans le token');
+      await P.down(); await until('coupure vue', async () => { const d = (await T.api('GET', '/api/devices')).devices[0]; return d.linkState && !d.linkState.up; });
+      await P.up(); // personne ne touche à rien : l'appareil qui revient refait la liaison
+      await until('liaison revenue', async () => (await T.api('GET', '/api/sync')).links.every((l) => l.up) && (await P.api('GET', '/api/sync')).links.every((l) => l.up), 40000);
+      ok('appareil redémarré : la liaison revient toute seule, des deux côtés');
     } else console.log('↷ liaison directe ignorée (dumbpipe absent)');
+    const stranger = (body) => fetch(`http://127.0.0.1:${P.port}/api/pair`, { method: 'POST', body }).then(async (r) => [r.status, (await r.json()).token]);
+    assert.deepStrictEqual(await stranger('{"code":""}'), [410, undefined]); assert.deepStrictEqual(await stranger('{'), [400, undefined]); assert.deepStrictEqual(await stranger('null'), [410, undefined]);
     await T.api('POST', '/api/sync', { key: 'app:notes', link: P.link });
     await until('copie installée', async () => (await P.app()).port === 18781); await P.api('PATCH', '/api/apps/notes', { port: 18782 });
     await synced(); assert.deepStrictEqual(Object.keys((await P.app()).secrets), ['CLE']); await alone(T, P);
@@ -150,7 +165,8 @@ async function daemons() {
     ok('ouvrir d’un côté ferme l’autre et reprend les toutes dernières données, dans les deux sens');
 
     // ---------- hors ligne ----------
-    await synced(); await T.down(); await P.start(); await has(P, ['un', 'deux', 'trois']); await notes(P, '/add?t=quatre');
+    // éteinte alors que l'app y est ouverte : ce que l'autre savait d'elle ne doit pas l'empêcher de la reprendre
+    await synced(); await until('vue ouverte là-bas', async () => (await P.sync()).peerRunning); await T.down(); await P.start(); await has(P, ['un', 'deux', 'trois']); await notes(P, '/add?t=quatre');
     await T.up(); await down(T); await synced(); await sleep(800); await alone(P, T);
     await T.start(); await has(T, ['un', 'deux', 'trois', 'quatre']); assert.strictEqual((await T.sync()).conflict, null);
     ok('utilisée pendant que l’autre était éteint : rattrapée au retour, le démarrage automatique ne la reprend pas');
