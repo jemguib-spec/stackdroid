@@ -155,6 +155,9 @@ object NodeRuntime {
             "NODE_EXTRA_CA_CERTS" to "$project/etc/cacert.pem",
             "DROIDNODE_ANDROID" to "1",
             "DROIDNODE_HOME" to homeDir(ctx).path,
+            // mise à jour de StackDroid (src/update.js) : clé de l'app installée, dossier de l'APK téléchargé
+            "DROIDNODE_CERTS" to Updates.certs(ctx).joinToString(","),
+            "DROIDNODE_UPDATE_DIR" to Updates.dir(ctx).path,
             "DROIDNODE_SHELL" to "$bin/dnsh",
             "DROIDNODE_SH_JS" to "$project/src/android/sh.js",
             "DROIDNODE_PG_BIN" to File(ctx.filesDir, "bin").path,

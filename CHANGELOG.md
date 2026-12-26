@@ -3,6 +3,12 @@
 Les nouveautés de chaque version de StackDroid. L'app les affiche une fois après une mise à jour
 (**Réglages → Quoi de neuf**).
 
+## 1.16.0 — 2026-12-26
+
+- **StackDroid se met à jour depuis l'app.** Une notification et un bandeau en haut de l'onglet **Apps** annoncent la nouvelle version. **Télécharger et installer** récupère le bon fichier pour l'appareil, le contrôle, puis Android demande de confirmer. Un téléchargement coupé reprend où il en était.
+- **Vos données d'abord** : si une version est signée avec une autre clé, StackDroid le dit avant de télécharger et ne propose pas de l'installer.
+- **Plus facile à trouver** : **Mise à jour de StackDroid** est maintenant en haut des **Réglages**.
+
 ## 1.14.0 — 2026-12-26
 
 - **L'avancement s'affiche en pourcentage à la création d'une app**, dans la liste et dans sa fiche : téléchargement et extraction de l'image, étapes du Dockerfile, récupération du code, paquets npm. Une stack affiche l'avancement de l'ensemble et de chaque service.

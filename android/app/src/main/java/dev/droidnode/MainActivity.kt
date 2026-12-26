@@ -41,6 +41,11 @@ class MainActivity : Activity() {
     private var cameraRequest: PermissionRequest? = null
     /** App demandée par un raccourci de l'écran d'accueil : l'interface la démarre puis l'ouvre. */
     @Volatile private var pendingLaunch: String? = null
+    /** Installation d'une nouvelle version : l'avancement arrive dans window.dnUpdate({ state, message }). */
+    private val updates = Updates(this) { state, message ->
+        val r = JSONObject().put("state", state).put("message", message)
+        runOnUiThread { web.evaluateJavascript("window.dnUpdate && window.dnUpdate($r)", null) }
+    }
 
     companion object {
         private const val REQ_EXPORT = 41
@@ -106,6 +111,7 @@ class MainActivity : Activity() {
             }
         }
         setContentView(web)
+        updates.register()
         splash("Démarrage du moteur Node.js…")
 
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -127,8 +133,14 @@ class MainActivity : Activity() {
         if (!waiting) web.evaluateJavascript("window.dnCheckLaunch && window.dnCheckLaunch()", null)
     }
 
+    override fun onDestroy() {
+        updates.unregister()
+        super.onDestroy()
+    }
+
     override fun onResume() {
         super.onResume()
+        updates.resume()
         // revenu après « Arrêter » depuis la notification : on relance
         if (!NodeService.running && !waiting) {
             NodeService.start(this)
@@ -309,6 +321,11 @@ class MainActivity : Activity() {
         @JavascriptInterface fun openUrl(url: String) = runOnUiThread {
             runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
         }
+        /** Installe la nouvelle version téléchargée par le démon (contrôlée, puis confirmée par l'utilisateur). */
+        @JavascriptInterface fun installUpdate(path: String) = runOnUiThread { updates.install(path) }
+        /** Réseau facturé au volume (mobile, partage de connexion) : à signaler avant un gros téléchargement. */
+        @JavascriptInterface fun isMetered(): Boolean =
+            getSystemService(android.net.ConnectivityManager::class.java).isActiveNetworkMetered
         @JavascriptInterface fun appVersion(): String = packageManager.getPackageInfo(packageName, 0).versionName ?: ""
         @JavascriptInterface fun stdoutLog(): String =
             runCatching { File(NodeRuntime.stdoutLog(this@MainActivity).path).readText().takeLast(20000) }.getOrDefault("")
