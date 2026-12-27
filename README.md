@@ -60,9 +60,10 @@ vos serveurs Node.js — directement sur le téléphone, **sans Termux ni rien d
 > `android-latest`), désinstallez-la ou arrêtez-la : elle n'est plus nécessaire.
 
 La première ouverture prend quelques secondes (extraction du moteur Node.js).
-Pour une nouvelle version : onglet **Réglages → Nouvelle version de StackDroid**, installez l'APK
-par-dessus (vos apps et réglages sont conservés si la clé de signature est configurée, voir
-« Clé de signature » plus bas).
+Pour une nouvelle version : StackDroid prévient (notification, et bandeau en haut de l'onglet **Apps**).
+Touchez **Mettre à jour** : l'APK de l'appareil est téléchargé, contrôlé, puis Android demande de confirmer.
+Vos apps et réglages sont conservés. Si la nouvelle version est signée avec une autre clé (voir « Clé de
+signature » plus bas), StackDroid le dit avant de télécharger et ne propose pas de l'installer.
 
 > Dans l'onglet **Réglages**, sur **Rester actif écran éteint**, touchez **Autoriser** : sinon Android peut
 > suspendre les serveurs quand l'écran est éteint.

@@ -45,6 +45,7 @@ const ai = require('./ai');
 const devices = require('./devices');
 const { Sync } = require('./sync');
 const link = require('./link');
+const { Updater } = require('./update');
 
 const cfg = loadConfig();
 const manager = new Manager();
@@ -80,6 +81,7 @@ const backup = new Backup({ manager, network, tunnels, stacks, version: pkg.vers
 const power = new Power(manager);
 const sync = new Sync({ manager, stacks });
 const full = new FullBackup({ manager, stacks, sync, version: pkg.version, restart: () => shutdown('restauration', true) });
+const updater = new Updater({ version: pkg.version, busy: () => (full.job && full.job.state === 'running' ? 'Une sauvegarde ou une restauration est en cours : attendez qu’elle se termine' : null) });
 const autoFull = new AutoBackup({ full });
 scheduler.skip = (name) => sync.passive(name) || manager.held.has(name);
 const history = new History(manager);
@@ -216,6 +218,11 @@ const routes = [
     hooksPort: webhooks.port, cloudflared: tunnels.available(), postgres: postgres.available(), containers: containers.available(), terminal: terminals.available(), python: pyrt.python() ? pyrt.python().version : null, system: manager.stats.system(),
     battery: require('./power').battery(), backup: { auto: autoFull.conf().on, last: (backup.list().find((x) => x.full && !x.imported) || {}).at || null, problem: autoFull.problem() }, ai: ai.view().configured, cloud: cloud.view().configured, stacks: Object.keys(stacks.stacks).length, devices: (settings.get('devices', []) || []).length,
   })],
+  // --- nouvelle version de StackDroid ---
+  ['GET', /^\/api\/update$/, async (m, b, url) => { if (url.searchParams.has('screen')) updater.seenAt = Date.now(); return updater.view(); }],
+  ['POST', /^\/api\/update\/check$/, async () => updater.check()],
+  ['POST', /^\/api\/update\/download$/, async () => updater.download()],
+  ['DELETE', /^\/api\/update\/download$/, async () => updater.cancel()],
   // --- catalogue d'apps en un geste ---
   ['GET', /^\/api\/catalog$/, async () => catalog.list()],
   ['POST', /^\/api\/catalog\/([\w-]+)\/install$/, async (m, b) => {
@@ -673,6 +680,7 @@ async function shutdown(reason, again = false) {
   log.info('démon', `Arrêt (${reason}), arrêt des apps et des partages…`);
   server.close();
   backup.stop();
+  updater.stop();
   full.stop();
   autoFull.stop();
   scheduler.stop();
@@ -739,6 +747,8 @@ server.once('listening', async () => {
   await step('alertes', () => alerts.start());
   await step('partages Wi-Fi', () => network.boot());
   await step('tunnels', () => tunnels.boot());
+  await step('sauvegardes', () => backup.schedule());
+  await step('nouvelle version', () => updater.start());
   await step('sauvegardes', () => { backup.schedule(); autoFull.start(); });
   if (selftest) selftest.start(manager);
 });
