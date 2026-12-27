@@ -3,11 +3,17 @@
 Les nouveautés de chaque version de StackDroid. L'app les affiche une fois après une mise à jour
 (**Réglages → Quoi de neuf**).
 
-## 1.16.0 — 2026-12-26
+## 1.18.0 — 2026-12-27
 
 - **StackDroid se met à jour depuis l'app.** Une notification et un bandeau en haut de l'onglet **Apps** annoncent la nouvelle version. **Télécharger et installer** récupère le bon fichier pour l'appareil, le contrôle, puis Android demande de confirmer. Un téléchargement coupé reprend où il en était.
 - **Vos données d'abord** : si une version est signée avec une autre clé, StackDroid le dit avant de télécharger et ne propose pas de l'installer.
 - **Plus facile à trouver** : **Mise à jour de StackDroid** est maintenant en haut des **Réglages**.
+
+## 1.17.0 — 2026-12-26
+
+- **La synchronisation est dans l'onglet Partage**, à côté de Wi-Fi et Internet : un bouton **Synchro** par app, son état juste en dessous, et vos appareils reliés sur la même page. Plus besoin d'ouvrir les outils avancés.
+- **Tout synchroniser** : toutes vos apps d'un coup avec l'autre appareil. Celles qui ne sont que là-bas arrivent ici, et si une app est déjà des deux côtés, StackDroid demande quelles données garder.
+- **Wi-Fi seulement, ou Wi-Fi et mobile**, au choix sur chaque appareil. Hors Wi-Fi, la synchronisation se met en pause et reprend toute seule. Si vous démarrez une app ouverte sur l'autre appareil, vous choisissez : utiliser le réseau mobile cette fois, ou ouvrir la dernière copie.
 
 ## 1.14.0 — 2026-12-26
 
