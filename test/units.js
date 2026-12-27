@@ -67,3 +67,18 @@ const st = new Stats();
   console.log(`✔ CHANGELOG à jour (${top[1]})`);
   fs.rmSync(process.env.DROIDNODE_HOME, { recursive: true, force: true });
 })().catch((e) => { console.error(e); process.exitCode = 1; });
+
+// ---------- dossier du téléphone modifié pendant sa copie ----------
+const dossier = (async () => {
+  const sources = require('../src/sources'); const { Manager } = require('../src/manager');
+  const from = path.join(process.env.DROIDNODE_HOME, 'tel'); const to = path.join(process.env.DROIDNODE_HOME, 'copie'); fs.mkdirSync(from);
+  fs.writeFileSync(path.join(from, 'a.js'), '1'); fs.writeFileSync(path.join(from, 'extra.txt'), 'x');
+  const app = { source: { type: 'local', path: from } }; const syncDir = sources.syncDir;
+  sources.syncDir = (a, b) => { const r = syncDir(a, b); fs.rmSync(path.join(from, 'extra.txt'), { force: true }); return r; }; // supprimé juste après sa copie
+  const fake = { get: () => app, sys() {}, save() {} };
+  try { await Manager.prototype.fetchSource.call(fake, 'l', to); } finally { sources.syncDir = syncDir; }
+  assert.notStrictEqual(app.source.signature, sources.signature(from), 'changement vu à la vérification suivante');
+  await Manager.prototype.fetchSource.call(fake, 'l', to); assert.ok(!fs.existsSync(path.join(to, 'extra.txt')));
+  console.log('✔ dossier du téléphone : un changement pendant la copie est repris ensuite');
+})();
+dossier.catch((e) => { console.error('✖', e.stack); process.exitCode = 1; });
