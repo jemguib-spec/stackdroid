@@ -4,6 +4,7 @@
 // restauration complète en attente : les dossiers sont échangés avant que quoi que ce soit ne les lise
 const { FullBackup, swap } = require('./fullbackup');
 swap();
+const { AutoBackup } = require('./autobackup');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -81,6 +82,7 @@ const power = new Power(manager);
 const sync = new Sync({ manager, stacks });
 const full = new FullBackup({ manager, stacks, sync, version: pkg.version, restart: () => shutdown('restauration', true) });
 const updater = new Updater({ version: pkg.version, busy: () => (full.job && full.job.state === 'running' ? 'Une sauvegarde ou une restauration est en cours : attendez qu’elle se termine' : null) });
+const autoFull = new AutoBackup({ full });
 scheduler.skip = (name) => sync.passive(name) || manager.held.has(name);
 const history = new History(manager);
 const statusPage = new StatusPage(manager, history);
@@ -214,7 +216,7 @@ const routes = [
     name: 'droidnode', version: pkg.version, device: devices.selfName(), ticket: link.ticket(), link: link.view(), port, android: !!process.env.DROIDNODE_ANDROID, node: process.version, pid: process.pid,
     uptime: Math.round(process.uptime()), platform: process.platform, apps: Object.keys(manager.apps).length,
     hooksPort: webhooks.port, cloudflared: tunnels.available(), postgres: postgres.available(), containers: containers.available(), terminal: terminals.available(), python: pyrt.python() ? pyrt.python().version : null, system: manager.stats.system(),
-    battery: require('./power').battery(), ai: ai.view().configured, cloud: cloud.view().configured, stacks: Object.keys(stacks.stacks).length, devices: (settings.get('devices', []) || []).length,
+    battery: require('./power').battery(), backup: { auto: autoFull.conf().on, last: (backup.list().find((x) => x.full && !x.imported) || {}).at || null, problem: autoFull.problem() }, ai: ai.view().configured, cloud: cloud.view().configured, stacks: Object.keys(stacks.stacks).length, devices: (settings.get('devices', []) || []).length,
   })],
   // --- nouvelle version de StackDroid ---
   ['GET', /^\/api\/update$/, async (m, b, url) => { if (url.searchParams.has('screen')) updater.seenAt = Date.now(); return updater.view(); }],
@@ -441,7 +443,10 @@ const routes = [
   }],
   ['DELETE', /^\/api\/tunnels\/([^/]+)$/, async (m) => { await tunnels.remove(m[1]); return { ok: true }; }],
   // --- sauvegardes ---
-  ['GET', /^\/api\/backups$/, async () => ({ backups: backup.list(), cloud: cloud.view().configured, ...full.view() })],
+  ['GET', /^\/api\/backups$/, async () => ({ backups: backup.list(), cloud: cloud.view().configured, auto: autoFull.view(), ...full.view() })],
+  // sauvegarde complète de la semaine : { on, send, network: wifi | any } ; POST : renvoyer tout de suite
+  ['PUT', /^\/api\/backups\/auto$/, async (m, b) => autoFull.update(b)],
+  ['POST', /^\/api\/backups\/auto$/, async () => autoFull.retry()],
   ['POST', /^\/api\/backups$/, async (m, b) => (b.full ? { job: full.create({ cloud: !!b.cloud }) } : backup.create({ secrets: b.secrets !== false, databases: b.databases !== false }))],
   // sauvegarde ou restauration complète en cours : suivie par GET /api/backups
   ['DELETE', /^\/api\/backups\/job$/, async () => full.cancel()],
@@ -677,6 +682,7 @@ async function shutdown(reason, again = false) {
   backup.stop();
   updater.stop();
   full.stop();
+  autoFull.stop();
   scheduler.stop();
   power.stop();
   sync.stop();
@@ -743,6 +749,7 @@ server.once('listening', async () => {
   await step('tunnels', () => tunnels.boot());
   await step('sauvegardes', () => backup.schedule());
   await step('nouvelle version', () => updater.start());
+  await step('sauvegardes', () => { backup.schedule(); autoFull.start(); });
   if (selftest) selftest.start(manager);
 });
 // envoi d'une sauvegarde de plusieurs Go : plus long que les 5 minutes permises par défaut

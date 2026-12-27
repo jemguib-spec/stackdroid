@@ -129,13 +129,13 @@ class Backup {
   }
 
   prune() {
-    const autos = this.list().filter((b) => b.auto);
+    const autos = this.list().filter((b) => b.auto && !b.full);
     for (const b of autos.slice(KEEP_AUTO)) fs.rmSync(path.join(DIR, b.file), { force: true });
   }
 
   describe(file) {
     const st = fs.statSync(path.join(DIR, file));
-    return { file, path: path.join(DIR, file), size: st.size, at: st.mtime.toISOString(), auto: file.startsWith('auto-'), imported: file.startsWith('import-'), full: FULL_RE.test(file) };
+    return { file, path: path.join(DIR, file), size: st.size, at: st.mtime.toISOString(), auto: /^(auto|complete-auto)-/.test(file), imported: file.startsWith('import-'), full: FULL_RE.test(file) };
   }
   list() {
     let files = [];
@@ -296,7 +296,7 @@ class Backup {
   /** Sauvegarde automatique quotidienne (au démarrage si la dernière a plus de 24 h, puis toutes les 24 h). */
   schedule() {
     const tick = () => {
-      const last = this.list().find((b) => b.auto);
+      const last = this.list().find((b) => b.auto && !b.full);
       if (last && Date.now() - Date.parse(last.at) < 23.5 * 3600e3) return;
       this.create({ auto: true }).catch((e) => log.warn('sauvegarde', `Sauvegarde automatique impossible : ${e.message}`));
     };
