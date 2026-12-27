@@ -15,6 +15,7 @@ const cloud = require('./cloud');
 const bus = require('./events');
 const log = require('./logger');
 const { addresses } = require('./network');
+const netType = require('./net-type');
 
 const DAY = 24 * 3600e3;
 const WEEK = 7 * DAY;
@@ -29,9 +30,9 @@ const NETWORKS = ['wifi', 'any'];
 function plugged() {
   try { const b = JSON.parse(fs.readFileSync(path.join(HOME, 'battery.json'), 'utf8')); return !!(b.plugged || b.charging); } catch (_) { const b = require('./power').battery(); return !b || b.plugged; }
 }
-/** Wi-Fi ou câble (net-type.js, s'il est là, le demande à Android ; sinon d'après le nom des interfaces). */
+/** Wi-Fi ou câble (selon Android ; sinon d'après le nom des interfaces). */
 function wifi() {
-  try { const r = require('./net-type').wifi(); if (r != null) return r; } catch (e) { if (e.code !== 'MODULE_NOT_FOUND') log.warn('sauvegarde', e.message); }
+  const known = netType.wifi(); if (known !== null) return known;
   return addresses().some((a) => /^(wlan|wl|eth|en)/.test(a.iface));
 }
 

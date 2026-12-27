@@ -21,6 +21,8 @@ const { Unit, merge } = require('./sync-store');
 const { addOptions, KEPT } = require('./backup');
 const devices = require('./devices');
 const containers = require('./containers');
+const net = require('./net-type');
+const settings = require('./settings');
 const log = require('./logger');
 const bus = require('./events');
 
@@ -29,6 +31,8 @@ const TICK = Number(process.env.DROIDNODE_SYNC_MS) || 4000;
 const SEEN_MS = TICK * 4;          // au-delà, l'autre appareil est considéré comme injoignable
 const CONTACT_MS = TICK * 2;       // attente d'un signe de vie avant de démarrer sur les données locales
 const OPEN_MS = Number(process.env.DROIDNODE_SYNC_OPEN_MS) || 15000; // au-delà, l'interface n'attend plus : l'app s'ouvrira toute seule
+const PAUSE_TICK = TICK * 15;      // réseau mobile refusé d'un côté : essais espacés, presque sans données
+const ONCE_MS = 10 * 60e3;         // « utiliser le réseau mobile cette fois »
 const OP_WAIT = 20000;             // une opération longue répond « en cours » et se poursuit
 const BATCH = 4 * 1024 * 1024;
 const DEPS_RE = /(^|\/)(package(-lock)?\.json|requirements\.txt|pyproject\.toml|composer\.(json|lock)|Gemfile(\.lock)?|go\.(mod|sum)|Cargo\.(toml|lock)|pom\.xml)$/;
@@ -39,6 +43,7 @@ const OPS = ['ping', 'state', 'manifest', 'missing', 'commit', 'stop', 'start', 
 const err = (msg, status = 400, code) => Object.assign(new Error(msg), { status, ...(code ? { code } : {}) });
 const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 const size1 = (n) => containers.fmt(n).replace('.', ',');
+const ticketKnown = (s, key, ticket) => s.tickets.has(`${key} ${ticket}`);
 const retry = (e) => e.code === 'BUSY' || e.code === 'CHANGED';
 
 class Sync {
@@ -49,6 +54,34 @@ class Sync {
     manager.syncView = (name) => { const k = this.keyOf(name); return k ? this.view(k) : null; };
   }
   save() { writeJson(FILE, this.recs); }
+
+  // ---------- Wi-Fi seulement ----------
+  /** 'any' : Wi-Fi et réseau mobile ; 'wifi' : rien ne part ni n'arrive sur le réseau mobile de cet appareil. */
+  network() { return settings.get('syncNetwork') === 'wifi' ? 'wifi' : 'any'; }
+  setNetwork(v) {
+    if (!['any', 'wifi'].includes(v)) throw err('Choix invalide');
+    settings.set('syncNetwork', v === 'wifi' ? 'wifi' : null); this.netChanged(); return this.overview();
+  }
+  onMobile() { return this.network() === 'wifi' && net.type() === 'mobile'; }
+  paused(key) { return this.onMobile() && !(this.live(key).once > Date.now()); }
+  overview() { return { device: devices.selfName(), devices: devices.names(), links: devices.links(), syncs: this.list(), network: this.network(), net: net.type(), paused: this.onMobile() }; }
+  /** Retour du Wi-Fi ou réglage changé : on reprend sans attendre. */
+  netChanged() {
+    for (const k of Object.keys(this.recs)) {
+      if (this.paused(k)) this.set(k, { state: 'paused', error: null }); else { if (this.live(k).state === 'paused') this.set(k, { state: 'starting' }); if (this.recs[k].role === 'driver') this.kick(k); else this.nudge(k).catch(() => {}); }
+    }
+  }
+  /** L'appareil qui ne fait que répondre réveille l'autre (qui espace ses essais pendant une pause). */
+  async nudge(key, once = false) {
+    const r = this.get(key); if (!r.peerDevice || !devices.has(r.peerDevice)) return null;
+    return devices.raw(r.peerDevice, 'POST', `/api/sync/units/${encodeURIComponent(key)}/wake`, { id: r.id, once }, 15000);
+  }
+  wake(key, { id, once } = {}) {
+    const r = this.get(key); if (r.role !== 'driver' || r.id !== id) throw err('Synchronisation arrêtée sur l’autre appareil', 410);
+    if (once) this.live(key).once = Date.now() + ONCE_MS;
+    if (this.paused(key)) return { paused: true };
+    this.kick(key); return { paused: false };
+  }
   unit(key) { return this.units[key] || (this.units[key] = new Unit(key, this)); }
   live(key) { return this.rt[key] || (this.rt[key] = { state: 'starting', seen: 0 }); }
   get(key) { const r = this.recs[key]; if (!r) throw err('Cette app n’est pas synchronisée', 404); return r; }
@@ -60,7 +93,7 @@ class Sync {
 
   view(key) {
     const r = this.get(key); const t = this.live(key); const online = Date.now() - t.seen < SEEN_MS + 2000;
-    const settled = ['conflict', 'installing', 'error'].includes(t.state);
+    const settled = ['conflict', 'installing', 'error', 'paused'].includes(t.state);
     return {
       key, peer: this.peer(r), device: r.device || null, link: devices.linkState(r.device || t.device), holder: r.holder, state: online || settled ? t.state : 'offline', progress: t.progress || null, pct: (t.state === 'installing' ? this.installPct(key) : null) ?? t.pct ?? null, error: t.error || null, warn: t.warn || null,
       conflict: t.conflict || null, last: r.last || null, onConflict: r.onConflict || 'ask', outside: this.unit(key).outside(), kept: this.unit(key).kept(), peerRunning: !!t.peerRunning, opening: !!t.want,
@@ -118,7 +151,7 @@ class Sync {
   /** Contact perdu depuis un moment : l'app a pu servir ailleurs entre-temps, on se remet à jour d'abord. */
   async freshen(key) {
     const r = this.get(key); const t = this.live(key);
-    if (!r.base || Date.now() - t.seen < SEEN_MS) return;
+    if (!r.base || this.paused(key) || Date.now() - t.seen < SEEN_MS) return;
     if (r.role === 'driver') { this.kick(key); await this.waitFor(() => t.seen && Date.now() - t.seen < SEEN_MS && !t.syncing, CONTACT_MS); } else await this.waitFor(() => Date.now() - t.seen < SEEN_MS, CONTACT_MS);
   }
   async waitFor(fn, ms) { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (fn()) return true; await sleep(100); } return !!fn(); }
@@ -127,15 +160,24 @@ class Sync {
    * Démarrage demandé à la main ici : l'app est fermée là-bas, ses dernières données arrivent, elle est à nous.
    * Si c'est long (première copie), rend { pending, message } : l'app s'ouvrira ici toute seule ensuite.
    */
-  async acquire(key) {
+  async acquire(key, { network = null } = {}) {
     const r = this.recs[key]; if (!r) return;
     const t = this.live(key);
     if (t.conflict) throw err('Les données ont changé sur les deux appareils : choisissez d’abord lesquelles garder (Réglages → Synchronisation)', 409);
     if (r.holder === 'me' && Date.now() - t.seen < SEEN_MS && !t.peerRunning) return;
+    if (r.holder === 'me' && !t.peerRunning && (this.paused(key) || t.state === 'paused')) return;
+    if (network === 'once') { t.once = Date.now() + ONCE_MS; this.set(key, { state: 'starting' }); }
+    // réseau mobile refusé : ni données envoyées dans le dos, ni vieille copie ouverte sans le dire
+    const choose = (who) => { throw Object.assign(err(`${who} est sur le réseau mobile, et la synchronisation est réglée sur « Wi-Fi seulement ».`, 409, 'METERED'), { last: r.last || null, peer: this.peer(r), stale: !!r.base || !!r.last }); };
+    const stale = network === 'stale';
+    if (this.paused(key) && !stale) choose('Cet appareil');
+    if (!stale && r.role === 'guest' && (network === 'once' || Date.now() - t.seen > SEEN_MS / 2)) { const w = await this.nudge(key, network === 'once').catch(() => null); if (w && w.paused) { if (r.holder === 'me' && !t.peerRunning) return; choose(this.peer(r)); } }
+    if (!stale && r.role === 'driver' && t.state === 'paused' && !network) choose(this.peer(r));
     // première copie pas finie, et ce sont nos données qui partent : rien à attendre
     if (r.role === 'driver' && !r.base && r.from !== 'peer' && r.holder === 'me') return;
-    if (r.role === 'driver') {
-      try { await this.exclusive(key, () => this.handoff(key, 'me')); return; } catch (e) {
+    if (stale) { /* dernière copie d'ici, choisie en connaissance de cause */ } else if (r.role === 'driver') {
+      try { await this.exclusive(key, () => this.handoff(key, 'me')); t.once = 0; return; } catch (e) {
+        if (e.code === 'PAUSED') choose(this.peer(r));
         if (e.code !== 'OFFLINE') throw e;
       }
     } else if (await this.waitFor(() => Date.now() - t.seen < SEEN_MS, CONTACT_MS)) {
@@ -153,9 +195,10 @@ class Sync {
       }
       t.want = 0;
     }
+    if (network === 'once') throw err(`${this.peer(r)} ne répond pas : vérifiez que StackDroid y est ouvert`, 409);
     if (!r.base && (r.role === 'guest' ? r.empty : r.from === 'peer')) throw err(`Les données ne sont pas encore toutes arrivées, et ${this.peer(r)} est injoignable : ouvrez StackDroid là-bas`, 409);
     // autre appareil injoignable : on travaille sur la dernière copie, la suite se règle au retour du contact
-    this.say(key, `${this.peer(r)} est injoignable : démarrage avec les données ${r.last ? `du ${new Date(r.last).toLocaleString('fr-FR')}` : 'locales'}`);
+    this.say(key, `${stale ? 'Réseau mobile' : `${this.peer(r)} est injoignable`} : démarrage avec les données ${r.last ? `du ${new Date(r.last).toLocaleString('fr-FR')}` : 'locales'}`);
     r.holder = 'me'; this.save();
     t.peerRunning = false; // ce qu'on savait de lui date d'avant sa disparition : cela ne doit pas bloquer l'app ici
   }
@@ -186,7 +229,7 @@ class Sync {
     if (op === 'start') { await this.startUnit(key); return {}; }
     if (op === 'grant') {
       r.holder = a.holder === 'you' ? 'me' : 'peer'; this.save();
-      const wanted = t.want; const waiting = t.waiting; t.want = 0;
+      const wanted = t.want; const waiting = t.waiting; t.want = 0; t.once = 0;
       // demande faite il y a longtemps (l'interface n'attend plus) : l'app démarre quand même
       if (wanted && r.holder === 'me' && !waiting) this.startUnit(key).catch((e) => this.say(key, e.message));
       return {};
@@ -210,7 +253,10 @@ class Sync {
     const t = this.live(key);
     // demande d'ouverture restée sans nouvelles de l'autre : oubliée, l'app ne doit pas s'ouvrir des heures après
     if (t.want && !t.waiting && Date.now() - t.seen > Math.max(120000, SEEN_MS)) t.want = 0;
-    t.seen = Date.now(); if (from) t.device = from;
+    t.seen = Date.now(); if (from) { t.device = from; if (r.peerDevice !== from) { r.peerDevice = from; this.save(); } }
+    if (status && status.once) t.once = Math.max(t.once || 0, Date.now() + TICK * 4);
+    // Wi-Fi seulement ici : on ne fait que finir un passage déjà commencé (aucune donnée n'arrive plus)
+    if (this.paused(key) && ['state', 'manifest', 'missing'].includes(op) && !ticketKnown(this, key, ticket)) { this.set(key, { state: 'paused', error: null, progress: null, pct: null }); throw err('Réseau mobile : synchronisation en pause', 409, 'PAUSED'); }
     if (status) {
       const { conflict, resolved, wantError, onConflict, peerRunning, ...s } = status;
       if (conflict && !t.conflict) this.alert(key);
@@ -233,7 +279,7 @@ class Sync {
     if (done.error) throw done.error;
     return done.value;
   }
-  guest(key, id) { const r = this.recs[key]; if (!r || r.role !== 'guest' || r.id !== id) throw err('Synchronisation arrêtée sur l’autre appareil', 410, 'GONE'); this.live(key).seen = Date.now(); return this.unit(key); }
+  guest(key, id) { const r = this.recs[key]; if (!r || r.role !== 'guest' || r.id !== id) throw err('Synchronisation arrêtée sur l’autre appareil', 410, 'GONE'); if (this.paused(key)) throw err('Réseau mobile : synchronisation en pause', 409, 'PAUSED'); this.live(key).seen = Date.now(); return this.unit(key); }
 
   /** Première demande de l'autre appareil : accepte, et installe l'app si elle n'est pas ici. */
   async accept({ key, id, peerName, conf, from, onConflict } = {}) {
@@ -248,7 +294,9 @@ class Sync {
     const t = this.rt[key] = { state: 'installing', seen: Date.now() };
     if (!had) {
       t.installing = true;
-      this.install(u, conf).catch((e) => { t.installError = e.message; log.error('synchro', `${key} : ${e.message}`); }).finally(() => { t.installing = false; });
+      // une à la fois : « tout synchroniser » peut demander dix installations d'un coup
+      this.installs = (this.installs || Promise.resolve()).then(() => (this.recs[key] ? this.install(u, conf) : null)); const mine = this.installs; this.installs = mine.catch(() => {});
+      mine.catch((e) => { t.installError = e.message; log.error('synchro', `${key} : ${e.message}`); }).finally(() => { t.installing = false; });
     }
     log.info('synchro', `« ${u.name} » synchronisée avec ${this.recs[key].peerName}`);
     return { had, arch: process.arch, name: devices.selfName() };
@@ -310,7 +358,7 @@ class Sync {
     };
   }
   /** once : joint aussi les nouvelles à ne donner qu'une fois (réponse à une demande). */
-  status(key, once = true) { const t = this.live(key); const r = this.get(key); const s = { state: t.state, progress: t.progress, pct: t.pct, error: t.error, warn: t.warn, conflict: t.conflict || null, onConflict: r.onConflict, peerRunning: this.running(key) }; if (!once) return s; if (t.resolved) { s.resolved = true; t.resolved = false; } if (t.wantError) { s.wantError = t.wantError; t.wantError = null; } return s; }
+  status(key, once = true) { const t = this.live(key); const r = this.get(key); const s = { state: t.state, progress: t.progress, pct: t.pct, error: t.error, warn: t.warn, conflict: t.conflict || null, onConflict: r.onConflict, peerRunning: this.running(key), ...(t.once > Date.now() ? { once: true } : {}) }; if (!once) return s; if (t.resolved) { s.resolved = true; t.resolved = false; } if (t.wantError) { s.wantError = t.wantError; t.wantError = null; } return s; }
   exclusive(key, fn) { const t = this.live(key); const p = (t.lock || Promise.resolve()).then(async () => { t.syncing = true; try { return await fn(); } finally { t.syncing = false; } }); t.lock = p.catch(() => {}); return p; }
 
   /** Envoie les données de src vers dst (seulement ce qui manque), puis les met en place d'un coup. */
@@ -328,6 +376,7 @@ class Sync {
       if (total > BATCH && (pct !== t.pct || text)) this.set(key, { state: 'syncing', pct, progress: text || `${pct} %, ${size1(whole - total + done)} sur ${size1(whole)}` });
     };
     for (let i = 0; i < missing.length;) {
+      if (this.paused(key)) throw err('Réseau mobile : synchronisation en pause', 409, 'PAUSED');
       const l = []; let n = 0;
       while (i < missing.length && l.length < 500 && (!l.length || n + size[missing[i]] <= BATCH)) { l.push(missing[i]); n += size[missing[i]]; i++; }
       step();
@@ -450,7 +499,7 @@ class Sync {
         } catch (e) { if (!retry(e) || i > 20) throw e; await sleep(200 + i * 100); }
       }
       if (t.conflict) throw err('Les données ont changé sur les deux appareils : choisissez d’abord lesquelles garder (Réglages → Synchronisation)', 409, 'CONFLICT');
-      if (to === 'me') { await first.peer.call('grant', { holder: 'other' }); r.holder = 'me'; this.save(); t.peerRunning = false; } else { r.holder = 'peer'; this.save(); await first.peer.call('grant', { holder: 'you' }); }
+      if (to === 'me') { await first.peer.call('grant', { holder: 'other' }); r.holder = 'me'; this.save(); t.peerRunning = false; } else { r.holder = 'peer'; this.save(); t.once = 0; await first.peer.call('grant', { holder: 'you' }); }
       this.set(key, { state: 'ok', error: null });
     } catch (e) {
       if (wasRunning && !(to === 'peer' && r.holder === 'peer')) await from.call('start', {}).catch(() => {});
@@ -461,6 +510,7 @@ class Sync {
   async tick(key) {
     const r = this.recs[key]; if (!r || r.role !== 'driver') return;
     const t = this.live(key);
+    if (this.paused(key)) { this.set(key, { state: 'paused', error: null, progress: null, pct: null }); return; }
     // une étape peut durer (gros fichiers) : l'autre appareil suit l'avancement, et peut demander l'app entre-temps
     const beat = setInterval(() => {
       if (Date.now() - t.seen > SEEN_MS) return;
@@ -496,6 +546,7 @@ class Sync {
       this.set(key, { state: 'ok', error: null });
     } catch (e) {
       if (!this.recs[key]) return;
+      if (e.code === 'PAUSED') { this.set(key, { state: 'paused', error: null, progress: null, pct: null }); return; }
       if (e.code === 'GONE') { this.say(key, e.message); this.drop(key); return; }
       if (retry(e)) { if (this.recs[key].base) this.set(key, { progress: null, pct: null }); return; }
       if (e.code === 'CONFLICT') { this.set(key, { state: 'conflict', progress: null, pct: null }); return; }
@@ -509,7 +560,7 @@ class Sync {
     t.looping = true;
     this.exclusive(key, () => this.tick(key)).catch((e) => log.error('synchro', e.message)).finally(() => {
       t.looping = false; if (this.rt[key] !== t || this.closed) return;
-      t.timer = setTimeout(() => this.loop(key), t.again ? 0 : TICK); t.again = false; t.timer.unref?.();
+      t.timer = setTimeout(() => this.loop(key), t.again ? 0 : t.state === 'paused' && !this.onMobile() ? PAUSE_TICK : TICK); t.again = false; t.timer.unref?.();
     });
   }
   kick(key) { const t = this.live(key); t.next = 0; if (t.looping) t.again = true; else this.loop(key); }
@@ -578,6 +629,17 @@ class Sync {
   async forgetApp(name) { const a = this.manager.apps[name]; const key = `app:${name}`; if (a && this.recs[key]) { await this.remove(key); this.unit(key).forget(); delete this.units[key]; } }
   async forgetStack(name) { const key = `stack:${name}`; if (this.recs[key]) { await this.remove(key); this.unit(key).forget(); delete this.units[key]; } }
 
+  /** App qui n'est que sur l'autre appareil (ou dont ses données sont les bonnes) : c'est lui qui l'envoie ici. */
+  async pull({ key, device, onConflict } = {}) {
+    if (!KEY_RE.test(key || '') || !devices.has(device)) throw err('Choisissez l’autre appareil');
+    if (this.recs[key]) throw err('Déjà synchronisée', 409);
+    return devices.raw(device, 'POST', '/api/sync/push', { key, onConflict });
+  }
+  push({ key, onConflict } = {}, from = null) {
+    if (!from) throw err('Cet appareil n’est relié que dans un sens : reliez-les de nouveau avec le QR code', 409);
+    return this.create({ key, device: from, onConflict });
+  }
+
   /** Avant le démarrage des apps : une écriture coupée par un arrêt du téléphone est terminée. */
   async start() {
     for (const key of Object.keys(this.recs)) {
@@ -586,8 +648,9 @@ class Sync {
       try { if (await u.recover()) this.say(key, 'Mise à jour des données interrompue : terminée'); } catch (e) { log.error('synchro', `${key} : ${e.message}`); }
       this.loop(key);
     }
+    let was = this.onMobile(); this.netTimer = setInterval(() => { const now = this.onMobile(); if (now !== was) { was = now; this.netChanged(); } }, TICK); this.netTimer.unref?.();
   }
-  stop() { this.closed = true; for (const t of Object.values(this.rt)) clearTimeout(t.timer); }
+  stop() { this.closed = true; clearInterval(this.netTimer); for (const t of Object.values(this.rt)) clearTimeout(t.timer); }
 }
 
 module.exports = { Sync };

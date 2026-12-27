@@ -3,11 +3,17 @@
 Les nouveautés de chaque version de StackDroid. L'app les affiche une fois après une mise à jour
 (**Réglages → Quoi de neuf**).
 
-## 1.15.0 — 2026-12-26
+## 1.18.0 — 2026-12-27
 
 - **Sauvegarde complète automatique, chaque semaine** : la nuit, quand l'appareil est en charge, avec les deux dernières gardées. Un interrupteur suffit, dans Réglages → Sauvegardes.
 - **Envoi facultatif vers votre NAS** (TrueNAS avec l'app WebDAV, Nextcloud…) ou un stockage S3, au choix en Wi-Fi seulement ou aussi en réseau mobile. Sans réseau, l'envoi se fait plus tard ; là aussi, les deux dernières sont gardées.
 - **Les sauvegardes ne sont plus cachées** : tout en haut des Réglages avec leur état, et proposées sur la page Apps tant que rien n'est sauvegardé en entier. L'envoi en ligne a son propre bloc, avec les étapes pour TrueNAS.
+
+## 1.17.0 — 2026-12-26
+
+- **La synchronisation est dans l'onglet Partage**, à côté de Wi-Fi et Internet : un bouton **Synchro** par app, son état juste en dessous, et vos appareils reliés sur la même page. Plus besoin d'ouvrir les outils avancés.
+- **Tout synchroniser** : toutes vos apps d'un coup avec l'autre appareil. Celles qui ne sont que là-bas arrivent ici, et si une app est déjà des deux côtés, StackDroid demande quelles données garder.
+- **Wi-Fi seulement, ou Wi-Fi et mobile**, au choix sur chaque appareil. Hors Wi-Fi, la synchronisation se met en pause et reprend toute seule. Si vous démarrez une app ouverte sur l'autre appareil, vous choisissez : utiliser le réseau mobile cette fois, ou ouvrir la dernière copie.
 
 ## 1.14.0 — 2026-12-26
 

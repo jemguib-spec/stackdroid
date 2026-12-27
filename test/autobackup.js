@@ -101,10 +101,11 @@ const second = () => new Promise((r) => setTimeout(r, 1100));
     // ---------- prise et réseau d'après les fichiers de l'app Android ----------
     fs.writeFileSync(path.join(HOME, 'battery.json'), '{"level":100,"charging":false,"plugged":true}'); fs.utimesSync(path.join(HOME, 'battery.json'), 1, 1); assert(plugged());
     fs.writeFileSync(path.join(HOME, 'battery.json'), '{"level":50,"charging":false,"plugged":false}'); assert(!plugged());
-    if (!fs.existsSync(path.join(__dirname, '..', 'src', 'net-type.js'))) {
-      fs.writeFileSync(path.join(HOME, 'ips.json'), '[{"ip":"10.1.2.3","iface":"rmnet0"}]'); assert(!wifi());
-      fs.writeFileSync(path.join(HOME, 'ips.json'), '[{"ip":"192.168.1.5","iface":"wlan0"}]'); assert(wifi());
-    }
+    fs.writeFileSync(path.join(HOME, 'ips.json'), '[{"ip":"10.1.2.3","iface":"rmnet0"}]'); assert(!wifi());
+    fs.writeFileSync(path.join(HOME, 'ips.json'), '[{"ip":"192.168.1.5","iface":"wlan0"}]'); assert(wifi());
+    // Android connaît le réseau utilisé : c'est lui qui décide
+    fs.writeFileSync(path.join(HOME, 'net.json'), '{"type":"mobile"}'); assert(!wifi());
+    fs.writeFileSync(path.join(HOME, 'net.json'), '{"type":"wifi"}'); assert(wifi());
     console.log('✓ autobackup');
   } catch (e) { console.error(e); process.exitCode = 1; } finally { if (server) server.close(); fs.rmSync(tmp, { recursive: true, force: true }); process.exit(); }
 })();

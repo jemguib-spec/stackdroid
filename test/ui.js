@@ -92,7 +92,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     for (const [v, list] of [['share', ['net', 'internet', 'proxy', 'status', 'devices']], ['settings', ['backups', 'alerts', 'git', 'ai', 'power', 'containers', 'stacks', 'db', 'langs', 'journal', 'news', 'welcome', 'system']]]) {
       await p.click(`[data-v=${v}]`); await p.click('.adv > summary:visible');
       for (const g of list) {
-        await p.click(`.rowb[data-go=${g}]`); await p.waitForSelector('#dlg[open]'); await p.waitForFunction(() => document.querySelector('#dlgB').textContent.trim().length > 20, null, { timeout: 15000 });
+        await p.click(`main [data-go=${g}]`); await p.waitForSelector('#dlg[open]'); await p.waitForFunction(() => document.querySelector('#dlgB').textContent.trim().length > 20, null, { timeout: 15000 });
         assert.ok((await p.textContent('#dlgB')).trim().length > 20, `écran ${g}`); assert.ok(!/undefined|\[object|NaN/.test(await p.textContent('#dlgB')), `écran ${g} : valeur manquante`);
         await p.click('#dlgX'); await p.waitForTimeout(220);
       }
