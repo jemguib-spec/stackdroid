@@ -251,6 +251,13 @@ async function prune(c = need()) {
   return removed;
 }
 
+/** Garde en ligne les `keep` fichiers les plus récents dont le nom commence ainsi (la date est dans le nom). */
+async function prunePrefix(prefix, keep, c = need()) {
+  const old = (await list(c)).map((x) => x.name).filter((n) => n.startsWith(prefix)).sort().reverse().slice(keep);
+  for (const n of old) await remove(n, c);
+  return old.length;
+}
+
 /** Envoie un petit fichier, le relit, l'efface : identifiants, droits et phrase secrète vérifiés. */
 async function test() {
   const c = need(); const name = `test-${Date.now()}.dnbackup`;
@@ -280,4 +287,4 @@ async function afterBackup(file, data, { auto = false } = {}) {
 }
 function last() { return settings.get('cloudLast', null); }
 
-module.exports = { view, update, put, list, get, getFile, remove, prune, test, afterBackup, last, encrypt, decrypt, isEncrypted, MASK };
+module.exports = { view, update, put, list, get, getFile, remove, prune, prunePrefix, test, afterBackup, last, encrypt, decrypt, isEncrypted, MASK };
