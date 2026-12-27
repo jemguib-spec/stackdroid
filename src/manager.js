@@ -1332,8 +1332,10 @@ class Manager {
     const app = this.get(name); const src = app.source;
     if (src.type === 'local') {
       this.sys(name, `Copie depuis le dossier du téléphone ${src.path}`);
+      // empreinte prise avant la copie : un fichier modifié pendant celle-ci est repris à la vérification suivante
+      const signature = sources.signature(src.path);
       const r = sources.syncDir(src.path, dir);
-      src.signature = sources.signature(src.path);
+      src.signature = signature;
       src.updatedAt = new Date().toISOString();
       app.sourceFetched = true; this.save();
       return { changed: r.changed.concat(r.removed) };

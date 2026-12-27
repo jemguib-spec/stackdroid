@@ -3,6 +3,10 @@
 Les nouveautés de chaque version de StackDroid. L'app les affiche une fois après une mise à jour
 (**Réglages → Quoi de neuf**).
 
+## 1.20.1 — 2026-12-27
+
+- **Dossier du téléphone synchronisé** : un fichier modifié ou supprimé pile pendant la copie est maintenant repris à la vérification suivante. Avant, ce changement pouvait passer inaperçu.
+
 ## 1.20.0 — 2026-12-27
 
 - **StackDroid se met à jour depuis l'app.** Une notification et un bandeau en haut de l'onglet **Apps** annoncent la nouvelle version. **Télécharger et installer** récupère le bon fichier pour l'appareil, le contrôle, puis Android demande de confirmer. Un téléchargement coupé reprend où il en était.
