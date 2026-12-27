@@ -3,7 +3,7 @@
 Les nouveautés de chaque version de StackDroid. L'app les affiche une fois après une mise à jour
 (**Réglages → Quoi de neuf**).
 
-## 1.18.0 — 2026-12-27
+## 1.19.0 — 2026-12-27
 
 - **Sauvegarde complète automatique, chaque semaine** : la nuit, quand l'appareil est en charge, avec les deux dernières gardées. Un interrupteur suffit, dans Réglages → Sauvegardes.
 - **Envoi facultatif vers votre NAS** (TrueNAS avec l'app WebDAV, Nextcloud…) ou un stockage S3, au choix en Wi-Fi seulement ou aussi en réseau mobile. Sans réseau, l'envoi se fait plus tard ; là aussi, les deux dernières sont gardées.
