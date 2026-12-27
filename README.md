@@ -545,7 +545,7 @@ pour publier toutes les apps du proxy. Une règle disparaît avec son app.
 
 ### Plusieurs téléphones
 
-**Partage → Outils avancés → Autres appareils** : collez le « lien avec token » d'un autre téléphone StackDroid
+**Partage → Mes appareils → Relier un autre appareil** : collez le « lien avec token » d'un autre téléphone StackDroid
 (Réseau et partages → Piloter StackDroid depuis un autre appareil). Vous voyez ses apps, leur état,
 processeur et mémoire, et vous les démarrez ou arrêtez d'ici ; **Ouvrir** affiche son interface complète.
 C'est le démon qui interroge l'autre appareil.
@@ -567,9 +567,12 @@ StackDroid.
 
 ### Synchroniser une app entre deux appareils
 
-**Réglages de l'app → Synchronisation**, puis le lien de l'autre appareil. L'app y est installée si besoin,
+**Partage**, bouton **Synchro** à côté de l'app (ou **Tout synchroniser**). L'app y est installée si besoin,
 et ses données suivent en continu, par morceaux de 1 Mo (seuls ceux qui changent).
 
+- **Wi-Fi seulement, ou Wi-Fi et mobile**, au choix sur chaque appareil. Hors Wi-Fi, la synchronisation est
+  alors en pause ; démarrer une app ouverte ailleurs propose d'utiliser le réseau mobile cette fois, ou la
+  dernière copie.
 - **Un seul appareil ouvert à la fois.** Démarrer l'app d'un côté l'arrête de l'autre et transmet les
   dernières données. Les tâches planifiées ne tournent que là où elle est ouverte.
 - **Ce qui est synchronisé** : le dossier de l'app (hors `node_modules`, logs, dossiers de build), ses
@@ -809,6 +812,8 @@ l'adresse. Après 10 tokens refusés en 10 minutes, le client est bloqué 10 min
 | POST/GET | `/api/link/pair` | nouveau QR code, état de l'appairage |
 | POST | `/api/pair` | code du QR code échangé contre l'accès (sans token, usage unique) |
 | GET/POST | `/api/sync` | synchronisations `{key: "app:nom", link \| device, from: "me"\|"peer", onConflict}` |
+| PUT | `/api/sync` | `{network: "any"\|"wifi"}` |
+| POST | `/api/sync/pull` | `{key, device}` : app qui n'est que sur l'autre appareil |
 | PATCH/DELETE, POST | `/api/sync/:key`, `…/resolve`, `…/restore` | réglage, arrêt, données à garder, reprise d'une copie |
 | POST, GET | `/api/devices/:id/apps/:app/start\|stop\|restart\|update`, `/api/devices/:id/apps/:app/logs`, `/api/devices/:id/open` | actions à distance, logs, lien d'ouverture |
 | POST | `/api/deploy?name=&start=&script=&port=` | corps : archive .tar.gz ; crée l'app ou la met à jour (`stackdroid deploy`) |

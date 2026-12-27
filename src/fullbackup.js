@@ -25,7 +25,7 @@ const OLD = path.join(WORK, 'old');
 const STATE = path.join(WORK, 'etat.json');
 const BEFORE = path.join(HOME, '.avant-restauration');
 // propre à cet appareil ou à cet instant : jamais remplacé par une restauration
-const STAY = new Set(['backups', '.restauration', '.avant-restauration', 'ips.json', 'battery.json']);
+const STAY = new Set(['backups', '.restauration', '.avant-restauration', 'ips.json', 'net.json', 'battery.json']);
 // jamais sauvegardé : ce qui précède, les fichiers temporaires, les couches d'images déjà extraites dans
 // les conteneurs, et PostgreSQL (copié en SQL)
 const LEAVE = new Set([...STAY, 'tmp', 'run', 'uploads', 'containers', 'postgres', 'ui.json', 'daemon.pid']);
